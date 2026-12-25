@@ -1,7 +1,10 @@
 <template>
   <div class="dashboard-container">
     <div class="dashboard-header">
-      <h2 class="dashboard-title">设备概览</h2>
+      <div>
+        <h2 class="dashboard-title">设备概览</h2>
+        <div v-if="updatedAt" class="overview-meta">共 {{ deviceData.length }} 台 · {{ updatedAt }} 更新</div>
+      </div>
       <el-button
         type="primary"
         icon="el-icon-refresh"
@@ -12,39 +15,36 @@
       >刷新</el-button>
     </div>
 
-    <el-row :gutter="16" class="stats-row">
-      <el-col :xs="12" :sm="6" :md="6">
-        <div class="stat-card stat-card--normal">
-          <div class="stat-value">{{ statistics.normal || 0 }}</div>
-          <div class="stat-label">正常</div>
-        </div>
-      </el-col>
-      <el-col :xs="12" :sm="6" :md="6">
-        <div class="stat-card stat-card--stopped">
-          <div class="stat-value">{{ statistics.stopped || 0 }}</div>
-          <div class="stat-label">停用</div>
-        </div>
-      </el-col>
-      <el-col :xs="12" :sm="6" :md="6">
-        <div class="stat-card stat-card--maintenance">
-          <div class="stat-value">{{ statistics.maintenance || 0 }}</div>
-          <div class="stat-label">维护</div>
-        </div>
-      </el-col>
-      <el-col :xs="12" :sm="6" :md="6">
-        <div class="stat-card stat-card--scrapped">
-          <div class="stat-value">{{ statistics.scrapped || 0 }}</div>
-          <div class="stat-label">报废</div>
-        </div>
-      </el-col>
-    </el-row>
+    <div v-if="loadFailed" class="dashboard-error" role="alert">
+      {{ updatedAt ? '刷新失败，当前保留上次成功加载的数据。' : '设备列表加载失败，请重新刷新。' }}
+    </div>
+    <div class="stats-row" role="group" aria-label="按设备状态筛选">
+      <button
+        v-for="item in statusOptions"
+        :key="item.id"
+        type="button"
+        class="stat-card"
+        :class="'stat-card--' + item.key"
+        :aria-pressed="statusFilter === item.id"
+        :disabled="!updatedAt"
+        @click="toggleStatus(item.id)"
+      >
+        <span class="stat-label">{{ item.label }}</span>
+        <strong class="stat-value">{{ updatedAt ? statistics[item.key] : '—' }}</strong>
+        <i :class="statusFilter === item.id ? 'el-icon-check' : item.icon" aria-hidden="true" />
+      </button>
+    </div>
 
     <el-card class="device-list-card" shadow="never">
       <div slot="header" class="card-header">
-        <span class="card-title">设备列表</span>
+        <div class="list-summary">
+          <span class="card-title">设备列表</span>
+          <span v-if="updatedAt" aria-live="polite">{{ totalDevices }} 台</span>
+          <el-button v-if="hasFilters" type="text" size="mini" @click="clearFilters">清空筛选</el-button>
+        </div>
         <el-input
           v-model="searchKeyword"
-          placeholder="搜索名称、编号、类型"
+          placeholder="搜索名称、编号、类型或位置"
           prefix-icon="el-icon-search"
           size="small"
           class="device-search-input"
@@ -58,7 +58,11 @@
           <span>加载中</span>
         </div>
         <div v-else-if="totalDevices === 0" class="empty-data">
-          <span>{{ searchKeyword ? '无匹配设备' : '暂无设备' }}</span>
+          <el-button v-if="loadFailed && !updatedAt" type="text" @click="loadData">重新加载</el-button>
+          <template v-else>
+            <span>{{ hasFilters ? '没有符合筛选条件的设备' : '暂无设备' }}</span>
+            <el-button v-if="hasFilters" type="text" @click="clearFilters">查看全部</el-button>
+          </template>
         </div>
         <el-collapse v-else v-model="collapseActiveNames" class="device-type-collapse">
           <el-collapse-item
@@ -81,7 +85,11 @@
                   'status-maintenance': device.status === 3,
                   'status-scrapped': device.status === 4
                 }"
-                @click="showDeviceDetail(device.deviceId)"
+                role="button"
+                tabindex="0"
+                @keydown.enter.self.prevent="showDeviceDetail(device)"
+                @keydown.space.self.prevent="showDeviceDetail(device)"
+                @click="showDeviceDetail(device)"
               >
                 <div class="device-card-header">
                   <div class="device-name">{{ device.deviceName || '未命名设备' }}</div>
@@ -141,6 +149,7 @@
           :current-page="currentPage"
           :page-sizes="[12, 24, 48, 96]"
           :page-size="pageSize"
+          :pager-count="5"
           layout="total, sizes, prev, pager, next, jumper"
           :total="totalDevices"
         />
@@ -150,73 +159,67 @@
     <!-- 设备详情对话框 -->
     <el-dialog
       title="设备详情"
+      append-to-body
+      top="6vh"
       :visible.sync="dialogVisible"
       width="88%"
       :before-close="handleClose"
       class="device-detail-dialog"
     >
-      <div v-if="selectedDevice" v-loading="dialogLoading" class="device-detail-content">
+      <div v-if="selectedDevice" class="device-detail-content">
         <!-- 设备基本信息卡片 -->
         <el-card class="device-info-card" shadow="never">
           <div slot="header" class="card-header-title">基本信息</div>
-          <el-row :gutter="20">
-            <el-col :xs="24" :sm="12" :md="8">
-              <div class="info-item">
-                <div class="info-label">设备编号</div>
-                <div class="info-value">{{ selectedDevice.deviceNo || '-' }}</div>
+          <div class="detail-fields">
+            <div class="info-item">
+              <div class="info-label">设备编号</div>
+              <div class="info-value">{{ selectedDevice.deviceNo || '-' }}</div>
+            </div>
+            <div class="info-item">
+              <div class="info-label">设备名称</div>
+              <div class="info-value primary">{{ selectedDevice.deviceName || '-' }}</div>
+            </div>
+            <div class="info-item">
+              <div class="info-label">设备类型</div>
+              <div class="info-value">{{ selectedDevice.deviceType || '-' }}</div>
+            </div>
+            <div class="info-item">
+              <div class="info-label">安装位置</div>
+              <div class="info-value">{{ selectedDevice.location || '-' }}</div>
+            </div>
+            <div class="info-item">
+              <div class="info-label">运行状态</div>
+              <div class="info-value">
+                <el-tag :type="getStatusTagType(selectedDevice.status)" size="small">
+                  {{ selectedDevice.statusName }}
+                </el-tag>
               </div>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <div class="info-item">
-                <div class="info-label">设备名称</div>
-                <div class="info-value primary">{{ selectedDevice.deviceName || '-' }}</div>
-              </div>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <div class="info-item">
-                <div class="info-label">设备类型</div>
-                <div class="info-value">{{ selectedDevice.deviceType || '-' }}</div>
-              </div>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <div class="info-item">
-                <div class="info-label">安装位置</div>
-                <div class="info-value">{{ selectedDevice.location || '-' }}</div>
-              </div>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <div class="info-item">
-                <div class="info-label">运行状态</div>
-                <div class="info-value">
-                  <el-tag :type="getStatusTagType(selectedDevice.status)" size="small">
-                    {{ selectedDevice.statusName }}
-                  </el-tag>
-                </div>
-              </div>
-            </el-col>
-          </el-row>
+            </div>
+          </div>
         </el-card>
 
         <!-- 设备详细数据 - 使用标签页展示所有维度 -->
         <el-card class="device-data-card" shadow="never">
-          <div slot="header" class="card-header-title">分项数据</div>
+          <div slot="header" class="card-header-title tab-heading">
+            <el-select v-model="activeTab" size="small" aria-label="跳转分项" @change="loadTab(currentTab)">
+              <el-option v-for="tab in dataTabs" :key="tab.name" :label="tab.label" :value="tab.name" />
+            </el-select>
+            <el-button type="text" size="mini" icon="el-icon-refresh" :disabled="!currentTab || currentTab.loading"
+              @click="loadTab(currentTab)">刷新当前项</el-button>
+          </div>
           <el-tabs v-model="activeTab" type="border-card" @tab-click="handleTabClick">
-            <el-tab-pane 
-              v-for="tab in dataTabs" 
-              :key="tab.name" 
-              :label="tab.label" 
-              :name="tab.name"
-            >
-              <div class="tab-pane-inner">
-                <div v-if="!tab.data || tab.data.length === 0" class="empty-data-tip">
-                  <template v-if="tab.name === 'prediction'">
-                    暂无预测记录。本页展示库表 eq_prediction：由「发电预测」对该设备的 device_id 预测成功且后端开启落库后写入；若在其它设备（如变压器）下查看而从未对该设备跑过预测，此处为空属正常。请在「发电预测」中选择<strong>当前设备</strong>执行「立即预测」后，再切换回本标签或重新打开本窗口。
-                  </template>
-                  <template v-else>暂无数据</template>
+            <el-tab-pane v-for="tab in dataTabs" :key="tab.name" :label="tab.label" :name="tab.name" lazy>
+              <div v-if="activeTab === tab.name" class="tab-pane-inner" v-loading="tab.loading">
+                <div v-if="tab.failed" class="tab-error" role="alert">
+                  {{ tab.label }}加载失败{{ tab.data.length ? '，仍显示上次加载的内容' : '' }}
+                  <el-button type="text" size="small" @click="loadTab(tab, tab.retryPage)">重试</el-button>
                 </div>
-                <el-table 
-                  v-else
-                  :data="tab.data" 
+                <div v-if="!tab.loading && !tab.failed && !tab.data.length" class="empty-data-tip">
+                  {{ tab.name === 'prediction' ? '暂无预测记录。请在发电预测中选择这台设备执行预测，确认保存后刷新当前项。' : '暂无数据' }}
+                </div>
+                <el-table
+                  v-if="tab.data.length"
+                  :data="visibleRows"
                   border
                   stripe
                   :max-height="500"
@@ -235,6 +238,18 @@
                     show-overflow-tooltip
                   />
                 </el-table>
+                <el-pagination
+                  v-if="tab.total > detailPageSize"
+                  class="detail-pages"
+                  small
+                  :disabled="tab.loading"
+                  :current-page="tab.page"
+                  :page-size="detailPageSize"
+                  :total="tab.total"
+                  :pager-count="5"
+                  layout="total, prev, pager, next"
+                  @current-change="changeDetailPage(tab, $event)"
+                />
               </div>
             </el-tab-pane>
           </el-tabs>
@@ -302,22 +317,24 @@ export default {
     return {
       loading: false,
       deviceData: [],
-      originalDeviceData: [],
       filteredDeviceData: [],
       searchKeyword: '',
-      statistics: {
-        normal: 0,
-        stopped: 0,
-        maintenance: 0,
-        scrapped: 0
-      },
+      statusFilter: null,
+      loadFailed: false,
+      updatedAt: '',
+      statusOptions: [
+        { id: 1, key: 'normal', label: '正常', icon: 'el-icon-success' },
+        { id: 2, key: 'stopped', label: '停用', icon: 'el-icon-video-pause' },
+        { id: 3, key: 'maintenance', label: '维护中', icon: 'el-icon-setting' },
+        { id: 4, key: 'scrapped', label: '已报废', icon: 'el-icon-remove-outline' }
+      ],
       dialogVisible: false,
-      dialogLoading: false,
       selectedDevice: null,
       activeTab: 'deviceStatus',
       dataTabs: [],
       currentPage: 1,
       pageSize: 24,
+      detailPageSize: 20,
       totalDevices: 0,
       /** 按类型折叠面板：当前页切换或筛选后默认全部展开 */
       collapseActiveNames: [],
@@ -326,6 +343,27 @@ export default {
     }
   },
   computed: {
+    hasFilters() {
+      return this.statusFilter !== null || !!this.searchKeyword.trim()
+    },
+    currentTab() {
+      return this.dataTabs.find(tab => tab.name === this.activeTab)
+    },
+    visibleRows() {
+      const tab = this.currentTab
+      if (!tab) return []
+      if (tab.remote) return tab.data
+      const start = (tab.page - 1) * this.detailPageSize
+      return tab.data.slice(start, start + this.detailPageSize)
+    },
+    statistics() {
+      const totals = { normal: 0, stopped: 0, maintenance: 0, scrapped: 0 }
+      for (const device of this.deviceData) {
+        const option = this.statusOptions.find(item => item.id === device.status)
+        if (option) totals[option.key]++
+      }
+      return totals
+    },
     /** 当前页设备按 deviceType 分组 */
     groupedPagedDevices() {
       const list = this.filteredDeviceData || []
@@ -358,46 +396,36 @@ export default {
   },
   methods: {
     async loadData() {
+      if (this.loading) return
       this.loading = true
       try {
         const response = await getDeviceDashboardData()
-        if (response.code === 200) {
-          const payload = response.data || {}
-          this.originalDeviceData = payload.devices || []
-          const tables = payload.tables
-          if (Array.isArray(tables) && tables.length > 0) {
-            this.dataDimensionTotal = tables.length
-          } else if (this.originalDeviceData[0] && this.originalDeviceData[0].tableCounts) {
-            this.dataDimensionTotal = Object.keys(this.originalDeviceData[0].tableCounts).length
-          } else {
-            this.dataDimensionTotal = 16
-          }
-          this.deviceData = [...this.originalDeviceData]
-          this.calculateStatistics()
-          this.applyPagination()
-        } else {
-          this.$modal.msgError('加载数据失败: ' + (response.msg || '未知错误'))
+        const payload = response.data
+        if (response.code !== 200 || !payload || payload.error || !Array.isArray(payload.devices)) {
+          this.loadFailed = true
+          return
         }
-      } catch (error) {
-        console.error('加载数据失败:', error)
-        this.$modal.msgError('加载数据失败: ' + error.message)
+        const sample = payload.devices.find(device => device.tableCounts)
+        const count = Array.isArray(payload.tables) ? payload.tables.length : 0
+        this.dataDimensionTotal = count || (sample && Object.keys(sample.tableCounts).length) || 16
+        this.deviceData = payload.devices
+        this.applyPagination()
+        this.updatedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+        this.loadFailed = false
+      } catch {
+        this.loadFailed = true
       } finally {
         this.loading = false
       }
     },
-    calculateStatistics() {
-      this.statistics = {
-        normal: 0,
-        stopped: 0,
-        maintenance: 0,
-        scrapped: 0
-      }
-      this.deviceData.forEach(device => {
-        if (device.status === 1) this.statistics.normal++
-        else if (device.status === 2) this.statistics.stopped++
-        else if (device.status === 3) this.statistics.maintenance++
-        else if (device.status === 4) this.statistics.scrapped++
-      })
+    toggleStatus(status) {
+      this.statusFilter = this.statusFilter === status ? null : status
+      this.handleSearch()
+    },
+    clearFilters() {
+      this.statusFilter = null
+      this.searchKeyword = ''
+      this.handleSearch()
     },
     handleSearch() {
       this.currentPage = 1
@@ -405,22 +433,18 @@ export default {
     },
     getFilteredData() {
       const keyword = this.searchKeyword.toLowerCase().trim()
-      if (!keyword) {
-        return [...this.deviceData]
-      } else {
-        return this.deviceData.filter(device => {
-          return (
-            (device.deviceName && device.deviceName.toLowerCase().includes(keyword)) ||
-            (device.deviceNo && device.deviceNo.toLowerCase().includes(keyword)) ||
-            (device.deviceType && device.deviceType.toLowerCase().includes(keyword)) ||
-            (device.location && device.location.toLowerCase().includes(keyword))
-          )
-        })
-      }
+      if (!this.hasFilters) return this.deviceData
+      return this.deviceData.filter(device => {
+        if (this.statusFilter !== null && device.status !== this.statusFilter) return false
+        return !keyword || [device.deviceName, device.deviceNo, device.deviceType, device.location]
+          .some(value => value != null && String(value).toLowerCase().includes(keyword))
+      })
     },
     applyPagination() {
       const allFiltered = this.getFilteredData()
       this.totalDevices = allFiltered.length
+      const lastPage = Math.max(1, Math.ceil(this.totalDevices / this.pageSize))
+      this.currentPage = Math.max(1, Math.min(this.currentPage, lastPage))
       const start = (this.currentPage - 1) * this.pageSize
       const end = start + this.pageSize
       this.filteredDeviceData = allFiltered.slice(start, end)
@@ -434,51 +458,12 @@ export default {
       this.currentPage = val
       this.applyPagination()
     },
-    getTableDisplayName(tableName) {
-      const nameMap = {
-        'eq_device_status': '设备状态',
-        'eq_device_param': '设备参数',
-        'eq_device_stat': '统计数据',
-        'eq_maintenance_record': '维护记录',
-        'eq_alert_record': '告警记录',
-        'eq_environment_data': '环境数据',
-        'eq_economic_data': '经济数据',
-        'eq_electrical_data': '电气数据',
-        'eq_technology_data': '技术数据',
-        'eq_mechanical_data': '机械数据',
-        'eq_operational_data': '操作数据',
-        'eq_sensor': '传感器',
-        'eq_climate_data': '气候数据',
-        'eq_fault_record': '故障记录',
-        'eq_device_rule': '设备规则',
-        'eq_prediction': '预测结果'
-      }
-      return nameMap[tableName] || tableName
-    },
-    async showDeviceDetail(deviceId) {
-      // 从原始数据中查找完整设备信息
-      const allDevices = this.originalDeviceData.length > 0 ? this.originalDeviceData : this.deviceData
-      const device = allDevices.find(d => d.deviceId === deviceId)
-      if (!device) {
-        this.$modal.msgWarning('未找到该设备信息')
-        return
-      }
-      
+    showDeviceDetail(device) {
       this.selectedDevice = device
       this.activeTab = 'deviceStatus'
-      
-      // 初始化标签页配置
       this.initializeDataTabs()
-      
       this.dialogVisible = true
-      this.dialogLoading = true
-      
-      // 一次性加载所有标签页的数据
-      try {
-        await this.loadAllTabData()
-      } finally {
-        this.dialogLoading = false
-      }
+      this.loadTab(this.currentTab)
     },
     initializeDataTabs() {
       // 列 prop 须与 ruoyi-system/domain 下实体字段一致，否则表格会一直空白
@@ -486,7 +471,8 @@ export default {
         {
           name: 'deviceStatus',
           label: '设备状态',
-          api: (id) => listDeviceStatus({ deviceId: id }),
+          remote: true,
+          api: (id, pageNum) => listDeviceStatus({ deviceId: id, pageNum, pageSize: this.detailPageSize }),
           columns: [
             { prop: 'timestamp', label: '采集时间', minWidth: 168 },
             { prop: 'temperature', label: '温度(℃)', width: 100, formatter: fmtDash },
@@ -496,9 +482,7 @@ export default {
             { prop: 'voltage', label: '电压(V)', width: 100, formatter: fmtDash },
             { prop: 'power', label: '功率(kW)', width: 100, formatter: fmtDash },
             { prop: 'status', label: '状态', width: 100, formatter: mkEnumFormatter(MAP_DEVICE_STATUS) }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'deviceParam',
@@ -515,9 +499,7 @@ export default {
             { prop: 'criticalThreshold', label: '临界阈值', width: 110, formatter: fmtDash },
             { prop: 'warningThreshold', label: '警告阈值', width: 110, formatter: fmtDash },
             { prop: 'lastUpdated', label: '最后更新', minWidth: 160, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'deviceStat',
@@ -534,9 +516,7 @@ export default {
             { prop: 'minimumTemperature', label: '最低温度(℃)', width: 120, formatter: fmtDash },
             { prop: 'uptimePercentage', label: '运行率(%)', width: 110, formatter: fmtDash },
             { prop: 'faultRatePerHour', label: '故障率(/小时)', width: 120, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'maintenanceRecord',
@@ -551,9 +531,7 @@ export default {
             { prop: 'description', label: '维护描述', minWidth: 160, formatter: fmtDash },
             { prop: 'nextMaintenanceDate', label: '下次维护', minWidth: 160, formatter: fmtDash },
             { prop: 'status', label: '记录状态', width: 100, formatter: mkEnumFormatter(MAP_MAINT_STATUS) }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'alertRecord',
@@ -567,9 +545,7 @@ export default {
             { prop: 'alertMessage', label: '告警信息', minWidth: 200, formatter: fmtDash },
             { prop: 'status', label: '告警状态', width: 100, formatter: mkEnumFormatter(MAP_ALERT_STATUS) },
             { prop: 'resolvedTime', label: '解决时间', minWidth: 168, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'environmentData',
@@ -585,9 +561,7 @@ export default {
             { prop: 'vibrationX', label: '振动X(mm/s)', width: 120, formatter: fmtDash },
             { prop: 'vibrationY', label: '振动Y(mm/s)', width: 120, formatter: fmtDash },
             { prop: 'environmentGrade', label: '环境等级', width: 100, formatter: mkEnumFormatter(MAP_GRADE_4) }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'economicData',
@@ -603,9 +577,7 @@ export default {
             { prop: 'downtimeCost', label: '停机损失', width: 110, formatter: fmtDash },
             { prop: 'actualSpending', label: '实际支出', width: 110, formatter: fmtDash },
             { prop: 'roi', label: 'ROI', width: 90, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'electricalData',
@@ -624,9 +596,7 @@ export default {
             { prop: 'frequency', label: '频率(Hz)', width: 100, formatter: fmtDash },
             { prop: 'powerFactor', label: '功率因数', width: 100, formatter: fmtDash },
             { prop: 'electricalGrade', label: '电气等级', width: 100, formatter: mkEnumFormatter(MAP_GRADE_4) }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'technologyData',
@@ -642,9 +612,7 @@ export default {
             { prop: 'technologyMaturity', label: '技术成熟度', width: 110, formatter: fmtDash },
             { prop: 'certificationStatus', label: '认证状态', width: 100, formatter: mkEnumFormatter(MAP_CERT) },
             { prop: 'obsolescenceRisk', label: '淘汰风险', width: 100, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'mechanicalData',
@@ -659,9 +627,7 @@ export default {
             { prop: 'loadWeight', label: '载荷(kg)', width: 100, formatter: fmtDash },
             { prop: 'fatigueCycles', label: '疲劳循环', width: 100, formatter: fmtDash },
             { prop: 'mechanicalGrade', label: '机械等级', width: 100, formatter: mkEnumFormatter(MAP_GRADE_4) }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'operationalData',
@@ -675,9 +641,7 @@ export default {
             { prop: 'operationResult', label: '操作结果', width: 100, formatter: mkEnumFormatter(MAP_OPERATION_RESULT) },
             { prop: 'operatorName', label: '操作员', minWidth: 100, formatter: fmtDash },
             { prop: 'operationNotes', label: '操作备注', minWidth: 160, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'sensor',
@@ -692,9 +656,7 @@ export default {
             { prop: 'status', label: '状态', width: 90, formatter: mkEnumFormatter(MAP_SENSOR_STATUS) },
             { prop: 'calibrationTime', label: '校准时间', minWidth: 160, formatter: fmtDash },
             { prop: 'nextCalibrationTime', label: '下次校准', minWidth: 160, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'climateData',
@@ -717,9 +679,7 @@ export default {
             { prop: 'airQualityIndex', label: '空气质量指数', width: 120, formatter: fmtDash },
             { prop: 'pollutionLevel', label: '污染等级', width: 110, formatter: mkEnumFormatter(MAP_POLLUTION) },
             { prop: 'uvIndex', label: '紫外线指数', width: 110, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'faultRecord',
@@ -734,9 +694,7 @@ export default {
             { prop: 'status', label: '处理状态', width: 100, formatter: mkEnumFormatter(MAP_FAULT_STATUS) },
             { prop: 'resolvedTime', label: '解决时间', minWidth: 168, formatter: fmtDash },
             { prop: 'repairCost', label: '修复成本', width: 100, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'prediction',
@@ -753,9 +711,7 @@ export default {
             { prop: 'actionTaken', label: '行动', width: 90, formatter: mkEnumFormatter(MAP_ACTION_TAKEN) },
             { prop: 'recommendedAction', label: '建议措施', minWidth: 160, formatter: fmtDash },
             { prop: 'notes', label: '备注(notes)', minWidth: 120, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         },
         {
           name: 'deviceRule',
@@ -771,87 +727,51 @@ export default {
             { prop: 'alertLevel', label: '告警等级', width: 100, formatter: mkEnumFormatter(MAP_RULE_ALERT) },
             { prop: 'enabled', label: '启用', width: 80, formatter: mkEnumFormatter(MAP_ENABLED) },
             { prop: 'notificationChannels', label: '通知渠道', minWidth: 140, formatter: fmtDash }
-          ],
-          data: [],
-          loading: false
+          ]
         }
-      ]
+      ].map(tab => ({ ...tab, data: [], page: 1, total: 0, loading: false, failed: false, retryPage: 1 }))
     },
-    /** 切换分项 Tab 时重新拉取该 Tab 数据（避免先打开详情再跑预测时「预测结果」一直显示暂无数据） */
-    async handleTabClick(tab) {
-      if (!this.selectedDevice || !tab || !tab.name) return
-      const tabConfig = this.dataTabs.find((t) => t.name === tab.name)
-      if (!tabConfig || typeof tabConfig.api !== 'function') return
+    handleTabClick(tab) {
+      this.loadTab(this.dataTabs.find(item => item.name === tab.name))
+    },
+    changeDetailPage(tab, page) {
+      if (tab.loading || tab.page === page) return
+      if (tab.remote) this.loadTab(tab, page)
+      else tab.page = page
+    },
+    async loadTab(tab, page = tab && tab.page) {
+      if (!this.selectedDevice || !tab || tab.loading) return
+      const device = this.selectedDevice
+      tab.loading = true
+      tab.failed = false
+      tab.retryPage = page
       try {
-        const response = await tabConfig.api(this.selectedDevice.deviceId)
-        if (response && response.code === 200) {
-          let data = response.data
-          if (data == null && response.rows != null) {
-            data = response.rows
-          }
-          tabConfig.data = Array.isArray(data) ? data : []
-        } else {
-          tabConfig.data = []
+        const result = await this.fetchPage(tab, device, page)
+        if (this.selectedDevice === device && this.dataTabs.includes(tab)) {
+          Object.assign(tab, result)
         }
-      } catch (error) {
-        console.error(`刷新「${tabConfig.label}」失败:`, error)
-        tabConfig.data = []
+      } catch {
+        tab.failed = true
+      } finally {
+        tab.loading = false
       }
     },
-    async loadAllTabData() {
-      if (!this.selectedDevice) return
-      
-      // 并发加载所有标签页的数据，不设置单独的loading状态
-      const promises = this.dataTabs.map(async (tab) => {
-        try {
-          const response = await tab.api(this.selectedDevice.deviceId)
-          if (response && response.code === 200) {
-            // 兼容不同的响应格式
-            tab.data = response.data || response.rows || []
-            if (Array.isArray(response)) {
-              tab.data = response
-            }
-          } else {
-            console.warn(`加载${tab.label}失败: ${response?.msg || '未知错误'}`)
-            tab.data = []
-          }
-        } catch (error) {
-          console.error(`加载${tab.label}失败:`, error)
-          tab.data = []
-        }
-      })
-      
-      await Promise.all(promises)
-    },
-    getTableName(category) {
-      const map = {
-        '设备状态': 'eq_device_status',
-        '设备参数': 'eq_device_param',
-        '统计数据': 'eq_device_stat',
-        '维护记录': 'eq_maintenance_record',
-        '告警记录': 'eq_alert_record',
-        '环境数据': 'eq_environment_data',
-        '经济数据': 'eq_economic_data',
-        '电气数据': 'eq_electrical_data',
-        '技术数据': 'eq_technology_data',
-        '机械数据': 'eq_mechanical_data',
-        '操作数据': 'eq_operational_data',
-        '传感器': 'eq_sensor',
-        '气候数据': 'eq_climate_data',
-        '故障记录': 'eq_fault_record',
-        '设备规则': 'eq_device_rule',
-        '预测结果': 'eq_prediction'
+    async fetchPage(tab, device, page) {
+      const response = tab.remote ? await tab.api(device.deviceId, page) : await tab.api(device.deviceId)
+      const rows = response && response.code === 200 ? (response.data ?? response.rows) : response
+      if (!Array.isArray(rows)) throw new Error('分项数据格式异常')
+      const total = tab.remote && Number.isSafeInteger(response.total) ? response.total : rows.length
+      const last = Math.max(1, Math.ceil(total / this.detailPageSize))
+      if (tab.remote && page > last && total > 0 && this.dataTabs.includes(tab)) {
+        tab.retryPage = last
+        return this.fetchPage(tab, device, last)
       }
-      return map[category] || ''
+      return { data: rows, total, page: Math.min(page, last) }
     },
     handleClose() {
       this.dialogVisible = false
       this.selectedDevice = null
-      // 清空所有标签页的数据
-      this.dataTabs.forEach(tab => {
-        tab.data = []
-        tab.loading = false
-      })
+      this.dataTabs = []
       this.activeTab = 'deviceStatus'
     },
     getStatusTagType(status) {
@@ -884,9 +804,9 @@ export default {
   &::before {
     content: '';
     position: absolute;
-    width: 520px;
+    width: min(520px, 100%);
     height: 520px;
-    right: -140px;
+    right: 0;
     top: -180px;
     pointer-events: none;
     background: radial-gradient(circle at center, rgba(233, 130, 53, 0.1) 0%, rgba(233, 130, 53, 0.035) 38%, rgba(233, 130, 53, 0) 72%);
@@ -911,61 +831,88 @@ export default {
   }
 }
 
+.overview-meta, .list-summary {
+  color: $text-secondary;
+  font-size: 13px;
+}
+
+.overview-meta { margin-top: 6px; }
+.list-summary, .tab-heading { display: flex; align-items: center; gap: 12px; }
+.tab-heading { justify-content: space-between; }
+.tab-heading .el-select { width: 142px; max-width: 55%; }
+.dashboard-error, .tab-error {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  background: #fff3eb;
+  color: #913f22;
+}
+
 .stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
   margin-bottom: 16px;
 }
 
 .stat-card {
-  border-radius: 0;
-  background: linear-gradient(145deg, #ffffff 0%, #fcfbf9 100%);
+  --state: #31795f;
+  position: relative;
+  padding: 14px 18px;
   border: 1px solid #e9e4dc;
-  border-left: 3px solid $text-disabled;
-  padding: 12px 14px;
-  box-shadow: 0 7px 22px rgba(35, 31, 26, 0.045);
-  transition: border-color 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-  backdrop-filter: blur(8px);
-  animation: none;
+  border-left: 3px solid var(--state);
+  border-radius: 8px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
 
-  &:hover {
-    border-color: #e6c4a4;
-    box-shadow: 0 12px 28px rgba(35, 31, 26, 0.08);
-    transform: translateY(-2px);
+  &--stopped { --state: #64748b; }
+  &--maintenance { --state: #b16a12; }
+  &--scrapped { --state: #b84b40; }
+
+  &:hover, &[aria-pressed="true"] { border-color: var(--state); }
+  &[aria-pressed="true"] {
+    outline: 2px solid var(--state);
+    outline-offset: -2px;
+    background: #fffdf9;
   }
 
-  .stat-value {
+  i {
+    position: absolute;
+    top: 50%;
+    right: 16px;
+    transform: translateY(-50%);
+    color: var(--state);
     font-size: 22px;
-    font-weight: 600;
-    color: $text-primary;
-    line-height: 1.2;
-    margin-bottom: 4px;
   }
 
-  .stat-label {
-    font-size: 13px;
-    color: $text-secondary;
-  }
-
-  &--normal {
-    border-left-color: #37866a;
-  }
-
-  &--stopped {
-    border-left-color: #9a9fa1;
-  }
-
-  &--maintenance {
-    border-left-color: #d49a3f;
-  }
-
-  &--scrapped {
-    border-left-color: #cf5c50;
-  }
+  .stat-value { display: block; color: $text-primary; font-size: 24px; margin-top: 5px; }
+  .stat-label { font-size: 13px; color: $text-secondary; }
 }
 
-.stats-row .el-col:nth-child(1) .stat-card { animation-delay: 0s; }
-.stats-row .el-col:nth-child(2) .stat-card { animation-delay: 0s; }
-.stats-row .el-col:nth-child(3) .stat-card { animation-delay: 0s; }
-.stats-row .el-col:nth-child(4) .stat-card { animation-delay: 0s; }
+.stat-card:focus-visible, .device-card:focus-visible {
+  outline: 2px solid $accent-color;
+  outline-offset: -3px;
+}
+
+@media (max-width: 768px) {
+  .dashboard-container { padding: 12px !important; }
+  .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat-card { padding: 10px 12px; }
+  .pagination-container { overflow-x: auto; }
+  .device-detail-dialog ::v-deep .el-dialog { width: 96% !important; }
+  .device-detail-dialog ::v-deep .el-dialog .el-dialog__body { padding: 8px; max-height: 78vh; }
+  .device-detail-dialog ::v-deep .el-dialog .el-card__body { padding: 10px; }
+  .dashboard-container .device-list-card .card-header .device-search-input { width: 100%; }
+  .device-detail-content .detail-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .device-detail-content .detail-fields .info-item { margin: 0; padding: 8px; }
+  .device-detail-content .detail-fields .info-item:last-child { grid-column: 1 / -1; }
+  .dashboard-container .pagination-container ::v-deep .el-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 8px;
+  }
+}
 
 .device-list-card {
   background: #fff;
@@ -988,7 +935,7 @@ export default {
     }
 
     .device-search-input {
-      width: 220px;
+      width: 260px;
       max-width: 100%;
     }
     
@@ -1324,6 +1271,13 @@ export default {
   animation: none;
 }
 
+.detail-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
 .device-info-card {
   margin-bottom: 20px;
   background: #fff;
@@ -1390,6 +1344,13 @@ export default {
     font-size: 15px;
     font-weight: 600;
     color: $text-primary;
+  }
+
+  .detail-pages {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 12px;
   }
 
   .tab-pane-inner {
@@ -1566,7 +1527,7 @@ export default {
   }
 }
 
-::v-deep .device-detail-dialog {
+.device-detail-dialog ::v-deep {
   .el-dialog {
     overflow: hidden;
     background: transparent;
