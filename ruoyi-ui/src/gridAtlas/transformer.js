@@ -1,9 +1,15 @@
-import { flange, sleeve, winding } from './fittings'
+import { activePart } from './activePart'
+import { flange, sleeve } from './fittings'
 import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z } from './kit'
 
 function tank({ part, box, cyl, tube }) {
   part('油箱与底架', '容纳器身和绝缘油。两侧加强筋与底部承重梁构成外壳支撑。', [0, -2.65, 0])
-  box(blue, [0, 0, 0], [3.56, 2.03, 1.76], 0.09)
+  box(0x81949e, [0, -0.986, 0], [3.56, 0.062, 1.76])
+  for (const s of [-1, 1]) {
+    box(0x91a5ac, [0, 0, 0.856 * s], [3.56, 2, 0.048])
+    box(0x91a5ac, [1.756 * s, 0, 0], [0.048, 2, 1.69])
+    for (const z of [-0.61, -0.3, 0, 0.3, 0.61]) box(silver, [1.805 * s, 0, z], [0.09, 1.91, 0.048], 0.006)
+  }
   for (const sign of [-1, 1]) {
     box(iron, [sign * 1.22, -1.13, 0], [0.34, 0.23, 2.46])
     for (const z of [-0.88, 0.88]) {
@@ -73,18 +79,24 @@ function cooling({ part, box, cyl, tube }) {
   }
 }
 
-function bushings({ part, cyl, put }) {
+function bushings({ part, cyl, put, compact }) {
   for (const high of [true, false]) {
     part(high ? '高压套管组' : '低压套管组', '中心导杆穿过箱盖引出绕组，伞裙延长绝缘表面路径。', [0, 2.35, high ? -1 : 1])
     for (const x of [-1.03, 0, 1.03]) {
       const z = high ? -0.32 : 0.51,
         n = high ? 11 : 6
+      if (compact) {
+        cyl(iron, [x, 1.23, z], 0.215, 0.13)
+        cyl(silver, [x, 1.38 + n * 0.05, z], 0.079, n * 0.1 + 0.3)
+        for (let i = 0; i < n; i++) cyl(high ? 0x6e4433 : ice, [x, 1.34 + i * 0.1, z], 0.17, 0.081, undefined, 0.092)
+        continue
+      }
       put('mount', () => flange(0.22, 0.086, 0.102, 8), iron, [x, 1.225, z], undefined, '套管安装法兰')
       for (let i = 0; i < 8; i++) {
         const a = (Math.PI * i) / 4
         cyl(silver, [x + 0.174 * Math.cos(a), 1.293, z + 0.174 * Math.sin(a)], 0.022, 0.033, undefined, 0.022, 6)
       }
-      put('sleeve' + n, () => sleeve(n), ice, [x, 1.282, z], undefined, '绝缘套与伞裙')
+      put('sleeve' + n, () => sleeve(n), high ? 0x704432 : ice, [x, 1.282, z], undefined, '绝缘套与伞裙')
       cyl(copper, [x, 1.23 + n * 0.05, z], 0.05, n * 0.1 + 0.37)
       cyl(gold, [x, 1.31 + n * 0.1, z], 0.091, 0.054, undefined, 0.091, 6)
       cyl(silver, [x, 1.354 + n * 0.1, z], 0.066, 0.028)
@@ -92,19 +104,47 @@ function bushings({ part, cyl, put }) {
   }
 }
 
-export function transformer(kit) {
-  const { part, box, cyl, put } = kit
-  part('三柱铁芯', '上下铁轭与三根芯柱组成主磁路，叠片结构用于减小涡流损耗。', [-1.7, 0, -0.3])
-  for (const x of [-1, 0, 1]) box(iron, [x, 0, 0], [0.44, 1.76, 0.44])
-  for (const y of [-0.8, 0.8]) box(iron, [0, y, 0], [2.48, 0.26, 0.49])
-  for (const phase of [-1, 0, 1]) {
-    part(['A', 'B', 'C'][phase + 1] + ' 相绕组', '铜导体沿芯柱绕制，分段绝缘与间隔垫构成线圈组。', [1.4, 0, phase * 1.1])
-    for (let i = 0; i < 32; i++) put('turn', winding, i % 8 ? copper : gold, [phase, -0.62 + i * 0.04, 0], undefined, '绕组线盘')
+function fittings({ part, cyl, box, tube }) {
+  part('呼吸器与油管', '膨胀油柜的呼吸管与吸湿器。', [2.28, 0.38, 0.22])
+  tube(
+    iron,
+    [
+      [2.08, 1.89, -0.99],
+      [2.15, 1.64, -0.77],
+      [2.15, 1.61, 0.23],
+      [2.15, 0.38, 0.31]
+    ],
+    0.037
+  )
+  cyl(0xcb9359, [2.15, 0.1, 0.31], 0.108, 0.53)
+  for (const y of [-0.19, 0.39]) cyl(silver, [2.15, y, 0.31], 0.144, 0.093)
+  cyl(iron, [2.15, -0.3, 0.31], 0.091, 0.128)
+  box(iron, [1.98, 0.36, 0.31], [0.32, 0.055, 0.07])
+  part('油温表与检修梯', '油箱侧面的仪表和固定梯。', [-1.22, -0.42, 1.12])
+  for (const z of [-0.34, 0.34]) {
+    cyl(iron, [-2, 0, z], 0.027, 2.24)
+    for (const y of [-0.83, 0.91]) cyl(iron, [-1.9, y, z], 0.026, 0.27, X)
   }
-  part('分接开关', '通过选择绕组分接位置改变有效匝数比。', [2, 0, -1.5])
-  cyl(dark, [1.58, 0, 0], 0.148, 1.74)
-  for (let i = 0; i < 12; i++) cyl(gold, [1.58, i * 0.11 - 0.6, 0], 0.17, 0.043)
+  for (let i = 0; i < 8; i++) cyl(silver, [-2, i * 0.25 - 0.85, 0], 0.026, 0.68, Z)
+  cyl(iron, [1.4, 0.795, 1.015], 0.155, 0.24, Z)
+  cyl(ice, [1.4, 0.795, 1.14], 0.132, 0.018, Z)
+  box(dark, [1.433, 0.825, 1.155], [0.018, 0.118, 0.014], 0, [0, 0, -0.84])
+  for (let i = -4; i <= 4; i++)
+    box(dark, [1.4 + 0.103 * Math.sin(i * 0.47), 0.795 + 0.103 * Math.cos(i * 0.47), 1.157], [0.011, 0.024, 0.01], 0, [
+      0,
+      0,
+      -i * 0.47
+    ])
+}
+
+export function transformer(kit) {
+  if (!kit.compact) {
+    kit.internals(true)
+    activePart(kit)
+    kit.internals(false)
+  }
   tank(kit)
   cooling(kit)
   bushings(kit)
+  fittings(kit)
 }

@@ -2,9 +2,14 @@ import * as T from 'three'
 
 export function play(view, type) {
   cancelAnimationFrame(view.playId)
+  view.playId = 0
   if (view.restore) view.restore()
   view.restore = null
   if (!type) return
+  if (view.tween) {
+    for (const step of view.tween.groups) step.g.position.copy(step.to)
+    view.tween = null
+  }
   const groups = view.root.children
   const rotor = groups.filter((g) => /^(轮毂|叶片|转轴与转子)/.test(g.name))
   const markers = []

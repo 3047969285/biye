@@ -5,7 +5,11 @@
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
       <p v-else-if="!parts.length">正在装配模型…</p>
-      <button v-if="expanded && animation && (playing || !current) && !explode && parts.length" class="play" @click="run">
+      <button
+        v-if="expanded && animation && !inside && (playing || !current) && !explode && parts.length"
+        class="play"
+        @click="run"
+      >
         {{ playing ? '停止' : animation + '演示' }}
       </button>
     </div>
@@ -17,7 +21,7 @@
       </details>
       <button v-if="alert && !yard" class="signal" @click="trace(alert)">● {{ alert.alertType || '告警' }} ↗</button>
       <div v-if="yard" class="parts yard">
-        <button v-for="p in parts.slice(1)" :key="p.type" @click="$emit('visit', p.type)">{{ label(p.type) }} ↗</button>
+        <button v-for="p in yardTypes" :key="p.type" @click="$emit('visit', p.type)">{{ label(p.type) }} ↗</button>
       </div>
       <template v-else>
         <div v-if="current" class="subparts">
@@ -31,10 +35,13 @@
           <button
             v-for="(label, i) in ['整机', '拆解', '复位']"
             :key="label"
-            :aria-pressed="!current && i === Number(explode)"
+            :aria-pressed="!inside && !current && i === Number(explode)"
             @click="display(i)"
           >
             {{ label }}
+          </button>
+          <button v-if="['transformer', 'gis', 'breaker'].includes(kind)" :aria-pressed="inside" @click="display(3)">
+            {{ kind === 'transformer' ? '器身' : '内部' }}
           </button>
         </div>
         <div class="parts" ref="list">
@@ -58,8 +65,11 @@ import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
   props: { identity: String, alert: Object, kind: String, expanded: Boolean, title: String },
-  data: () => ({ playing: false, parts: [], index: null, sub: null, explode: false, failed: false }),
+  data: () => ({ inside: false, playing: false, parts: [], index: null, sub: null, explode: false, failed: false }),
   computed: {
+    yardTypes() {
+      return this.parts.filter((p, i, all) => p.type && all.findIndex((t) => t.type === p.type) === i)
+    },
     yard() {
       return this.kind === 'yard'
     },
@@ -137,6 +147,7 @@ export default {
       }
     },
     load() {
+      this.inside = false
       this.playing = false
       this.parts = []
       if (this.$refs.list) this.$refs.list.scrollTop = 0
@@ -164,6 +175,7 @@ export default {
         if (part && part.type) this.$emit('visit', part.type)
         return
       }
+      this.inside = false
       this.playing = false
       if (!this.expanded) this.$emit('expand')
       this.index = i
@@ -174,8 +186,9 @@ export default {
       this.playing = false
       this.sub = null
       this.index = null
+      this.inside = i === 3
       this.explode = i === 1
-      if (this.parts.length) this.viewer.show(this.explode, null, i === 2)
+      if (this.parts.length) this.viewer.show(this.explode, null, i === 2, undefined, this.inside)
     }
   }
 }
@@ -267,11 +280,12 @@ canvas:active {
 }
 .tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   margin: 10px 0;
 }
 .tools button {
-  padding: 9px 16px;
+  padding: 9px 11px;
   border: 1px solid #345779;
   border-radius: 20px;
 }

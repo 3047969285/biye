@@ -1,0 +1,100 @@
+import * as T from 'three'
+
+export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// All view changes and inertia share a single draw per browser frame.
+export function navigation(view) {
+  const { controls, camera, renderer, scene } = view
+  let queued = 0
+  const invalidate = () => {
+    if (!queued) queued = requestAnimationFrame(tick)
+  }
+  const interrupt = () => {
+    if (view.tween) view.tween.autoCamera = false
+  }
+  function tick(time) {
+    if (view.tween) advance(view, time)
+    const moving = controls.update()
+    if (!view.playId) renderer.render(scene, camera)
+    queued = 0
+    if (view.tween || (moving && controls.enableDamping)) invalidate()
+  }
+  controls.enableDamping = !reduced()
+  controls.dampingFactor = 0.21
+  controls.rotateSpeed = 0.76
+  controls.addEventListener('change', invalidate)
+  controls.addEventListener('start', interrupt)
+  view.invalidate = invalidate
+  view.stop = () => {
+    cancelAnimationFrame(queued)
+    controls.removeEventListener('change', invalidate)
+    controls.removeEventListener('start', interrupt)
+  }
+}
+
+function target(view, reset) {
+  const { camera, root, controls } = view
+  const bounds = new T.Box3()
+  for (const g of root.children) if (g.visible) bounds.expandByObject(g)
+  const size = bounds.getSize(new T.Vector3())
+  const home = view.yard ? new T.Vector3(3.8, 5.8, 8) : new T.Vector3(4, 2.6, 7)
+  const dir = reset ? home : camera.position.clone().sub(controls.target)
+  const width = (size.x + 0.36 * size.z) / camera.aspect
+  const height = size.y + (view.yard ? 0.55 : 0.34) * size.z
+  const distance = Math.max(width, height) * (view.yard ? 1.77 : 2.02) + size.z * 0.18
+  return { center: bounds.getCenter(new T.Vector3()), dir: dir.normalize(), distance }
+}
+
+function apply(view, center, dir, distance) {
+  const { camera, controls } = view
+  controls.minDistance = distance * 0.13
+  controls.maxDistance = distance * 3
+  controls.target.copy(center)
+  camera.position.copy(center).addScaledVector(dir, distance)
+}
+
+function startPose(view, goal) {
+  const center = view.controls.target.clone()
+  const offset = view.camera.position.clone().sub(center)
+  const distance = offset.length()
+  const dir = offset.normalize()
+  return { center, distance, dir, rotation: new T.Quaternion().setFromUnitVectors(dir, goal.dir) }
+}
+
+export function frame(view, reset, initial = null) {
+  const goal = target(view, reset)
+  view.tween = null
+  if (!initial || reduced()) {
+    apply(view, goal.center, goal.dir, goal.distance)
+  } else {
+    const groups = view.root.children.map((g, i) => ({
+      g,
+      from: initial[i],
+      to: g.position.clone(),
+      delay: Math.min(0.19, g.userData.axis.length() * 0.045)
+    }))
+    view.tween = { goal, start: startPose(view, goal), groups, autoCamera: true, time: performance.now() }
+    for (const step of groups) step.g.position.copy(step.from)
+  }
+  view.invalidate()
+}
+
+function ease(t) {
+  t = Math.max(0, Math.min(1, t))
+  return t * t * t * (10 + t * (-15 + 6 * t))
+}
+
+function advance(view, time) {
+  const { groups, start, goal, autoCamera, time: origin } = view.tween
+  const t = (time - origin) / 720
+  const weight = ease(t)
+  for (const { g, from, to, delay } of groups) {
+    g.position.lerpVectors(from, to, ease((t - delay) / (1 - delay)))
+  }
+  if (autoCamera) {
+    const turn = new T.Quaternion().slerp(start.rotation, weight)
+    const center = start.center.clone().lerp(goal.center, weight)
+    apply(view, center, start.dir.clone().applyQuaternion(turn), T.MathUtils.lerp(start.distance, goal.distance, weight))
+  }
+  if (t >= 1) view.tween = null
+}

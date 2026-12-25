@@ -2,7 +2,12 @@ import * as T from 'three'
 import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z, tau } from './kit'
 import { flange, sleeve } from './fittings'
 
-function post({ cyl, put }, x, z, y, n) {
+function post({ cyl, put, compact }, x, z, y, n) {
+  if (compact) {
+    cyl(ice, [x, y + n * 0.05, z], 0.11, n * 0.1)
+    for (let i = 0; i < n; i++) cyl(ice, [x, y + i * 0.1, z], 0.178, 0.066, undefined, 0.105)
+    return
+  }
   put('post' + n, () => sleeve(n), ice, [x, y, z], undefined, '绝缘伞裙')
   for (const h of [y, y + n * 0.1]) cyl(iron, [x, h, z], 0.17, 0.09)
   cyl(copper, [x, y + n * 0.05, z], 0.05, n * 0.1 + 0.18)
@@ -52,13 +57,72 @@ export function tower({ part, box, cyl, put }) {
     }
 }
 
+function conductors({ part, cyl, put, internals }) {
+  internals(true)
+  part('主导体与插接触头', '同轴导体以插接触头连接。', [0, -0.65, 1.17])
+  for (const z of [-0.85, 0, 0.85]) {
+    cyl(copper, [0, -0.31, z], 0.078, 3.29, X)
+    for (const s of [-1, 1]) {
+      cyl(copper, [s * 1.15, 0.16, z], 0.066, 0.94)
+      cyl(silver, [s * 0.7, -0.31, z], 0.128, 0.32, X)
+      for (let j = 0; j < 14; j++) {
+        const a = (tau * j) / 14
+        cyl(gold, [s * 0.49, -0.31 + 0.103 * Math.cos(a), z + 0.103 * Math.sin(a)], 0.019, 0.22, X)
+      }
+    }
+  }
+  part('盆式绝缘子', '绝缘支撑件将中心导体固定在外壳内。', [2.16, 0.12, 0])
+  for (const z of [-0.85, 0, 0.85])
+    for (const x of [-1.4, 1.4]) {
+      put(
+        'spacer',
+        () =>
+          new T.LatheGeometry(
+            [
+              [0.082, -0.038],
+              [0.135, -0.038],
+              [0.342, 0.051],
+              [0.377, 0.051],
+              [0.377, 0.105],
+              [0.315, 0.105],
+              [0.128, 0.021],
+              [0.082, 0.021],
+              [0.082, -0.038]
+            ].map(([x, y]) => new T.Vector2(x, y)),
+            56
+          ),
+        0xc4824d,
+        [x, -0.31, z],
+        X,
+        '绝缘支撑盘'
+      )
+      cyl(iron, [x, -0.31, z], 0.108, 0.14, X)
+    }
+  internals(false)
+}
+
 export function gis(kit) {
   const { part, box, cyl, put } = kit
+  if (!kit.compact) conductors(kit)
   part('支撑底架', '承托各气室与操作机构。', [0, -1, 0])
   for (const x of [-1, 1]) box(iron, [x, -0.89, 0], [0.25, 0.28, 2.7])
   for (const z of [-0.85, 0, 0.85]) {
     part(['前', '中', '后'][Math.round(z / 0.85) + 1] + '相气室', '分段金属壳体封闭主回路。', [0, 0.3, z * 1.5])
-    cyl(silver, [0, -0.31, z], 0.39, 3.34, X)
+    put('shell', () => new T.CylinderGeometry(0.39, 0.39, 3.34, 48, 1, true), silver, [0, -0.31, z], X, '铝合金外壳')
+    for (const x of [-1.65, 1.65]) {
+      cyl(iron, [x, -0.31, z], 0.404, 0.064, X)
+      cyl(silver, [x * 1.028, -0.31, z], 0.335, 0.061, X)
+      for (let j = 0; j < 12; j++)
+        cyl(
+          silver,
+          [x * 1.022, -0.31 + 0.367 * Math.cos((j * tau) / 12), z + 0.367 * Math.sin((j * tau) / 12)],
+          0.024,
+          0.052,
+          X,
+          0.024,
+          6
+        )
+    }
     for (const x of [-1.56, -0.68, 0.68, 1.56]) {
       put('gisFlange', () => flange(0.427, 0.21, 0.09, 12), blue, [x, -0.31, z], X, '气室法兰')
       for (let i = 0; i < 12; i++)
@@ -83,6 +147,13 @@ export function instrument(kit) {
   part('顶部金属罩', '包覆电流互感器的测量组件。', [0, 1.25, 0])
   cyl(silver, [0, 0.98, 0], 0.56, 0.81, Z)
   cyl(blue, [0, 0.98, 0.42], 0.58, 0.08, Z)
+  cyl(silver, [0, 0.98, 0.47], 0.454, 0.04, Z)
+  for (let i = 0; i < 16; i++) {
+    const a = (i * tau) / 16
+    cyl(silver, [0.519 * Math.cos(a), 0.98 + 0.519 * Math.sin(a), 0.476], 0.029, 0.054, Z, 0.029, 6)
+  }
+  for (const x of [-0.25, 0.25]) cyl(gold, [x, -1.09, 0.68], 0.052, 0.08, Z)
+  box(iron, [0, -1.09, 0.662], [0.3, 0.16, 0.02], 0)
   part('一次导杆', '一次电流经导杆穿过环形铁芯。', [1, 0, 0])
   cyl(copper, [0, 0.98, 0], 0.11, 2.08, X)
   for (const x of [-0.9, 0.9]) box(gold, [x, 1.12, 0], [0.3, 0.27, 0.22])
@@ -100,10 +171,16 @@ export function instrument(kit) {
   }
 }
 
-export function arrester({ part, box, put, cyl }) {
+export function arrester({ part, box, put, cyl, compact }) {
   part('安装底座', '支撑避雷器本体。', [0, -1, 0])
   box(iron, [0, -1.37, 0], [0.91, 0.14, 0.91])
   part('复合外套', '伞裙增加表面绝缘路径。', [-0.8, 0, 0])
+  if (compact) {
+    cyl(iron, [0, 0, 0], 0.104, 2.5)
+    for (let i = 0; i < 25; i++) cyl(0x745948, [0, i * 0.1 - 1.2, 0], 0.171, 0.055, undefined, 0.12)
+    cyl(silver, [0, 1.32, 0], 0.069, 0.31)
+    return
+  }
   put('housing', () => sleeve(25), ice, [0, -1.25, 0])
   part('氧化锌阀片组', '叠装的非线性电阻片构成限压元件。', [0.8, 0, 0])
   for (let i = 0; i < 25; i++) cyl(blue, [0, -1.2 + i * 0.1, 0], 0.05, 0.093)
@@ -167,16 +244,4 @@ export function storage({ part, box, cyl }) {
   box(teal, [0, 1.17, 0.69], [0.64, 0.19, 0.02])
 }
 
-export function outdoor(kit, disconnect) {
-  const { part, box, cyl } = kit
-  part('支架', '承托三相开关单元。', [0, -1, 0])
-  box(iron, [0, -0.69, 0], [3.48, 0.23, 1.57])
-  for (const x of [-1.4, 1.4]) box(blue, [x, -1, 0], [0.16, 0.65, 1.23])
-  part('绝缘支柱', '隔离带电部分与接地构架。', [0, 0, -1.6])
-  for (const x of [-1.2, 0, 1.2]) for (const z of [-0.56, 0.56]) post(kit, x, z, -0.56, 10)
-  part(disconnect ? '隔离刀闸' : '灭弧室', disconnect ? '刀臂与触头组成隔离断口。' : '封闭的开断组件。', [0, 1.15, 0])
-  for (const x of [-1.2, 0, 1.2]) {
-    cyl(disconnect ? copper : blue, [x, 0.62, 0], disconnect ? 0.058 : 0.19, 1.42, Z)
-    for (const z of [-0.56, 0.56]) cyl(gold, [x, 0.59, z], 0.11, 0.27)
-  }
-}
+export { outdoor } from './interrupter'

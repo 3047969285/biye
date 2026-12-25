@@ -6,10 +6,11 @@
 
 ## 全国分布与设备三维视图
 
-登录后打开 `/operations`。点选地图或用下拉框筛选区域和设备类型，右侧可拖动旋转，滚轮或双指缩放。点击「查看结构」后选择「拆解」，点选部件或从目录进入，再点其中的构件进行单独查看。「整机」重新装配，「复位」恢复初始视角。三维模型库可独立浏览，切换示意模型不会改动下方运维分析的设备。
+登录后打开 `/operations`。点选地图或用下拉框筛选区域和设备类型，右侧可拖动旋转，滚轮或双指缩放。点击「查看结构」后选择「拆解」，点选部件或从目录进入，再点其中的构件进行单独查看。主变可点「器身」查看铁芯、绕组和引线，断路器和 GIS 可点「内部」查看触头等部件。拆解途中也能点「整机」重新装配，「复位」恢复初始视角。三维模型库可独立浏览，切换示意模型不会改动下方运维分析的设备。
 
 - 地图依据设备位置字段开头的省级行政区全称，或以空格、斜杠等分隔的省级简称归类。数字是省级汇总，标注位置不代表场站坐标。只有厂房、配电室等信息的设备列入「待定位」。边界来自 [DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector) 的[全国省级 GeoJSON](https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json)，页面使用本地副本。
 - [三维模型源码](ruoyi-ui/src/gridAtlas/) 使用 Three.js 参数化构建。模型库包含变压器、配电柜、同步发电机、风力发电机、输电铁塔、GIS 组合电器、电流互感器、避雷器、光伏组件、储能电池柜、断路器和隔离开关。尺寸、部件和装配关系用于教学展示，无法替代具体出厂型号的装配图、物料清单或检修资料。未知类型不会自动套用其他设备模型。
+- 户外站的双排间隔、构架、通道和控制楼布局参考 [BKW 汉堡东站航拍](https://www.bkw-energysolutions.de/de/referenzen-und-auftraege/uw-hamburg-ost-erneuerung-der-110-kv-schaltanlage)。设备细节参考 [SCOTECH 主变器身装配](https://www.scotech-electrical.com/transformer/power-transformer/20mva-66kv-oil-immersed-power-transformer.html)、[BVM 户外断路器](https://www.bvmcircuitbreakers.com/145-kv-sf6-circuit-breaker-9134774.html)和 [GIS 内部结构示意](https://www.kdmsteel.com/gas-insulated-switchgear/)。场景综合了多种设备实例，未复现某座变电站的实际接线。
 - 结构参考包括 [Hitachi Energy 变压器部件](https://www.hitachienergy.com/products-and-solutions/insulation-and-components/transformer-insulation-components)、[Schneider Electric 低压配电柜](https://www.se.com/in/en/product-subcategory/4010-lv-switchboard/)、[STAMFORD 发电机资料](https://www.stamford-avk.com/sites/stamfordavk/files/2023-05/DSG-DIG-Installation-Service-and-Maintenance.pdf)和[美国能源部风机部件介绍](https://www.energy.gov/cmei/systems/explore-wind-turbine-text-version)。
 - 浏览器需支持 WebGL 2 才能使用三维视图。地图和运维分析可独立使用。更新旧工作区时请按下方说明安装新增前端依赖。
 

@@ -14,15 +14,16 @@ export const tau = Math.PI * 2,
   Z = [Math.PI / 2, 0, 0]
 
 // A part is the unit of inspection. Repeated fittings within it share one draw call.
-export function assembly(build) {
+export function assembly(build, compact = false) {
   const root = new T.Group()
   const shapes = new Map()
   const paints = new Map()
   let group
+  let internal = false
   function part(name, info, axis) {
     group = new T.Group()
     group.name = name
-    group.userData = { info, axis: new T.Vector3(...axis), batches: new Map() }
+    group.userData = { info, internal, axis: new T.Vector3(...axis), batches: new Map() }
     root.add(group)
   }
   function put(key, factory, color, position, rotation = [0, 0, 0], label) {
@@ -45,16 +46,33 @@ export function assembly(build) {
     batches.get(id).transforms.push(new T.Matrix4().makeRotationFromQuaternion(q).setPosition(...position))
   }
   function box(c, p, size, bevel = 0.025, r) {
+    if (compact) bevel = 0
     put('b' + size + ':' + bevel, () => (bevel ? new RoundedBoxGeometry(...size, 2, bevel) : new T.BoxGeometry(...size)), c, p, r)
   }
   function cyl(c, p, radius, h, r, top = radius, n = 48) {
+    if (compact) n = Math.min(n, 12)
     put(['c', radius, h, top, n].join(), () => new T.CylinderGeometry(top, radius, h, n), c, p, r)
   }
   function tube(c, points, radius) {
     const curve = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)))
-    put('t' + points.join('/') + radius, () => new T.TubeGeometry(curve, points.length * 5, radius, 10), c, [0, 0, 0])
+    put(
+      't' + points.join('/') + radius,
+      () => new T.TubeGeometry(curve, points.length * (compact ? 2 : 5), radius, compact ? 5 : 10),
+      c,
+      [0, 0, 0]
+    )
   }
-  build({ part, box, cyl, tube, put })
+  build({
+    part,
+    box,
+    cyl,
+    tube,
+    put,
+    compact,
+    internals: (value) => {
+      internal = value
+    }
+  })
   root.children.forEach(finishPart)
   return root
 }
