@@ -1,21 +1,11 @@
 <template>
   <main class="ops">
-    <header>
-      <router-link to="/index">← 设备概览</router-link>
-      <span>智能电网　/　运维大屏</span>
+    <Atlas :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
+           @pick="pick" @refresh="reload" @analysis="analysis" />
+    <div ref="analysis" class="section-title">
+      <h2>运维分析</h2>
       <small>{{ updated ? '设备明细 ' + updated + ' · 每分钟刷新' : '等待读取' }}</small>
-      <el-button size="small" icon="el-icon-refresh" :loading="busy" @click="reload">刷新</el-button>
-    </header>
-    <section class="fleet">
-      <div><span>在册设备</span><strong>{{ ready ? devices.length : '—' }}</strong> 台</div>
-      <div><span>正常运行</span><strong>{{ ready ? normal : '—' }}</strong> 台</div>
-      <div class="types">
-        <span>设备类型分布</span>
-        <div v-for="[name, count] in types" :key="name" class="type">
-          <b>{{ name }}</b><div><i :style="{width: count / devices.length * 100 + '%'}"/></div>{{ count }}
-        </div>
-      </div>
-    </section>
+    </div>
     <p v-if="notice" role="alert">{{ notice }}</p>
     <template v-if="devices.length">
       <nav>
@@ -90,6 +80,7 @@
   </main>
 </template>
 <script>
+import Atlas from '@/gridAtlas/Atlas'
 import { getDeviceDashboardData } from '@/api/equipment/device'
 import { listAlertRecordByDeviceId } from '@/api/equipment/alertRecord'
 import { listFaultRecordByDeviceId } from '@/api/equipment/faultRecord'
@@ -104,6 +95,7 @@ const readers = { alert: listAlertRecordByDeviceId, fault: listFaultRecordByDevi
 const now = () => businessTime(Date.now())
 export default {
   name: 'Operations',
+  components: { Atlas },
   data() {
     const today = now().slice(0, 10)
     return {
@@ -114,14 +106,6 @@ export default {
   },
   computed: {
     normal() { return this.devices.filter(d => Number(d.status) === 1).length },
-    types() {
-      const types = new Map()
-      this.devices.forEach(d => {
-        const name = d.deviceType || '未分类'
-        types.set(name, (types.get(name) || 0) + 1)
-      })
-      return Array.from(types).sort((a,b) => b[1] - a[1])
-    },
     device() { return this.devices.find(d => String(d.deviceId) === this.id) },
     period() { return this.dates[this.mode] },
     report() { return periodReport(this.sources, this.period) },
@@ -170,6 +154,14 @@ export default {
         if (version === this.version) this.notice = '设备列表读取失败，请刷新重试'
       }
       if (version === this.version) this.busy = false
+    },
+    analysis() {
+      this.$refs.analysis.scrollIntoView({block:'start'})
+    },
+    pick(device) {
+      if (this.device === device) return
+      this.id = String(device.deviceId)
+      this.select()
     },
     select() {
       this.notice = ''
@@ -227,60 +219,50 @@ export default {
 </script>
 <style lang="scss" scoped>
 .ops {
-  background: #f1f3ef;
-  color: #173630;
+  background: radial-gradient(ellipse at 48% 22%,#0b3062,transparent 49%),linear-gradient(#04152f,#061b3c 55%,#03142f);
+  color: #e9f6ff;
   min-height: 100vh;
-  padding: 18px max(4vw, 16px) 36px;
+  padding: 0 max(3.5vw, 16px) 36px;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
-  header, nav, .fleet, .totals, .alarm, .steps, h2, .type {
+  nav, .totals, .alarm, .steps, h2, .section-title {
     display: flex;
     align-items: center;
     gap: 18px;
     flex-wrap: wrap;
   }
-  header, nav { margin-bottom: 18px; }
-  header span { font-weight: 700; }
-  header small, nav .el-radio-group, h2 small { margin-left: auto; }
-  a { color: #a64211; font-weight: 600; padding: 8px 0; display: inline-block; }
+  nav { margin-bottom: 18px; }
+  nav .el-radio-group, h2 small { margin-left: auto; }
+  .section-title { padding: 28px 0 20px; justify-content: space-between; }
+  .section-title h2 { margin: 0; font-size: 24px; }
+  ::v-deep .overline { color:#79e6ef; font: 12px monospace; letter-spacing: .16em }
+  ::v-deep nav .el-input__inner, ::v-deep nav .el-radio-button__inner {
+    background:#0b294e !important; color:#cde5ff !important; border-color:#31527b !important;
+  }
+  ::v-deep nav .is-active .el-radio-button__inner, ::v-deep nav .el-button--primary {
+    background:#6ef4db !important; border-color:#6ef4db !important; color:#062747 !important; box-shadow:none !important;
+  }
+  article a { color: #72fbe5; font-weight: 600; padding: 8px 0; display: inline-block; }
   a:hover { text-decoration: underline; }
-  .fleet {
-    background: linear-gradient(108deg,#103e36,#19594e);
-    color: #f4fff8;
-    padding: 24px 4%;
-    border-radius: 16px;
-    gap: 7%;
-    margin-bottom: 24px;
-    span { display: block; color: #bce1d7; }
-    strong { font-size: clamp(36px,4vw,64px); display: inline-block; }
-  }
-  .types { flex: 1; min-width: 200px; max-height: 130px; overflow: auto; }
-  .type {
-    margin-top: 10px;
-    flex-wrap: nowrap;
-    b { width: 32%; overflow-wrap: anywhere; font-weight: 400; }
-    div { background: #ffffff25; flex: 1; border-radius: 6px; }
-    i { display: block; height: 7px; background: #f5b66b; border-radius: 6px; }
-  }
   nav .el-date-editor { width: 142px; }
   .panels { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 16px; }
-  article { padding: 22px; border-radius: 14px; background: white; overflow-wrap: anywhere; }
+  article { padding: 22px; border-radius: 14px; background: #0a2549; border:1px solid #163963; overflow-wrap: anywhere; }
   h2 { font-size: 19px; margin: 0 0 18px; }
-  small { display: block; font-size: 13px; color: #556d67; line-height: 1.6; font-weight: 400; }
-  p { color: #6b706d; padding: 12px 0; }
+  small { display: block; font-size: 13px; color: #9dbddb; line-height: 1.6; font-weight: 400; }
+  p { color: #a7c6e7; padding: 12px 0; }
   strong { display: block; font-size: 30px; margin: 6px 0; }
   .totals { justify-content: space-between; gap: 8px; margin-bottom: 12px; }
   .totals i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
   .alert { background: #e27b3f; }
-  .fault { background: #914768; }
-  .maintenance { background: #228470; }
+  .fault { background: #bb94fa; }
+  .maintenance { background: #29cdbb; }
   .bars {
     height: 120px;
     display: flex;
     gap: 1%;
     border-bottom: 1px solid #ccd6d3;
     margin: 14px 0 32px;
-    background: repeating-linear-gradient(#e7eeeb 0 1px, transparent 1px 30px);
+    background: repeating-linear-gradient(#23466b 0 1px, transparent 1px 30px);
     div { flex: 1; display: flex; flex-direction: column-reverse; position: relative; }
     div:hover { background: #17363012; }
     small { position: absolute; top: 100%; white-space: nowrap; }
@@ -288,8 +270,8 @@ export default {
   .alarm {
     justify-content: space-between;
     padding: 9px 0;
-    border-top: 1px solid #e7eeeb;
-    b { font-size: 14px; color: #a64211; }
+    border-top: 1px solid #23466b;
+    b { font-size: 14px; color: #ffb677; }
   }
   .steps { margin-bottom: 16px; }
 }
@@ -297,9 +279,9 @@ export default {
 .ops {
   @media(max-width: 880px) {
     .panels { grid-template-columns: 1fr; }
-    .types { flex-basis: 100%; margin-top: 16px; }
-    header, nav { gap: 10px; }
-    nav .el-radio-group, header small { margin-left: 0; }
+
+    nav { gap: 10px; }
+    nav .el-radio-group { margin-left: 0; }
     nav .el-select { width: 100%; }
     article { padding: 16px; }
     strong { font-size: 23px; }

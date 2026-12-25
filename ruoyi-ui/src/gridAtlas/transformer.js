@@ -1,0 +1,110 @@
+import { flange, sleeve, winding } from './fittings'
+import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z } from './kit'
+
+function tank({ part, box, cyl, tube }) {
+  part('油箱与底架', '容纳器身和绝缘油。两侧加强筋与底部承重梁构成外壳支撑。', [0, -2.65, 0])
+  box(blue, [0, 0, 0], [3.56, 2.03, 1.76], 0.09)
+  for (const sign of [-1, 1]) {
+    box(iron, [sign * 1.22, -1.13, 0], [0.34, 0.23, 2.46])
+    for (const z of [-0.88, 0.88]) {
+      cyl(iron, [sign * 1.22, -1.33, z], 0.205, 0.23, X)
+      cyl(silver, [sign * 1.22, -1.33, z], 0.085, 0.27, X)
+    }
+    for (let i = -3; i <= 3; i++) box(silver, [i * 0.53, 0, sign * 0.89], [0.063, 1.92, 0.09], 0.008)
+    for (const y of [-0.96, 0.98]) box(iron, [0, y, sign * 0.9], [3.61, 0.09, 0.1])
+  }
+  part('箱盖与密封法兰', '盖板、密封面和周边紧固件连接油箱与上部附件。', [0, 1.3, 0])
+  box(iron, [0, 1.04, 0], [3.85, 0.14, 2.04])
+  box(silver, [0, 1.13, 0], [3.82, 0.07, 2.02])
+  for (let i = -8; i <= 8; i++) for (const z of [-0.95, 0.95]) cyl(iron, [i * 0.22, 1.19, z], 0.037, 0.05, undefined, 0.037, 6)
+  part('储油柜与连管', '横置圆筒为油体积变化预留空间，端面设油位指示。', [1.7, 1.9, -1.5])
+  cyl(silver, [1.38, 1.99, -0.99], 0.36, 1.9, X)
+  for (const x of [0.67, 2.08]) {
+    cyl(iron, [x, 1.99, -0.99], 0.38, 0.06, X)
+    box(blue, [x, 1.48, -0.99], [0.09, 0.85, 0.15])
+  }
+  cyl(iron, [2.35, 1.99, -0.99], 0.19, 0.065, X)
+  cyl(teal, [2.39, 1.99, -0.99], 0.13, 0.03, X)
+  box(ice, [2.42, 1.99, -0.99], [0.025, 0.18, 0.018], 0.006, [-0.64, 0, 0])
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6
+    cyl(blue, [2.34, 1.99 + 0.3 * Math.cos(a), -0.99 + 0.3 * Math.sin(a)], 0.023, 0.038, X, 0.023, 6)
+  }
+  tube(
+    silver,
+    [
+      [0.45, 2, -0.99],
+      [0.13, 2, -0.99],
+      [0, 1.86, -0.99],
+      [0, 1.23, -0.72]
+    ],
+    0.055
+  )
+}
+
+function cooling({ part, box, cyl, tube }) {
+  for (const s of [-1, 1]) {
+    part((s < 0 ? '后' : '前') + '侧散热器', '成排薄片扩大散热面积，上下集管与油箱相连。', [0, 0, s * 2])
+    for (const y of [-0.77, 0.73]) {
+      cyl(silver, [-0.29, y, s * 1.28], 0.079, 2.64, X)
+      for (const x of [-1.46, 0.88]) cyl(iron, [x, y, s * 1.05], 0.083, 0.51, Z)
+    }
+    for (let i = 0; i < 32; i++) {
+      const x = -1.55 + i * 0.08
+      box(silver, [x, 0, s * 1.3], [0.038, 1.67, 0.53], 0.016)
+      for (const y of [-0.58, 0.58]) box(blue, [x, y, s * 1.563], [0.04, 0.03, 0.02], 0)
+    }
+  }
+  part('就地控制箱', '集中布置辅助设备控制与信号接口，电缆从箱底接入。', [1.6, -0.5, 1.7])
+  box(ice, [1.41, 0, 1.16], [0.68, 1.15, 0.46])
+  box(blue, [1.41, 0.14, 1.4], [0.49, 0.44, 0.04])
+  for (let i = 0; i < 3; i++) {
+    const x = 1.25 + i * 0.16
+    cyl([teal, gold, ice][i], [x, 0.21, 1.44], 0.04, 0.05, Z)
+    tube(
+      iron,
+      [
+        [x, -0.55, 1.18],
+        [x, -0.79, 1.18],
+        [x, -0.9, 0.81]
+      ],
+      0.033
+    )
+  }
+}
+
+function bushings({ part, cyl, put }) {
+  for (const high of [true, false]) {
+    part(high ? '高压套管组' : '低压套管组', '中心导杆穿过箱盖引出绕组，伞裙延长绝缘表面路径。', [0, 2.35, high ? -1 : 1])
+    for (const x of [-1.03, 0, 1.03]) {
+      const z = high ? -0.32 : 0.51,
+        n = high ? 11 : 6
+      put('mount', () => flange(0.22, 0.086, 0.102, 8), iron, [x, 1.225, z], undefined, '套管安装法兰')
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * i) / 4
+        cyl(silver, [x + 0.174 * Math.cos(a), 1.293, z + 0.174 * Math.sin(a)], 0.022, 0.033, undefined, 0.022, 6)
+      }
+      put('sleeve' + n, () => sleeve(n), ice, [x, 1.282, z], undefined, '绝缘套与伞裙')
+      cyl(copper, [x, 1.23 + n * 0.05, z], 0.05, n * 0.1 + 0.37)
+      cyl(gold, [x, 1.31 + n * 0.1, z], 0.091, 0.054, undefined, 0.091, 6)
+      cyl(silver, [x, 1.354 + n * 0.1, z], 0.066, 0.028)
+    }
+  }
+}
+
+export function transformer(kit) {
+  const { part, box, cyl, put } = kit
+  part('三柱铁芯', '上下铁轭与三根芯柱组成主磁路，叠片结构用于减小涡流损耗。', [-1.7, 0, -0.3])
+  for (const x of [-1, 0, 1]) box(iron, [x, 0, 0], [0.44, 1.76, 0.44])
+  for (const y of [-0.8, 0.8]) box(iron, [0, y, 0], [2.48, 0.26, 0.49])
+  for (const phase of [-1, 0, 1]) {
+    part(['A', 'B', 'C'][phase + 1] + ' 相绕组', '铜导体沿芯柱绕制，分段绝缘与间隔垫构成线圈组。', [1.4, 0, phase * 1.1])
+    for (let i = 0; i < 32; i++) put('turn', winding, i % 8 ? copper : gold, [phase, -0.62 + i * 0.04, 0], undefined, '绕组线盘')
+  }
+  part('分接开关', '通过选择绕组分接位置改变有效匝数比。', [2, 0, -1.5])
+  cyl(dark, [1.58, 0, 0], 0.148, 1.74)
+  for (let i = 0; i < 12; i++) cyl(gold, [1.58, i * 0.11 - 0.6, 0], 0.17, 0.043)
+  tank(kit)
+  cooling(kit)
+  bushings(kit)
+}

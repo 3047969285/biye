@@ -1,0 +1,72 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+
+export const silver = 0xc7d9e2,
+  blue = 0x356590,
+  iron = 0x344c64,
+  copper = 0xe48145
+export const dark = 0x112436,
+  ice = 0xe8f4f6,
+  gold = 0xe7b75c,
+  teal = 0x1cc4b5
+export const tau = Math.PI * 2,
+  X = [0, 0, Math.PI / 2],
+  Z = [Math.PI / 2, 0, 0]
+
+// A part is the unit of inspection. Repeated fittings within it share one draw call.
+export function assembly(build) {
+  const root = new T.Group()
+  const shapes = new Map()
+  const paints = new Map()
+  let group
+  function part(name, info, axis) {
+    group = new T.Group()
+    group.name = name
+    group.userData = { info, axis: new T.Vector3(...axis), batches: new Map() }
+    root.add(group)
+  }
+  function put(key, factory, color, position, rotation = [0, 0, 0], label) {
+    if (!shapes.has(key)) shapes.set(key, factory())
+    if (!paints.has(color)) {
+      const polished = [copper, silver, gold, iron].includes(color)
+      paints.set(
+        color,
+        new T.MeshStandardMaterial({
+          color,
+          metalness: polished ? 0.63 : 0.2,
+          roughness: polished ? 0.33 : 0.48
+        })
+      )
+    }
+    const batches = group.userData.batches
+    const id = key + ':' + color + ':' + (label || '')
+    if (!batches.has(id)) batches.set(id, { geometry: shapes.get(key), material: paints.get(color), label, transforms: [] })
+    const q = new T.Quaternion().setFromEuler(new T.Euler(...rotation))
+    batches.get(id).transforms.push(new T.Matrix4().makeRotationFromQuaternion(q).setPosition(...position))
+  }
+  function box(c, p, size, bevel = 0.025, r) {
+    put('b' + size + ':' + bevel, () => (bevel ? new RoundedBoxGeometry(...size, 2, bevel) : new T.BoxGeometry(...size)), c, p, r)
+  }
+  function cyl(c, p, radius, h, r, top = radius, n = 48) {
+    put(['c', radius, h, top, n].join(), () => new T.CylinderGeometry(top, radius, h, n), c, p, r)
+  }
+  function tube(c, points, radius) {
+    const curve = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)))
+    put('t' + points.join('/') + radius, () => new T.TubeGeometry(curve, points.length * 5, radius, 10), c, [0, 0, 0])
+  }
+  build({ part, box, cyl, tube, put })
+  root.children.forEach(finishPart)
+  return root
+}
+
+function finishPart(group) {
+  group.userData.batches.forEach(({ geometry, material, label, transforms }) => {
+    const mesh = new T.InstancedMesh(geometry, material, transforms.length)
+    transforms.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
+    mesh.name = label || group.name
+    mesh.computeBoundingBox()
+    mesh.computeBoundingSphere()
+    group.add(mesh)
+  })
+  delete group.userData.batches
+}
