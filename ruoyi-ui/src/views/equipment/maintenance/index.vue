@@ -60,6 +60,16 @@
           <span v-else-if="scope.row.status === 4">已取消</span>
         </template>
       </el-table-column>
+      <el-table-column label="来源记录" align="center" min-width="130">
+        <template slot-scope="scope">
+          <template v-if="originOf(scope.row.remark)">
+            <el-button v-if="can('list', originOf(scope.row.remark).kind)" type="text" size="small"
+              @click="viewOrigin(scope.row)">{{ originOf(scope.row.remark).label }}</el-button>
+            <span v-else>{{ originOf(scope.row.remark).label }}</span>
+          </template>
+          <span v-else>—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" align="center" width="160" fixed="right">
         <template slot-scope="scope">
           <el-button size="small" type="text" icon="el-icon-edit" @click="handleUpdate(scope.row)" v-hasPermi="['equipment:maintenanceRecord:edit']">修改</el-button>
@@ -70,10 +80,11 @@
 
     <pagination v-show="total > 0" :total="total" :page.sync="queryParams.pageNum" :limit.sync="queryParams.pageSize" @pagination="getList" />
 
-    <el-dialog :title="title" :visible.sync="open" width="600px" append-to-body>
+    <el-dialog :title="title" :visible.sync="open" :show-close="!saving" :close-on-click-modal="!saving"
+      :close-on-press-escape="!saving" width="min(94vw, 600px)" append-to-body>
       <el-form ref="form" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="设备" prop="deviceId">
-          <device-select v-model="form.deviceId" />
+          <device-select v-model="form.deviceId" :disabled="!!originOf(form.remark)" />
         </el-form-item>
         <el-form-item label="维护类型" prop="maintenanceType">
           <el-select v-model="form.maintenanceType" placeholder="请选择维护类型">
@@ -111,20 +122,21 @@
         </el-form-item>
       </el-form>
       <div slot="footer" class="dialog-footer">
-        <el-button type="primary" @click="submitForm">确 定</el-button>
-        <el-button @click="cancel">取 消</el-button>
+        <el-button type="primary" :loading="saving" @click="submitForm">确 定</el-button>
+        <el-button :disabled="saving" @click="cancel">取 消</el-button>
       </div>
     </el-dialog>
   </div>
 </template>
 
 <script>
+import recordPage from '../workflow/recordPage'
 import { listMaintenanceRecord, getMaintenanceRecord, delMaintenanceRecord, addMaintenanceRecord, updateMaintenanceRecord } from "@/api/equipment/maintenanceRecord";
 import dataAcquisitionDevice from '@/mixins/dataAcquisitionDevice'
 
 export default {
   name: "MaintenanceRecord",
-  mixins: [dataAcquisitionDevice],
+  mixins: [dataAcquisitionDevice, recordPage('maintenance')],
   data() {
     return {
       loading: true,
@@ -171,10 +183,15 @@ export default {
     },
     getList() {
       this.loading = true;
-      listMaintenanceRecord(this.queryParams).then(response => {
+      const version = ++this.listVersion
+      return listMaintenanceRecord({ ...this.queryParams }).then(response => {
+        if (version !== this.listVersion) return
         this.recordList = response.rows;
         this.total = response.total;
-        this.loading = false;
+      }).catch(() => {
+        if (version === this.listVersion) this.$modal.msgWarning('列表加载失败，请重新搜索核实')
+      }).finally(() => {
+        if (version === this.listVersion) this.loading = false
       });
     },
     handleQuery() {
@@ -212,23 +229,7 @@ export default {
       });
     },
     submitForm() {
-      this.$refs["form"].validate(valid => {
-        if (valid) {
-          if (this.form.recordId != null) {
-            updateMaintenanceRecord(this.form).then(response => {
-              this.$modal.msgSuccess("修改成功");
-              this.open = false;
-              this.getList();
-            });
-          } else {
-            addMaintenanceRecord(this.form).then(response => {
-              this.$modal.msgSuccess("新增成功");
-              this.open = false;
-              this.getList();
-            });
-          }
-        }
-      });
+      return this.saveRecord(addMaintenanceRecord, updateMaintenanceRecord, this.form.recordId)
     },
     handleDelete(row) {
       const recordIds = row.recordId || this.ids;
@@ -255,7 +256,7 @@ export default {
         description: null,
         partsReplaced: null,
         technicianNotes: null,
-        status: null,
+        status: 2,
         remark: null
       };
       this.resetForm("form");

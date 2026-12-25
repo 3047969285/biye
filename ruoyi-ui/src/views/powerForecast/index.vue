@@ -27,9 +27,9 @@
           <el-button type="primary" size="small" icon="el-icon-video-play" :loading="runLoading" @click="handleRunNow">
             立即预测
           </el-button>
-          <el-button size="small" icon="el-icon-refresh" :loading="latestLoading" @click="refreshForecastLatest">刷新</el-button>
-          <el-button size="small" icon="el-icon-document" :loading="summaryLoading" @click="handleAiSummary">AI</el-button>
-          <el-switch v-model="autoRefresh" class="wind-auto-switch" />
+          <el-button size="small" icon="el-icon-refresh" :loading="latestLoading" @click="refreshForecastLatest">实时刷新</el-button>
+          <el-button size="small" icon="el-icon-document" :loading="summaryLoading" :disabled="!hasSeries" @click="handleAiSummary">AI 总结</el-button>
+          <el-switch v-model="autoRefresh" class="wind-auto-switch" active-text="自动刷新" />
           <span class="wind-poll-interval">
             <span class="wind-poll-label">刷新间隔</span>
             <el-input-number
@@ -53,6 +53,7 @@
             placeholder="设备"
             size="small"
             class="wind-dev-select"
+            :disabled="runLoading || runDeviceLoading || modelUploadLoading || excelUploadLoading.feature || excelUploadLoading.real"
             @change="onWindDeviceChange"
           >
             <el-option
@@ -113,8 +114,34 @@
         </el-card>
 
         <el-card shadow="never" class="chart-card chart-card-plain">
-          <div ref="chartRef" class="chart-box" />
-          <el-empty v-if="!hasSeries" description="暂无数据" />
+          <div class="forecast-heading">
+            <div>
+              <strong>功率预测复盘</strong>
+              <span v-if="windMeta.lastPredictionAt" class="forecast-stamp">
+                {{ selectedWindDeviceId ? '本设备' : '系统最近一次' }} · {{ formatDateTime(new Date(windMeta.lastPredictionAt)) }}
+              </span>
+            </div>
+            <el-radio-group v-if="hasSeries" v-model="chartMode" size="small" aria-label="切换曲线">
+              <el-radio-button label="power">功率</el-radio-button>
+              <el-radio-button label="error" :disabled="!metrics.count">误差</el-radio-button>
+            </el-radio-group>
+          </div>
+          <p v-if="latestFailed" role="alert" class="forecast-note">
+            {{ hasSeries ? '获取最新预测失败，仍显示上次结果。' : '获取预测失败，请刷新重试。' }}
+          </p>
+          <template v-if="hasSeries">
+            <div class="forecast-metrics">
+              <div v-for="metric in metricCards" :key="metric.label" class="metric-box">
+                <span class="metric-label">{{ metric.label }}</span>
+                <strong class="metric-value">{{ metric.value }}</strong>
+                <small>{{ metric.detail }}</small>
+              </div>
+            </div>
+            <p v-if="metrics.note" class="forecast-note" role="status">{{ metrics.note }}</p>
+            <p v-if="chartMode === 'error'" class="forecast-explanation">误差为预测功率减去实测功率，正值为高估，负值为低估。</p>
+          </template>
+          <div v-show="hasSeries" ref="chartRef" class="chart-box" />
+          <el-empty v-if="!hasSeries && !latestFailed" :description="latestLoading ? '正在读取预测结果' : '暂无预测结果，请选择设备并执行预测'" />
         </el-card>
       </el-tab-pane>
 
@@ -220,6 +247,7 @@ import {
 } from '@/api/windForecast'
 import { getClientPollIntervalSec, setClientPollIntervalSec } from '@/utils/clientPoll'
 import { listPrediction, listPredictionByDeviceId } from '@/api/equipment/prediction'
+import { evaluateForecast } from './metrics'
 
 export default {
   name: 'PowerForecast',
@@ -227,6 +255,9 @@ export default {
     return {
       activeTab: 'wind',
       latestLoading: false,
+      latestFailed: false,
+      latestRequest: 0,
+      chartMode: 'power',
       runLoading: false,
       runDeviceLoading: false,
       summaryLoading: false,
@@ -259,6 +290,22 @@ export default {
     }
   },
   computed: {
+    metrics() {
+      return evaluateForecast(this.prediction)
+    },
+    metricCards() {
+      const { count, limit, mae, rmse, peak, errors, predicted } = this.metrics
+      const format = value => Number.isFinite(value) ? value.toFixed(2) : '—'
+      const future = limit == null ? null : predicted.length - limit
+      return [
+        { label: '有效对比点', value: limit == null ? '—' : count + ' / ' + limit,
+          detail: future ? '另有 ' + future + ' 个未来点未计入' : '按同一时刻配对' },
+        { label: '平均绝对误差', value: format(mae), detail: 'MAE · kW' },
+        { label: '均方根误差', value: format(rmse), detail: 'RMSE · kW' },
+        { label: '最大绝对误差 (kW)', value: peak == null ? '—' : format(Math.abs(errors[peak])),
+          detail: peak == null ? '无有效对比点' : this.chartAxisLabel(peak) }
+      ]
+    },
     pointIntervalMinutes() {
       const c = this.windForecastConfig || {}
       const v = c.forecastPointIntervalMinutes
@@ -279,6 +326,8 @@ export default {
     },
   },
   created() {
+    const id = this.$route.query.deviceId
+    if (typeof id === 'string' && id) this.selectedWindDeviceId = id
     this.pollSec = getClientPollIntervalSec(180)
     this.loadDevices()
     this.loadLatest(false, false)
@@ -296,15 +345,21 @@ export default {
     }
   },
   watch: {
+    '$route.query.deviceId'(id) {
+      if (this.$route.path !== '/power-forecast') return
+      this.selectedWindDeviceId = typeof id === 'string' && id ? id : undefined
+      this.onWindDeviceChange()
+    },
     autoRefresh(val) {
       if (val) this.startPoll()
       else this.stopPoll()
     },
-    prediction: {
-      deep: true,
-      handler() {
-        this.$nextTick(() => this.renderChart())
-      }
+    prediction() {
+      if (!this.metrics.count) this.chartMode = 'power'
+      this.$nextTick(() => this.renderChart())
+    },
+    chartMode() {
+      this.$nextTick(() => this.renderChart())
     },
     activeTab(tab) {
       if (tab === 'wind') {
@@ -364,7 +419,7 @@ export default {
     formatAxisShortFromIso(isoStr) {
       if (!isoStr) return ''
       const d = new Date(isoStr)
-      if (isNaN(d.getTime())) return String(isoStr)
+      if (isNaN(d.getTime())) return '时刻缺失'
       if (this.$parseTime) return this.$parseTime(d, '{y}-{m}-{d} {h}:{i}')
       const pad = (n) => (n < 10 ? '0' + n : '' + n)
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -379,7 +434,7 @@ export default {
     formatTooltipClock(isoStr) {
       if (!isoStr) return ''
       const d = new Date(isoStr)
-      if (isNaN(d.getTime())) return String(isoStr)
+      if (isNaN(d.getTime())) return '时刻缺失'
       if (this.$parseTime) return this.$parseTime(d, '{y}-{m}-{d} {h}:{i}:{s}')
       return this.formatDateTime(d)
     },
@@ -410,6 +465,8 @@ export default {
     },
     async loadLatest(silent, live) {
       if (live === undefined) live = false
+      if (silent && (this.latestLoading || this.runLoading || this.runDeviceLoading)) return
+      const request = ++this.latestRequest
       if (!silent) this.latestLoading = true
       try {
         const did =
@@ -417,55 +474,66 @@ export default {
             ? this.selectedWindDeviceId
             : undefined
         const res = await getWindForecastLatest(did, { live: !!live })
-        if (res.code === 200 && res.data) {
-          const d = res.data
-          this.windMeta.reachable = !!d.reachable
-          this.windMeta.lastPredictionAt = d.lastPredictionAt || 0
-          this.prediction = d.prediction || {}
-          const cfg = d.config || {}
-          this.windForecastConfig = { ...cfg }
-          const srvPoll = cfg.clientPollIntervalSec != null ? cfg.clientPollIntervalSec : 180
-          const nextPoll = getClientPollIntervalSec(srvPoll)
-          if (nextPoll !== this.pollSec) {
-            this.pollSec = nextPoll
-            if (this.autoRefresh) {
-              this.startPoll()
-            }
-          }
-          const bid = cfg.bindDeviceId
-          const bidStr = bid != null && String(bid).trim() !== '' ? String(bid).trim() : null
-          this.windBindDeviceId = bidStr
-          if (!this._defaultDeviceApplied && this.selectedWindDeviceId == null && this.windBindDeviceId) {
-            this._defaultDeviceApplied = true
-            this.selectedWindDeviceId = this.windBindDeviceId
-          }
-          this.syncWindDeviceSelectionWithOptions()
-          const curAt = this.windMeta.lastPredictionAt || 0
-          const prevAt = this._lastPredictionAtSeen || 0
-          if (
-            silent &&
-            this._firstLatestLoaded &&
-            curAt > prevAt &&
-            prevAt > 0 &&
-            !this._suppressAutoPredictNotify
-          ) {
-            this.$notify({
-              title: '预测已更新',
-              message: this.formatDateTime(new Date(curAt)),
-              type: 'success',
-              duration: 3800,
-              position: 'bottom-right'
-            })
-          }
-          this._firstLatestLoaded = true
-          this._lastPredictionAtSeen = curAt
-          this._suppressAutoPredictNotify = false
-        }
-      } catch (e) {
-        if (!silent) this.$modal.msgError('获取预测数据失败')
+        if (request !== this.latestRequest) return
+        if (res.code !== 200 || !res.data) throw new Error('预测结果不可用')
+        const d = res.data
+        if (String(d.queryDeviceId ?? did ?? '') !== String(did ?? '')) throw new Error('设备与返回结果不一致')
+        this.latestFailed = false
+        this.applyLatest(d, silent)
+      } catch {
+        if (request === this.latestRequest) this.latestFailed = true
       } finally {
-        if (!silent) this.latestLoading = false
+        if (request === this.latestRequest) this.latestLoading = false
       }
+    },
+    applyLatest(d, silent) {
+      const previousSelection = this.selectedWindDeviceId
+      const cfg = d.config || {}
+      this.windForecastConfig = { ...cfg }
+      const srvPoll = cfg.clientPollIntervalSec != null ? cfg.clientPollIntervalSec : 180
+      const nextPoll = getClientPollIntervalSec(srvPoll)
+      if (nextPoll !== this.pollSec) {
+        this.pollSec = nextPoll
+        if (this.autoRefresh) {
+          this.startPoll()
+        }
+      }
+      const bid = cfg.bindDeviceId
+      const bidStr = bid != null && String(bid).trim() !== '' ? String(bid).trim() : null
+      this.windBindDeviceId = bidStr
+      if (!this._defaultDeviceApplied && this.selectedWindDeviceId == null && this.windBindDeviceId) {
+        this._defaultDeviceApplied = true
+        this.selectedWindDeviceId = this.windBindDeviceId
+      }
+      this.syncWindDeviceSelectionWithOptions()
+      if (previousSelection !== this.selectedWindDeviceId) {
+        this.onWindDeviceChange()
+        return
+      }
+      this.windMeta.reachable = !!d.reachable
+      this.windMeta.lastPredictionAt = d.lastPredictionAt || 0
+      this.prediction = d.prediction || {}
+      const curAt = this.windMeta.lastPredictionAt || 0
+      const prevAt = this._lastPredictionAtSeen || 0
+      if (curAt !== prevAt) this.aiSummaryText = ''
+      if (
+        silent &&
+        this._firstLatestLoaded &&
+        curAt > prevAt &&
+        prevAt > 0 &&
+        !this._suppressAutoPredictNotify
+      ) {
+        this.$notify({
+          title: '预测已更新',
+          message: this.formatDateTime(new Date(curAt)),
+          type: 'success',
+          duration: 3800,
+          position: 'bottom-right'
+        })
+      }
+      this._firstLatestLoaded = true
+      this._lastPredictionAtSeen = curAt
+      this._suppressAutoPredictNotify = false
     },
     async handleRunNow() {
       const id = this.selectedWindDeviceId
@@ -537,7 +605,9 @@ export default {
           this.selectedWindDeviceId != null && this.selectedWindDeviceId !== ''
             ? this.selectedWindDeviceId
             : undefined
+        const at = this.windMeta.lastPredictionAt
         const res = await windForecastSummary({ deviceId: id })
+        if (String(id ?? '') !== String(this.selectedWindDeviceId ?? '') || this.windMeta.lastPredictionAt !== at) return
         if (res.code === 200) {
           const d = res.data
           let text = ''
@@ -560,6 +630,11 @@ export default {
       }
     },
     onWindDeviceChange() {
+      this._defaultDeviceApplied = true
+      this._lastPredictionAtSeen = 0
+      this.windMeta.lastPredictionAt = 0
+      this.latestFailed = false
+      this.prediction = {}
       this.aiSummaryText = ''
       this.loadLatest(false, false)
     },
@@ -679,116 +754,87 @@ export default {
       }
     },
     renderChart() {
-      if (!this.$refs.chartRef || !this.hasSeries) {
-        if (this.chart) {
-          this.chart.clear()
-        }
+      const element = this.$refs.chartRef
+      if (!element || !this.hasSeries) {
+        if (this.chart) this.chart.clear()
         return
       }
-      const pred = this.prediction.predicted_power || []
-      const real = this.realSeriesAligned(pred.length)
-      const x = pred.map((_, i) => this.chartAxisLabel(i))
-      const tickStep = Math.max(1, Math.floor(pred.length / 6))
-      const axisMuted = '#7b8386'
-      const axisStrong = '#30363a'
-      const cmpLen =
-        this.prediction.compare_length != null ? Number(this.prediction.compare_length) : pred.length
-      const fut = this.prediction.future_points != null ? Number(this.prediction.future_points) : 0
-      const markLineData =
-        fut > 0 && cmpLen > 0 && cmpLen < pred.length && x[cmpLen]
-          ? [{ xAxis: x[cmpLen], label: { formatter: '无实测', color: axisMuted, fontSize: 10 } }]
-          : []
-      if (!this.chart) {
-        this.chart = echarts.init(this.$refs.chartRef, null, { renderer: 'canvas' })
-      }
+      if (this.activeTab !== 'wind') return
+      if (!this.chart) this.chart = echarts.init(element, null, { renderer: 'canvas' })
+      if (this.chart.getWidth() !== element.clientWidth) this.chart.resize()
+      const { predicted, limit, count } = this.metrics
+      const errorView = this.chartMode === 'error' && count > 0
+      const length = errorView ? limit : predicted.length
+      const x = Array.from({ length }, (_, i) => this.chartAxisLabel(i))
+      const tickStep = Math.max(1, Math.ceil(length / Math.max(1, Math.floor(element.clientWidth / 130))))
       this.chart.setOption({
-        textStyle: { color: axisStrong },
+        animation: false,
+        textStyle: { color: '#30363a' },
         tooltip: {
           trigger: 'axis',
-          backgroundColor: 'rgba(255, 255, 255, 0.98)',
-          borderColor: '#e8e3db',
-          textStyle: { color: axisStrong },
-          formatter: (params) => {
-            if (!params || !params.length) return ''
-            const idx = params[0].dataIndex
-            const pts = this.pointTimesList
-            const iso = pts ? pts[idx] : null
-            const cumMin = (idx + 1) * this.pointIntervalMinutes
-            const head = iso
-              ? `${this.formatTooltipClock(iso)} · #${idx + 1}`
-              : `${this.formatDurationMinutes(cumMin)} · #${idx + 1}`
-            const lines = params.map((p) => `${p.marker}${p.seriesName} ${p.data}`)
-            return `${head}<br/>` + lines.join('<br/>')
-          }
+          confine: true,
+          renderMode: 'richText',
+          formatter: params => this.chartTooltip(params)
         },
-        legend: {
-          data: ['预测', '实际'],
-          top: 8,
-          textStyle: { color: axisStrong, fontSize: 12, fontWeight: 600 },
-          itemWidth: 18,
-          itemGap: 20
-        },
-        grid: { left: '52px', right: '4%', top: 48, bottom: 52, containLabel: true },
+        legend: { top: 8, itemWidth: 18, itemGap: 20 },
+        grid: { left: 10, right: 16, top: 54, bottom: 22, containLabel: true },
         xAxis: {
           type: 'category',
-          boundaryGap: false,
+          boundaryGap: !!errorView,
           data: x,
-          axisLabel: {
-            interval: tickStep - 1,
-            rotate: 0,
-            color: axisMuted,
-            fontSize: 10,
-            hideOverlap: true
-          },
-          axisLine: { lineStyle: { color: '#d8d2c9' } },
-          axisTick: { lineStyle: { color: '#d8d2c9' } }
+          axisLabel: { interval: tickStep - 1, color: '#687174', fontSize: 10, hideOverlap: true },
+          axisLine: { onZero: false, lineStyle: { color: '#d8d2c9' } }
         },
         yAxis: {
           type: 'value',
           name: 'kW',
-          nameTextStyle: { color: axisStrong, fontSize: 12, padding: [0, 0, 0, 8] },
-          axisLabel: { color: axisMuted, fontSize: 11 },
-          axisLine: { show: true, lineStyle: { color: '#d8d2c9' } },
+          axisLabel: { color: '#687174', fontSize: 11 },
           splitLine: { lineStyle: { color: 'rgba(92, 99, 97, 0.12)' } }
         },
-        series: [
-          {
-            name: '预测',
-            type: 'line',
-            smooth: true,
-            data: pred,
-            itemStyle: { color: '#E98235' },
-            lineStyle: { width: 2 },
-            markLine:
-              markLineData.length > 0
-                ? {
-                    symbol: 'none',
-                    lineStyle: { type: 'dashed', color: 'rgba(115, 121, 120, 0.45)' },
-                    data: markLineData
-                  }
-                : undefined
-          },
-          {
-            name: '实际',
-            type: 'line',
-            smooth: true,
-            connectNulls: false,
-            data: real,
-            itemStyle: { color: '#527382' },
-            lineStyle: { width: 2 }
-          }
-        ]
+        series: errorView ? this.errorSeries() : this.powerSeries()
       }, true)
     },
-    realSeriesAligned(len) {
-      const r = (this.prediction && this.prediction.real_power) || []
-      if (r.length === len) {
-        return r.map((v) => (v === null || v === undefined ? null : v))
+    powerSeries() {
+      const { predicted, actual, count, limit } = this.metrics
+      const forecast = {
+        name: '预测', type: 'line', data: predicted, itemStyle: { color: '#D76C24' }, lineStyle: { width: 2 }
       }
-      if (r.length > len) return r.slice(0, len).map((v) => (v === null || v === undefined ? null : v))
-      const out = r.map((v) => (v === null || v === undefined ? null : v))
-      while (out.length < len) out.push(null)
-      return out
+      if (limit > 0 && limit < predicted.length) {
+        forecast.markLine = {
+          symbol: 'none',
+          lineStyle: { type: 'dashed', color: '#687174' },
+          data: [{ xAxis: limit, label: { formatter: '未来预测', position: 'insideEndTop' } }]
+        }
+      }
+      const series = [forecast]
+      if (count) {
+        series.push({
+          name: '实测', type: 'line', data: actual, connectNulls: false,
+          itemStyle: { color: '#366984' }, lineStyle: { width: 2 }
+        })
+      }
+      return series
+    },
+    errorSeries() {
+      const { errors, limit } = this.metrics
+      return [{
+        name: '预测误差', type: 'bar', barMaxWidth: 28, data: errors.slice(0, limit),
+        itemStyle: { color: point => point.data < 0 ? '#366984' : '#D76C24' }
+      }]
+    },
+    chartTooltip(params) {
+      if (!params || !params.length) return ''
+      const i = params[0].dataIndex
+      const iso = this.pointTimesList && this.pointTimesList[i]
+      const clock = iso && Number.isFinite(Date.parse(iso)) ? this.formatTooltipClock(iso) : this.forecastStepLabel(i)
+      const { predicted, actual, errors } = this.metrics
+      const format = v => v == null ? '—' : v.toFixed(2) + ' kW'
+      return [
+        clock + ' · #' + (i + 1),
+        '预测  ' + format(predicted[i]),
+        '实测  ' + format(actual[i]),
+        '误差  ' + format(errors[i])
+      ].join('\n')
     },
     syncDataTableDeviceFromSelection() {
       const id = this.selectedWindDeviceId || this.windBindDeviceId
@@ -846,7 +892,9 @@ export default {
     async loadDevices() {
       const res = await listDevice({ pageNum: 1, pageSize: 1000 })
       this.deviceOptions = (res && res.rows) || []
+      const previous = this.selectedWindDeviceId
       this.syncWindDeviceSelectionWithOptions()
+      if (previous !== this.selectedWindDeviceId) this.onWindDeviceChange()
     },
     /** 当前选中设备若已在库中删除，下拉会只显示数字；纠正为 bind 设备或列表首项 */
     syncWindDeviceSelectionWithOptions() {
@@ -862,7 +910,7 @@ export default {
       if (!cur) {
         return
       }
-      if (ids.has(cur)) {
+      if (ids.has(cur) || this.$route.query.deviceId === cur) {
         return
       }
       const bid =
@@ -979,6 +1027,61 @@ export default {
     :deep(.el-card__body) {
       padding: 12px;
     }
+  }
+  .forecast-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .forecast-stamp, .forecast-explanation, .forecast-note {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #586065;
+  }
+  .forecast-note {
+    padding: 8px 12px;
+    background: #fff6eb;
+    color: #824315;
+  }
+  .forecast-stamp {
+    margin-left: 12px;
+  }
+  .forecast-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+    .metric-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 14px;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      small {
+        font-size: 12px;
+        color: #586065;
+      }
+    }
+    .metric-value {
+      font-variant-numeric: tabular-nums;
+      font-size: 22px;
+    }
+  }
+  @media (max-width: 640px) {
+    .forecast-stamp { display: block; margin: 4px 0 0; }
+    .forecast-metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      .metric-box { padding: 10px; }
+      .metric-value { font-size: 18px; }
+    }
+    .wind-dev-select, .wind-dev-tooltip-wrap { width: 100%; min-width: 0; }
+    .wind-poll-interval { flex-wrap: wrap; }
+    .chart-box { max-height: 320px; }
   }
   .chart-box {
     width: 100%;

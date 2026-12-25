@@ -5,6 +5,7 @@
         <h2 class="dashboard-title">设备概览</h2>
         <div v-if="updatedAt" class="overview-meta">共 {{ deviceData.length }} 台 · {{ updatedAt }} 更新</div>
       </div>
+      <router-link to="/operations" class="board-link">运维大屏 ↗</router-link>
       <el-button
         type="primary"
         icon="el-icon-refresh"
@@ -15,6 +16,7 @@
       >刷新</el-button>
     </div>
 
+    <div v-if="missing.length" class="dashboard-error" role="alert">部分统计不可用，合计仅含已读取的数据表。未读取 {{ missing.join('、') }}</div>
     <div v-if="loadFailed" class="dashboard-error" role="alert">
       {{ updatedAt ? '刷新失败，当前保留上次成功加载的数据。' : '设备列表加载失败，请重新刷新。' }}
     </div>
@@ -114,7 +116,7 @@
                     <span class="info-label">数据</span>
                     <div class="device-data-summary">
                       <span class="summary-total">
-                        <strong class="highlight-count">{{ device.totalCount || 0 }}</strong>
+                        <strong class="highlight-count">{{ missing.length ? '≥ ' + (device.totalCount || 0) : device.totalCount || 0 }}</strong>
                         <span class="summary-unit">条</span>
                       </span>
                       <span class="summary-sep" aria-hidden="true">·</span>
@@ -169,7 +171,9 @@
       <div v-if="selectedDevice" class="device-detail-content">
         <!-- 设备基本信息卡片 -->
         <el-card class="device-info-card" shadow="never">
-          <div slot="header" class="card-header-title">基本信息</div>
+          <div slot="header" class="card-header-title">基本信息
+            <router-link class="board-link" :to="{path:'/operations',query:{deviceId:selectedDevice.deviceId}}" @click.native="dialogVisible=false">设备运维分析 ↗</router-link>
+          </div>
           <div class="detail-fields">
             <div class="info-item">
               <div class="info-label">设备编号</div>
@@ -321,6 +325,7 @@ export default {
       searchKeyword: '',
       statusFilter: null,
       loadFailed: false,
+      missing: [],
       updatedAt: '',
       statusOptions: [
         { id: 1, key: 'normal', label: '正常', icon: 'el-icon-success' },
@@ -408,6 +413,7 @@ export default {
         const sample = payload.devices.find(device => device.tableCounts)
         const count = Array.isArray(payload.tables) ? payload.tables.length : 0
         this.dataDimensionTotal = count || (sample && Object.keys(sample.tableCounts).length) || 16
+        this.missing = payload.unavailableTables || []
         this.deviceData = payload.devices
         this.applyPagination()
         this.updatedAt = new Date().toLocaleTimeString('zh-CN', { hour12: false })
@@ -815,6 +821,7 @@ export default {
   }
 }
 
+.board-link { margin: 0 12px 0 auto; color: #a04413; font-size: 14px; font-weight: 600; }
 .dashboard-header {
   display: flex;
   justify-content: space-between;

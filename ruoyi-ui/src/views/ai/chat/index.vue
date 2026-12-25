@@ -1,5 +1,12 @@
 <template>
   <div class="app-container chat-container">
+    <device-diagnosis
+      v-if="diagnosisScope"
+      :key="diagnosisScope"
+      :device-id="$route.query.deviceId"
+      :blocked="draftBlock"
+      @draft="insertDraft"
+    />
     <el-row :gutter="20">
       <!-- 左侧：对话区域 -->
       <el-col :span="16" :xs="24">
@@ -30,7 +37,7 @@
                 <i v-else class="el-icon-cpu"></i>
               </div>
               <div class="message-content">
-                <div class="message-text" v-html="formatMessage(msg.content)"></div>
+                <div class="message-text">{{ formatMessage(msg.content) }}</div>
                 <div class="message-time">{{ formatTime(msg.timestamp) }}</div>
                 <div v-if="msg.sql" class="message-sql">
                   <el-tag size="mini" type="info">SQL</el-tag>
@@ -51,9 +58,10 @@
           <!-- 输入区域 -->
           <div class="chat-input">
             <el-input
+              ref="question"
               v-model="inputMessage"
+              :rows="draftScope ? 6 : 3"
               type="textarea"
-              :rows="3"
               placeholder="请输入您的问题..."
               @keydown.ctrl.enter.native="sendMessage"
               :disabled="loading"
@@ -176,10 +184,12 @@
 </template>
 
 <script>
+import DeviceDiagnosis from './DeviceDiagnosis'
 import { chat, askWithRag, addDocument, clearKnowledgeBase, askDatabase, getDatabaseStats, getChatHistory, getChatHistoryById, deleteChatRecords } from "@/api/ai/chat";
 
 export default {
   name: "AiChat",
+  components: { DeviceDiagnosis },
   data() {
     return {
       chatMode: "basic", // basic, rag, db
@@ -188,6 +198,7 @@ export default {
       ragMessages: [],
       dbMessages: [],
       inputMessage: "",
+      draftScope: "",
       loading: false,
       docLoading: false,
       eventSource: null,
@@ -208,6 +219,19 @@ export default {
     };
   },
   computed: {
+    diagnosisScope() {
+      const { path, query } = this.$route
+      if (path !== '/ai-chat' || query.deviceId == null) return ''
+      return JSON.stringify([query.deviceId, this.$store.getters.permissions])
+    },
+    draftBlock() {
+      if (this.chatMode === 'db') return '请切换至基础对话或知识库问答。'
+      if (this.loading || this.eventSource) return '请等待当前回答结束。'
+      if (this.draftScope) return '草稿已填入，请核对后发送。'
+      if (this.inputMessage) return '请先处理输入框中的内容。'
+      if (this.messages.length) return '请先新建会话，避免混入已有上下文。'
+      return ''
+    },
     // 根据当前模式返回对应的消息列表
     messages() {
       switch (this.chatMode) {
@@ -230,6 +254,12 @@ export default {
     this.loadConversations();
   },
   watch: {
+    diagnosisScope() {
+      this.clearDiagnosisDraft()
+    },
+    inputMessage(text) {
+      if (!text) this.draftScope = ''
+    },
     chatMode(newMode, oldMode) {
       // 切换模式时加载对应模式的会话列表
       this.loadConversations();
@@ -249,103 +279,75 @@ export default {
     }
   },
   methods: {
-    // 发送消息
+    insertDraft(text) {
+      if (!this.diagnosisScope || this.draftBlock || !text) return
+      this.draftScope = this.diagnosisScope
+      this.inputMessage = text
+      this.$nextTick(() => this.$refs.question && this.$refs.question.focus())
+    },
+    clearDiagnosisDraft() {
+      if (!this.draftScope) return
+      this.inputMessage = ''
+      this.draftScope = ''
+    },
     async sendMessage() {
-      if (!this.inputMessage.trim() || this.loading) return;
+      if (!this.inputMessage.trim() || this.loading || this.eventSource) return
+      if (this.draftScope && this.draftScope !== this.diagnosisScope) return
 
-      const userMessage = this.inputMessage.trim();
-      if (!this.currentConversationId) {
-        this.currentConversationId = this.generateConversationId();
-      }
-      this.inputMessage = "";
-      
-      // 获取当前模式的消息数组
-      const currentMessages = this.getCurrentMessages();
-      
-      // 添加用户消息到当前模式的消息数组
-      currentMessages.push({
-        role: "user",
-        content: userMessage,
-        timestamp: new Date()
-      });
-
-      this.loading = true;
-      this.scrollToBottom();
+      const userMessage = this.inputMessage.trim()
+      if (!this.currentConversationId) this.currentConversationId = this.generateConversationId()
+      const conversationId = this.currentConversationId
+      const currentMessages = this.getCurrentMessages()
+      this.inputMessage = ''
+      currentMessages.push({ role: 'user', content: userMessage, timestamp: new Date() })
+      this.loading = true
+      this.scrollToBottom()
 
       try {
-        let response;
-        if (this.chatMode === "basic") {
-          // 基础对话（流式）
-          this.startStream("/springai/chat/stream", { input: userMessage, conversationId: this.currentConversationId });
-          return;
-        } else if (this.chatMode === "rag") {
-          // RAG问答（流式）
-          this.startStream("/springai/rag/ask/stream", { question: userMessage, topK: 3, conversationId: this.currentConversationId });
-          return;
-        } else if (this.chatMode === "db") {
-          // 数据库查询
-          response = await askDatabase(userMessage, this.currentConversationId);
+        if (this.chatMode === 'basic') {
+          this.startStream('/springai/chat/stream', { input: userMessage, conversationId })
+        } else if (this.chatMode === 'rag') {
+          this.startStream('/springai/rag/ask/stream', { question: userMessage, topK: 3, conversationId })
+        } else if (this.chatMode === 'db') {
+          const response = await askDatabase(userMessage, conversationId)
+          currentMessages.push(this.databaseMessage(response))
+          this.loadConversations()
         }
-
-        if (response.code === 200) {
-          const aiMessage = {
-            role: "ai",
-            content: "",
-            timestamp: new Date()
-          };
-
-          if (this.chatMode === "db") {
-            // 数据库查询模式
-            const res = response.data || {};
-            const rows = res.rawData || res.data || [];
-            const rowCount = res.rowCount != null ? res.rowCount : (Array.isArray(rows) ? rows.length : 0);
-            const summary = res.aiSummary || res.readableSummary;
-
-            if (res.error && res.error !== "null") {
-              aiMessage.content = "查询失败：" + res.error;
-            } else if (summary) {
-              aiMessage.content = `查询结果（${rowCount} 条）\n` + summary;
-            } else {
-              aiMessage.content = `查询结果（${rowCount} 条）\n` +
-                (Array.isArray(rows) ? JSON.stringify(rows, null, 2) : JSON.stringify(res, null, 2));
-            }
-
-            if (res.sql) {
-              aiMessage.sql = res.sql;
-            }
-          } else {
-            // 基础对话或RAG模式
-            aiMessage.content = response.data || response.msg || "未收到回复";
-          }
-
-          // 获取当前模式的消息数组并添加AI回复
-          const currentMessages = this.getCurrentMessages();
-          currentMessages.push(aiMessage);
-        } else {
-          const currentMessages = this.getCurrentMessages();
-          currentMessages.push({
-            role: "ai",
-            content: "抱歉，处理您的请求时出现错误：" + response.msg,
-            timestamp: new Date()
-          });
-        }
-        
-        // 发送消息成功后刷新会话列表
-        this.loadConversations();
-      } catch (error) {
-        console.error("发送消息失败:", error);
-        const currentMessages = this.getCurrentMessages();
+      } catch {
         currentMessages.push({
-          role: "ai",
-          content: "抱歉，服务暂时不可用，请稍后重试。",
+          role: 'ai',
+          content: '抱歉，服务暂时不可用，请稍后重试。',
           timestamp: new Date()
-        });
+        })
       } finally {
-        this.loading = false;
-        this.$nextTick(() => {
-          this.scrollToBottom();
-        });
+        if (this.currentConversationId === conversationId && !this.eventSource) this.loading = false
+        this.$nextTick(() => this.scrollToBottom())
       }
+    },
+    databaseMessage(response) {
+      const aiMessage = { role: 'ai', content: '', timestamp: new Date() }
+      if (response.code !== 200) {
+        aiMessage.content = '抱歉，处理您的请求时出现错误：' + response.msg
+        return aiMessage
+      }
+      const res = response.data || {};
+      const rows = res.rawData || res.data || [];
+      const rowCount = res.rowCount != null ? res.rowCount : (Array.isArray(rows) ? rows.length : 0);
+      const summary = res.aiSummary || res.readableSummary;
+
+      if (res.error && res.error !== "null") {
+        aiMessage.content = "查询失败：" + res.error;
+      } else if (summary) {
+        aiMessage.content = `查询结果（${rowCount} 条）\n` + summary;
+      } else {
+        aiMessage.content = `查询结果（${rowCount} 条）\n` +
+          (Array.isArray(rows) ? JSON.stringify(rows, null, 2) : JSON.stringify(res, null, 2));
+      }
+
+      if (res.sql) {
+        aiMessage.sql = res.sql;
+      }
+      return aiMessage
     },
 
     // 开始 SSE 流
@@ -710,6 +712,7 @@ export default {
     // 加载会话
     async loadConversation(conversation) {
       if (!conversation || !conversation.records) return;
+      this.clearDiagnosisDraft()
       
       console.log("加载会话:", conversation.id, "消息数:", conversation.messageCount);
       
@@ -863,7 +866,6 @@ export default {
         .replace(/\[(.*?)\]\(.*?\)/g, "$1") // 去除链接
         .replace(/^\s*[-*+]\s+/gm, "") // 去除列表符号
         .replace(/^\s*\d+\.\s+/gm, "") // 去除有序列表
-        .replace(/\n/g, "<br>"); // 换行处理
       return formatted;
     },
 
@@ -891,7 +893,7 @@ export default {
 
 .chat-container {
   padding: 20px;
-  height: calc(100vh - 120px);
+  min-height: calc(100vh - 120px);
 }
 
 .chat-card,

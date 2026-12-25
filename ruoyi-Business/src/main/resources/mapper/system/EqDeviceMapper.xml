@@ -165,6 +165,39 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </delete>
 
+    <resultMap id="DashboardCount" type="java.util.HashMap">
+        <id property="deviceId" column="device_id" javaType="java.lang.String"/>
+        <result property="rowCount" column="row_count" javaType="java.lang.Long"/>
+    </resultMap>
+
+    <!-- 关联主表以沿用数据库排序规则并返回规范主键，排除无设备归属的记录。 -->
+    <select id="countDashboardRows" resultMap="DashboardCount">
+        select d.device_id, count(*) as row_count
+        from eq_device d
+        inner join
+        <choose>
+            <when test="dimension == 'eq_device_status'">eq_device_status</when>
+            <when test="dimension == 'eq_device_param'">eq_device_param</when>
+            <when test="dimension == 'eq_device_stat'">eq_device_stat</when>
+            <when test="dimension == 'eq_maintenance_record'">eq_maintenance_record</when>
+            <when test="dimension == 'eq_alert_record'">eq_alert_record</when>
+            <when test="dimension == 'eq_environment_data'">eq_environment_data</when>
+            <when test="dimension == 'eq_economic_data'">eq_economic_data</when>
+            <when test="dimension == 'eq_electrical_data'">eq_electrical_data</when>
+            <when test="dimension == 'eq_technology_data'">eq_technology_data</when>
+            <when test="dimension == 'eq_mechanical_data'">eq_mechanical_data</when>
+            <when test="dimension == 'eq_operational_data'">eq_operational_data</when>
+            <when test="dimension == 'eq_sensor'">eq_sensor</when>
+            <when test="dimension == 'eq_climate_data'">eq_climate_data</when>
+            <when test="dimension == 'eq_fault_record'">eq_fault_record</when>
+            <when test="dimension == 'eq_device_rule'">eq_device_rule</when>
+            <when test="dimension == 'eq_prediction'">eq_prediction</when>
+            <otherwise>(select device_id from eq_device where 1 = 0)</otherwise>
+        </choose>
+        r on r.device_id = d.device_id
+        group by d.device_id
+    </select>
+
     <select id="countByStatus" resultType="java.util.Map">
         select status, count(*) as count from eq_device group by status
     </select>

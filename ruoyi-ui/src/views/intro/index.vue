@@ -12,6 +12,7 @@
         <span class="brand-mark"><i /><i /><i /></span>
         <span>智能电网 <b>/</b> 序章</span>
       </div>
+      <router-link class="skip-button" to="/operations">运维大屏 ↗</router-link>
       <button class="skip-button" type="button" @click="skipIntro">
         跳过动画 <span aria-hidden="true">↗</span>
       </button>
@@ -68,9 +69,9 @@ export default {
       activeIndex: 0,
       sequenceTimer: null,
       words: [
-        { kicker: '01  /  感知', title: '智联电网', subtitle: '让每一条线路，都清晰可见' },
-        { kicker: '02  /  预判', title: '预见风险', subtitle: '在故障发生之前，找到答案' },
-        { kicker: '03  /  守护', title: '守护光明', subtitle: '以稳定运维，点亮每一度电' }
+        { kicker: '01  /  感知', title: '设备概览', subtitle: '选择设备，查看运行状态与事件趋势' },
+        { kicker: '02  /  处置', title: '告警处置', subtitle: '确认告警，关联故障与维护记录' },
+        { kicker: '03  /  守护', title: '风电复盘', subtitle: '对比实测与预测功率，核对误差' }
       ]
     }
   },

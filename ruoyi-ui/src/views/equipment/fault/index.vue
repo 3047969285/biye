@@ -88,8 +88,20 @@
           <el-tag v-else-if="scope.row.status === 3" type="info">处理中</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="160" fixed="right">
+      <el-table-column label="来源记录" align="center" min-width="130">
         <template slot-scope="scope">
+          <template v-if="originOf(scope.row.remark)">
+            <el-button v-if="can('list', originOf(scope.row.remark).kind)" type="text" size="small"
+              @click="viewOrigin(scope.row)">{{ originOf(scope.row.remark).label }}</el-button>
+            <span v-else>{{ originOf(scope.row.remark).label }}</span>
+          </template>
+          <span v-else>—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" align="center" width="224" fixed="right">
+        <template slot-scope="scope">
+          <el-button v-if="can('query') && can('list', 'maintenance')"
+            size="small" type="text" @click="$refs.transfer.show(scope.row)">关联维护</el-button>
           <el-button
             size="small"
             type="text"
@@ -117,12 +129,14 @@
     />
 
     <!-- 添加或修改故障记录对话框 -->
-    <el-dialog :title="title" :visible.sync="open" width="900px" append-to-body>
+    <record-transfer ref="transfer" kind="fault" @saved="getList" />
+    <el-dialog :title="title" :visible.sync="open" :show-close="!saving" :close-on-click-modal="!saving"
+      :close-on-press-escape="!saving" width="min(94vw, 900px)" append-to-body>
       <el-form ref="form" :model="form" :rules="rules" label-width="140px">
         <el-row>
           <el-col :span="12">
             <el-form-item label="设备" prop="deviceId">
-              <device-select v-model="form.deviceId" />
+              <device-select v-model="form.deviceId" :disabled="!!originOf(form.remark)" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -221,26 +235,29 @@
         <el-row>
           <el-col :span="24">
             <el-form-item label="备注" prop="remark">
-              <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
+              <el-input :readonly="!!originOf(form.remark)" v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
             </el-form-item>
           </el-col>
         </el-row>
       </el-form>
       <div slot="footer" class="dialog-footer">
-        <el-button type="primary" @click="submitForm">确 定</el-button>
-        <el-button @click="cancel">取 消</el-button>
+        <el-button type="primary" :loading="saving" @click="submitForm">确 定</el-button>
+        <el-button :disabled="saving" @click="cancel">取 消</el-button>
       </div>
     </el-dialog>
   </div>
 </template>
 
 <script>
+import RecordTransfer from '../workflow/RecordTransfer.vue'
+import recordPage from '../workflow/recordPage'
 import { listFaultRecord, getFaultRecord, delFaultRecord, addFaultRecord, updateFaultRecord } from "@/api/equipment/faultRecord";
 import dataAcquisitionDevice from '@/mixins/dataAcquisitionDevice'
 
 export default {
   name: "FaultRecord",
-  mixins: [dataAcquisitionDevice],
+  components: { RecordTransfer },
+  mixins: [dataAcquisitionDevice, recordPage('fault')],
   data() {
     return {
       loading: true,
@@ -310,10 +327,15 @@ export default {
     },
     getList() {
       this.loading = true;
-      listFaultRecord(this.queryParams).then(response => {
+      const version = ++this.listVersion
+      return listFaultRecord({ ...this.queryParams }).then(response => {
+        if (version !== this.listVersion) return
         this.dataList = response.rows;
         this.total = response.total;
-        this.loading = false;
+      }).catch(() => {
+        if (version === this.listVersion) this.$modal.msgWarning('列表加载失败，请重新搜索核实')
+      }).finally(() => {
+        if (version === this.listVersion) this.loading = false
       });
     },
     handleQuery() {
@@ -346,23 +368,7 @@ export default {
       });
     },
     submitForm() {
-      this.$refs["form"].validate(valid => {
-        if (valid) {
-          if (this.form.faultId != null) {
-            updateFaultRecord(this.form).then(response => {
-              this.$modal.msgSuccess("修改成功");
-              this.open = false;
-              this.getList();
-            });
-          } else {
-            addFaultRecord(this.form).then(response => {
-              this.$modal.msgSuccess("新增成功");
-              this.open = false;
-              this.getList();
-            });
-          }
-        }
-      });
+      return this.saveRecord(addFaultRecord, updateFaultRecord, this.form.faultId)
     },
     handleDelete(row) {
       const faultIds = row.faultId || this.ids;

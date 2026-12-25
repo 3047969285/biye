@@ -62,6 +62,12 @@ export const constantRoutes = [
     hidden: true
   },
   {
+    path: '/operations',
+    component: () => import('@/views/operations/index'),
+    hidden: true,
+    meta: { title: '运维大屏' }
+  },
+  {
     path: '/intro',
     component: () => import('@/views/intro/index'),
     hidden: true,

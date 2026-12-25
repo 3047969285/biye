@@ -10,7 +10,7 @@ import com.ruoyi.system.service.IEqDeviceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,8 +34,11 @@ public class EqDeviceServiceImpl implements IEqDeviceService {
     @Autowired
     private EqDeviceMapper eqDeviceMapper;
 
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
+    private static final List<String> DIMENSIONS = List.of(
+        "eq_device_status", "eq_device_param", "eq_device_stat", "eq_maintenance_record",
+        "eq_alert_record", "eq_environment_data", "eq_economic_data", "eq_electrical_data",
+        "eq_technology_data", "eq_mechanical_data", "eq_operational_data", "eq_sensor",
+        "eq_climate_data", "eq_fault_record", "eq_device_rule", "eq_prediction");
 
     @Autowired
     private EqDeviceStatusMapper eqDeviceStatusMapper;
@@ -324,64 +327,71 @@ public class EqDeviceServiceImpl implements IEqDeviceService {
     @Override
     public Map<String, Object> getDeviceDashboardData() {
         Map<String, Object> result = new HashMap<>();
-        List<Map<String, Object>> deviceDataList = new ArrayList<>();
-
         try {
             List<EqDevice> devices = eqDeviceMapper.selectEqDeviceList(new EqDevice());
             devices.sort(Comparator.comparing(EqDevice::getDeviceId, Comparator.nullsLast(String::compareTo)));
-
-            String[] tables = {
-                "eq_device_status", "eq_device_param", "eq_device_stat",
-                "eq_maintenance_record", "eq_alert_record", "eq_environment_data",
-                "eq_economic_data", "eq_electrical_data", "eq_technology_data",
-                "eq_mechanical_data", "eq_operational_data", "eq_sensor",
-                "eq_climate_data", "eq_fault_record", "eq_device_rule",
-                "eq_prediction"
-            };
-
-            for (EqDevice device : devices) {
-                Map<String, Object> deviceData = new HashMap<>();
-                deviceData.put("deviceId", device.getDeviceId());
-                deviceData.put("deviceNo", device.getDeviceNo());
-                deviceData.put("deviceName", device.getDeviceName());
-                deviceData.put("deviceType", device.getDeviceType());
-                deviceData.put("location", device.getLocation());
-                deviceData.put("status", device.getStatus());
-                deviceData.put("statusName", getStatusName(device.getStatus()));
-
-                Map<String, Integer> tableCounts = new HashMap<>();
-                int totalCount = 0;
-
-                for (String table : tables) {
-                    try {
-                        Integer count = jdbcTemplate.queryForObject(
-                            "SELECT COUNT(*) FROM " + table + " WHERE device_id = ?",
-                            Integer.class, device.getDeviceId());
-                        if (count != null) {
-                            tableCounts.put(table, count);
-                            totalCount += count;
-                        }
-                    } catch (Exception e) {
-                        logger.debug("查询表 {} 失败: {}", table, e.getMessage());
-                        tableCounts.put(table, 0);
-                    }
+            List<String> unavailable = new ArrayList<>();
+            Map<String, Map<String, Long>> counts = new HashMap<>();
+            if (!devices.isEmpty()) {
+                for (String table : DIMENSIONS) {
+                    mergeDimension(table, counts, unavailable);
                 }
-
-                deviceData.put("tableCounts", tableCounts);
-                deviceData.put("totalCount", totalCount);
-                deviceDataList.add(deviceData);
             }
-
-            result.put("devices", deviceDataList);
-            result.put("total", deviceDataList.size());
-            result.put("tables", tables);
-
-        } catch (Exception e) {
-            logger.error("获取设备仪表板数据失败: ", e);
-            result.put("error", e.getMessage());
+            result.put("devices", devices.stream().map(device -> dashboardRow(device, counts)).toList());
+            result.put("total", devices.size());
+            result.put("tables", DIMENSIONS.toArray(String[]::new));
+            result.put("unavailableTables", unavailable);
+        } catch (RuntimeException e) {
+            logger.error("读取设备汇总失败", e);
+            result.put("error", "设备汇总暂不可用");
         }
-
         return result;
+    }
+
+    /**
+     * 单个维度查询异常不阻断其他分类，缺失项在输出阶段补零。
+     *
+     * @param table 固定维度
+     * @param counts 本次请求的设备计数
+     * @param unavailable 本次不可用的维度
+     */
+    private void mergeDimension(String table, Map<String, Map<String, Long>> counts, List<String> unavailable) {
+        try {
+            for (Map<String, Object> row : eqDeviceMapper.countDashboardRows(table)) {
+                String id = (String) row.get("deviceId");
+                counts.computeIfAbsent(id, key -> new HashMap<>()).put(table, (Long) row.get("rowCount"));
+            }
+        } catch (DataAccessException | org.apache.ibatis.exceptions.PersistenceException ex) {
+            unavailable.add(table);
+            logger.warn("设备统计维度不可用 {} ({})", table, ex.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * 构造与首页原有字段一致的设备摘要。
+     *
+     * @param device 当前设备
+     * @param counts 请求内汇总结果
+     * @return 含全部维度和合计的设备信息
+     */
+    private Map<String, Object> dashboardRow(EqDevice device, Map<String, Map<String, Long>> counts) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("deviceId", device.getDeviceId());
+        row.put("deviceNo", device.getDeviceNo());
+        row.put("deviceName", device.getDeviceName());
+        row.put("deviceType", device.getDeviceType());
+        row.put("location", device.getLocation());
+        row.put("status", device.getStatus());
+        row.put("statusName", getStatusName(device.getStatus()));
+        Map<String, Long> values = counts.computeIfAbsent(device.getDeviceId(), key -> new HashMap<>());
+        long total = 0;
+        for (String table : DIMENSIONS) {
+            values.putIfAbsent(table, 0L);
+            total += values.get(table);
+        }
+        row.put("tableCounts", values);
+        row.put("totalCount", total);
+        return row;
     }
 
     /**

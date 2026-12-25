@@ -25,6 +25,14 @@ public interface EqDeviceMapper {
     List<EqDevice> selectEqDeviceList(EqDevice eqDevice);
 
     /**
+     * 按设备主键汇总一个固定业务维度。XML 不接收动态 SQL 片段。
+     *
+     * @param dimension 业务维度标识
+     * @return 设备主键与记录数，未出现的设备由服务补零
+     */
+    List<Map<String, Object>> countDashboardRows(@Param("dimension") String dimension);
+
+    /**
      * 查询设备信息
      *
      * @param deviceId 设备ID

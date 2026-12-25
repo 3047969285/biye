@@ -75,8 +75,12 @@
           <el-tag v-else type="warning" size="small">已触发</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="160" fixed="right">
+      <el-table-column label="操作" align="center" width="224" fixed="right">
         <template slot-scope="scope">
+          <el-button v-if="scope.row.status === 1 && can('query') && can('edit')" size="small"
+            type="text" :disabled="confirming" @click="confirmAlert(scope.row)">确认</el-button>
+          <el-button v-if="scope.row.status !== 1 && can('query') && can('list', 'fault')"
+            size="small" type="text" @click="$refs.transfer.show(scope.row)">关联故障</el-button>
           <el-button size="small" type="text" icon="el-icon-edit" @click="handleUpdate(scope.row)" v-hasPermi="['equipment:alertRecord:edit']">修改</el-button>
           <el-button size="small" type="text" icon="el-icon-delete" @click="handleDelete(scope.row)" v-hasPermi="['equipment:alertRecord:remove']">删除</el-button>
         </template>
@@ -85,7 +89,9 @@
 
     <pagination v-show="total > 0" :total="total" :page.sync="queryParams.pageNum" :limit.sync="queryParams.pageSize" @pagination="getList" />
 
-    <el-dialog :title="title" :visible.sync="open" width="600px" append-to-body>
+    <record-transfer ref="transfer" kind="alert" @saved="getList" />
+    <el-dialog :title="title" :visible.sync="open" :show-close="!saving" :close-on-click-modal="!saving"
+      :close-on-press-escape="!saving" width="min(94vw, 600px)" append-to-body>
       <el-form ref="form" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="设备" prop="deviceId">
           <device-select v-model="form.deviceId" />
@@ -126,31 +132,34 @@
             <el-option label="已确认" :value="3" />
           </el-select>
         </el-form-item>
-        <el-form-item label="告警时间" prop="triggeredTime" v-if="form.triggeredTime">
-          <el-input :value="formatDateTimeDisplay(form.triggeredTime)" disabled />
+        <el-form-item label="告警时间" prop="triggeredTime" required>
+          <el-date-picker v-model="form.triggeredTime" type="datetime" value-format="yyyy-MM-dd HH:mm:ss" />
         </el-form-item>
-        <el-form-item label="解决时间" prop="resolvedTime" v-if="form.resolvedTime">
-          <el-input :value="formatDateTimeDisplay(form.resolvedTime)" disabled />
+        <el-form-item label="解决时间" prop="resolvedTime" v-if="form.status === 2 || form.resolvedTime">
+          <el-date-picker v-model="form.resolvedTime" type="datetime" value-format="yyyy-MM-dd HH:mm:ss" />
         </el-form-item>
         <el-form-item label="解决备注" prop="resolutionNotes">
           <el-input v-model="form.resolutionNotes" type="textarea" :rows="3" placeholder="请输入解决备注" />
         </el-form-item>
       </el-form>
       <div slot="footer" class="dialog-footer">
-        <el-button type="primary" @click="submitForm">确 定</el-button>
-        <el-button @click="cancel">取 消</el-button>
+        <el-button type="primary" :loading="saving" @click="submitForm">确 定</el-button>
+        <el-button :disabled="saving" @click="cancel">取 消</el-button>
       </div>
     </el-dialog>
   </div>
 </template>
 
 <script>
+import RecordTransfer from '../workflow/RecordTransfer.vue'
+import recordPage from '../workflow/recordPage'
 import { listAlertRecord, getAlertRecord, delAlertRecord, addAlertRecord, updateAlertRecord } from "@/api/equipment/alertRecord";
 import dataAcquisitionDevice from '@/mixins/dataAcquisitionDevice'
 
 export default {
   name: "AlertRecord",
-  mixins: [dataAcquisitionDevice],
+  components: { RecordTransfer },
+  mixins: [dataAcquisitionDevice, recordPage('alert')],
   data() {
     return {
       loading: true,
@@ -229,7 +238,9 @@ export default {
     },
     getList() {
       this.loading = true;
-      listAlertRecord(this.queryParams).then(response => {
+      const version = ++this.listVersion
+      return listAlertRecord({ ...this.queryParams }).then(response => {
+        if (version !== this.listVersion) return
         let list = response.rows || [];
         // 前端排序：确保未处理（status=1）和告警级别高的排在前面
         list.sort((a, b) => {
@@ -258,7 +269,10 @@ export default {
         });
         this.alertList = list;
         this.total = response.total;
-        this.loading = false;
+      }).catch(() => {
+        if (version === this.listVersion) this.$modal.msgWarning('列表加载失败，请重新搜索核实')
+      }).finally(() => {
+        if (version === this.listVersion) this.loading = false
       });
     },
     handleQuery() {
@@ -285,6 +299,9 @@ export default {
       const alertId = row.alertId || this.ids[0];
       getAlertRecord(alertId).then(response => {
         this.form = response.data || {};
+        for (const field of ['triggeredTime', 'resolvedTime']) {
+          if (this.form[field]) this.form[field] = this.formatDateTimeDisplay(this.form[field])
+        }
         const at = this.form.alertType;
         if (at != null && /^[\uFFFD?]+$/.test(String(at).trim())) {
           this.form.alertType = this.displayAlertType(this.form);
@@ -294,23 +311,7 @@ export default {
       });
     },
     submitForm() {
-      this.$refs["form"].validate(valid => {
-        if (valid) {
-          if (this.form.alertId != null) {
-            updateAlertRecord(this.form).then(response => {
-              this.$modal.msgSuccess("修改成功");
-              this.open = false;
-              this.getList();
-            });
-          } else {
-            addAlertRecord(this.form).then(response => {
-              this.$modal.msgSuccess("新增成功");
-              this.open = false;
-              this.getList();
-            });
-          }
-        }
-      });
+      return this.saveRecord(addAlertRecord, updateAlertRecord, this.form.alertId)
     },
     handleDelete(row) {
       const alertIds = row.alertId || this.ids;
@@ -337,7 +338,7 @@ export default {
         alertMessage: null,
         triggeredTime: null,
         resolvedTime: null,
-        status: null,
+        status: 1,
         resolvedBy: null,
         resolutionNotes: null,
         remark: null
