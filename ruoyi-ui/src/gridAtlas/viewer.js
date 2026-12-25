@@ -2,8 +2,8 @@ import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { assembly } from './kit'
-import { transformer } from './transformer'
-import { generator, wind, cabinet } from './machines'
+import { yard, builders } from './yard'
+import { play } from './dynamics'
 
 function release(root) {
   const items = new Set()
@@ -21,7 +21,7 @@ function describe(group) {
   group.children.forEach((mesh) => {
     for (let i = 0; i < mesh.count; i++) labels.push(mesh.name)
   })
-  return { name: group.name, info: group.userData.info, count: labels.length, labels }
+  return { type: group.userData.type, name: group.name, info: group.userData.info, count: labels.length, labels }
 }
 
 function lighting(renderer, scene) {
@@ -67,6 +67,7 @@ export function createViewer(canvas, choose) {
   const unbind = bindPick(view)
   return {
     load(type) {
+      play(view, null)
       cancelAnimationFrame(view.motion)
       clearPiece(view)
       view.active = null
@@ -74,15 +75,20 @@ export function createViewer(canvas, choose) {
         scene.remove(view.root)
         release(view.root)
       }
-      view.root = assembly({ transformer, generator, cabinet, wind }[type])
+      view.root = type === 'yard' ? yard() : assembly(builders[type])
       scene.add(view.root)
       frame(view, true)
       return view.root.children.map(describe)
     },
+    run(type) {
+      play(view, type)
+    },
     show(explode, index, reset, sub) {
+      play(view, null)
       arrange(view, explode, index, reset, sub)
     },
     dispose() {
+      play(view, null)
       cancelAnimationFrame(view.motion)
       resize.disconnect()
       unbind()

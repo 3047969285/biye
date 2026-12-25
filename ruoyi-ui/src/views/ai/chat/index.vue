@@ -38,6 +38,10 @@
               </div>
               <div class="message-content">
                 <div class="message-text">{{ formatMessage(msg.content) }}</div>
+                <router-link v-if="!loading && mention(msg,$route.query)" class="model-return"
+                  :to="{path:'/operations',query:{deviceId:$route.query.deviceId,part:mention(msg,$route.query)}}">
+                  查看{{mention(msg,$route.query)}} ↗
+                </router-link>
                 <div class="message-time">{{ formatTime(msg.timestamp) }}</div>
                 <div v-if="msg.sql" class="message-sql">
                   <el-tag size="mini" type="info">SQL</el-tag>
@@ -184,6 +188,7 @@
 </template>
 
 <script>
+import {context,mention} from '@/gridAtlas/inspection'
 import DeviceDiagnosis from './DeviceDiagnosis'
 import { chat, askWithRag, addDocument, clearKnowledgeBase, askDatabase, getDatabaseStats, getChatHistory, getChatHistoryById, deleteChatRecords } from "@/api/ai/chat";
 
@@ -279,6 +284,7 @@ export default {
     }
   },
   methods: {
+    mention,
     insertDraft(text) {
       if (!this.diagnosisScope || this.draftBlock || !text) return
       this.draftScope = this.diagnosisScope
@@ -294,6 +300,7 @@ export default {
       if (!this.inputMessage.trim() || this.loading || this.eventSource) return
       if (this.draftScope && this.draftScope !== this.diagnosisScope) return
 
+      const selection=this.draftScope ? context(this.$route.query) : null
       const userMessage = this.inputMessage.trim()
       if (!this.currentConversationId) this.currentConversationId = this.generateConversationId()
       const conversationId = this.currentConversationId
@@ -305,9 +312,9 @@ export default {
 
       try {
         if (this.chatMode === 'basic') {
-          this.startStream('/springai/chat/stream', { input: userMessage, conversationId })
+          this.startStream('/springai/chat/stream', { input: userMessage, conversationId },selection)
         } else if (this.chatMode === 'rag') {
-          this.startStream('/springai/rag/ask/stream', { question: userMessage, topK: 3, conversationId })
+          this.startStream('/springai/rag/ask/stream', { question: userMessage, topK: 3, conversationId },selection)
         } else if (this.chatMode === 'db') {
           const response = await askDatabase(userMessage, conversationId)
           currentMessages.push(this.databaseMessage(response))
@@ -351,7 +358,7 @@ export default {
     },
 
     // 开始 SSE 流
-    startStream(url, params) {
+    startStream(url, params, selection) {
       // 关闭已有连接
       if (this.eventSource) {
         this.eventSource.close();
@@ -368,6 +375,7 @@ export default {
       
       const aiMessage = {
         role: "ai",
+        fromModel:selection,
         content: "",
         timestamp: new Date()
       };

@@ -20,7 +20,7 @@ test('不依据厂区、部门或相似地名臆造省份', () => {
 })
 
 test('台账设备分类，风力发电机优先，未知类型保留空值', () => {
-  assert.equal(catalogue.length, 4)
+  assert.equal(catalogue.length, 12)
   for (const [name, type] of [
     ['主变压器1号', 'transformer'],
     ['配电柜', 'cabinet'],
@@ -31,4 +31,41 @@ test('台账设备分类，风力发电机优先，未知类型保留空值', ()
     assert.equal(modelOf({ deviceType: name }), type)
   }
   assert.equal(modelOf({ deviceName: '主变压器1号', deviceType: '配电柜' }), 'cabinet')
+})
+
+const { locate, reading, namedPart } = require('../src/gridAtlas/links')
+test('位置层级不补造场站或城市', () => {
+  assert.deepEqual(locate('山东省青岛市春风变电站 A 区'), { region: '山东省', city: '青岛市', site: '春风变电站' })
+  assert.deepEqual(locate('主厂房A区'), { region: '', city: '', site: '' })
+  assert.equal(locate('北京市/海淀变电站').site, '海淀变电站')
+})
+test('采样核对设备和时间，保留零值，缺失不补零', () => {
+  const row = {
+    deviceId: 'A',
+    timestamp: '2026-12-25 10:20:35',
+    temperature: '-2.5',
+    voltage: null,
+    current: 0,
+    vibration: ' NaN'
+  }
+  const r = { code: 200, rows: [row] }
+  assert.deepEqual(
+    reading(r, 'A').metrics.map((m) => m.value),
+    ['-2.5', '—', '0', '—']
+  )
+  assert.equal(reading(r, 'B'), null)
+  row.timestamp = '2026-02-31'
+  assert.equal(reading(r, 'A'), null)
+})
+test('告警文本只定位单一明确部件，已解决和歧义回到整机', () => {
+  const parts = [{ name: '高压套管组' }, { name: '低压套管组' }]
+  assert.equal(namedPart({ status: 1, alertType: '高压套管组温度' }, parts), 0)
+  assert.equal(namedPart({ status: 3, alertMessage: '低压套管组' }, parts), 1)
+  for (const alert of [
+    { status: 2, alertType: '高压套管组' },
+    { status: 1, alertType: '过热' },
+    { status: 1, alertType: '低压套管组及高压套管组' }
+  ]) {
+    assert.equal(namedPart(alert, parts), -1)
+  }
 })

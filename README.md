@@ -6,12 +6,19 @@
 
 ## 全国分布与设备三维视图
 
-登录后打开 `/operations`。点选地图或用下拉框筛选区域和设备类型，右侧可拖动旋转，滚轮或双指缩放。点击「探索三维结构」后选择「拆解」，点选部件或从目录进入，再点其中的构件进行单独查看。「整机」重新装配，「复位」恢复初始视角。三维模型库可独立浏览，切换示意模型不会改动下方运维分析的设备。
+登录后打开 `/operations`。点选地图或用下拉框筛选区域和设备类型，右侧可拖动旋转，滚轮或双指缩放。点击「查看结构」后选择「拆解」，点选部件或从目录进入，再点其中的构件进行单独查看。「整机」重新装配，「复位」恢复初始视角。三维模型库可独立浏览，切换示意模型不会改动下方运维分析的设备。
 
 - 地图依据设备位置字段开头的省级行政区全称，或以空格、斜杠等分隔的省级简称归类。数字是省级汇总，标注位置不代表场站坐标。只有厂房、配电室等信息的设备列入「待定位」。边界来自 [DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector) 的[全国省级 GeoJSON](https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json)，页面使用本地副本。
-- [三维模型源码](ruoyi-ui/src/gridAtlas/) 使用 Three.js 参数化构建。四种结构示意包括油浸式变压器、低压配电柜、同步发电机和齿轮传动风机。尺寸、部件和装配关系用于教学展示，无法替代具体出厂型号的装配图、物料清单或检修资料。未知类型不会自动套用其他设备模型。
+- [三维模型源码](ruoyi-ui/src/gridAtlas/) 使用 Three.js 参数化构建。模型库包含变压器、配电柜、同步发电机、风力发电机、输电铁塔、GIS 组合电器、电流互感器、避雷器、光伏组件、储能电池柜、断路器和隔离开关。尺寸、部件和装配关系用于教学展示，无法替代具体出厂型号的装配图、物料清单或检修资料。未知类型不会自动套用其他设备模型。
 - 结构参考包括 [Hitachi Energy 变压器部件](https://www.hitachienergy.com/products-and-solutions/insulation-and-components/transformer-insulation-components)、[Schneider Electric 低压配电柜](https://www.se.com/in/en/product-subcategory/4010-lv-switchboard/)、[STAMFORD 发电机资料](https://www.stamford-avk.com/sites/stamfordavk/files/2023-05/DSG-DIG-Installation-Service-and-Maintenance.pdf)和[美国能源部风机部件介绍](https://www.energy.gov/cmei/systems/explore-wind-turbine-text-version)。
 - 浏览器需支持 WebGL 2 才能使用三维视图。地图和运维分析可独立使用。更新旧工作区时请按下方说明安装新增前端依赖。
+
+### 场站与设备联动
+
+- 区域筛选后，可从台账位置中提取明确的城市和场站名称。三维场站左侧沿用筛选结果，右侧与场景中的设备打开通用模型。场站布置、供电方向、叶轮和转子运动、散热箭头均为教学示意，不代表实际接线、实测潮流或仿真计算结果。
+- 设备读数来自状态列表的最新一条记录，按采集时间显示，每分钟随设备明细刷新。没有部件级传感器绑定时只显示整机采样。点击未解决告警时，仅在文本命中唯一完整部件组名称时定位到该组。
+- 从已选设备部件进入 AI 诊断可生成带部件名称的待核对草稿。手动发送后，若回复只提及一个匹配的部件组，可点击返回三维视图。名称匹配用于导航，不能证明故障原因。
+- 新增结构参考包括 [National Grid 输电塔](https://www.nationalgrid.com/stories/energy-explained/what-is-a-pylon)、[Hitachi Energy GIS](https://www.hitachienergy.com/us/en/products-and-solutions/high-voltage-switchgear-and-breakers/gas-insulated-switchgear)、[光伏组件](https://www.energy.gov/cmei/systems/solar-photovoltaic-technology-basics)及[电池储能系统](https://www.energy.gov/sites/default/files/2025-01/BESSIE_supply-chain-battery-report_111124_OPENRELEASE_SJ_1.pdf)。
 
 ## 运维演示路径
 

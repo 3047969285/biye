@@ -53,7 +53,7 @@
         </g>
       </g>
     </svg>
-    <div class="map-caption">{{ hover ? hover + ' · ' + (counts[hover] || 0) + ' 台' : '省级汇总 · 选择区域查看设备' }}</div>
+    <div class="map-caption">{{ hover ? hover + ' · ' + (counts[hover] || 0) + ' 台' : '' }}</div>
     <small>边界数据　DataV.GeoAtlas</small>
   </div>
 </template>

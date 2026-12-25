@@ -21,13 +21,14 @@
       </div>
       <div class="hint">
         {{ draft ? blocked : '缺少可核实的记录，暂不能生成草稿。' }}
-        展开可核对各列表前 5 条。草稿仅含统计、记录代号、等级或类型和状态，编辑后手动发送。AI 分析仅供参考。
+        草稿需手动发送，AI 分析仅供参考。
       </div>
     </template>
   </section>
 </template>
 
 <script>
+import {context} from '@/gridAtlas/inspection'
 import { getDevice } from '@/api/equipment/device'
 import { listAlertRecord } from '@/api/equipment/alertRecord'
 import { listFaultRecord } from '@/api/equipment/faultRecord'
@@ -53,7 +54,9 @@ export default {
   },
   computed: {
     draft() {
-      return makeDraft(this.result.groups || [])
+      const draft=makeDraft(this.result.groups || [])
+      const selected=context(this.$route.query)
+      return draft && selected && selected.part ? draft+'\n关注部件为'+selected.part+'，仅作分析范围，未确认故障。' : draft
     }
   },
   async mounted() {

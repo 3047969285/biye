@@ -8,7 +8,8 @@
       </router-link>
       <div class="switch">
         <button :aria-pressed="!expanded" @click="expanded = false">全国分布</button>
-        <button :aria-pressed="expanded" @click="expand">三维设备</button>
+        <button :aria-pressed="kind === 'yard'" @click="visit('yard')">三维场站</button>
+        <button :aria-pressed="expanded && kind !== 'yard'" @click="expand">三维设备</button>
         <button @click="$emit('analysis')">运维分析 ↓</button>
       </div>
       <button class="refresh" :disabled="busy" @click="$emit('refresh')">
@@ -18,8 +19,7 @@
     </div>
     <div class="stage" :class="{ inspection: expanded }">
       <div class="directory">
-        <span class="overline"><i /> GRID　/　{{ expanded ? '3D' : 'CN' }}</span>
-        <h1>{{ expanded ? '设备解构' : '电网全景' }}</h1>
+        <h1>{{ kind === 'yard' ? '变电站' : expanded ? '设备解构' : '电网全景' }}</h1>
         <template v-if="!expanded">
           <div class="numbers">
             <div>
@@ -37,7 +37,7 @@
           </div>
         </template>
         <div class="heading">
-          <span v-if="expanded">结构模型库</span>
+          <span v-if="expanded">{{ kind === 'yard' ? site || city || '台账设备' : '模型库' }}</span>
           <select v-else aria-label="按区域查看设备" :value="filterKey" @change="filter($event.target.value)">
             <option value="">全国设备</option>
             <option v-for="(count, name) in counts" :key="name" :value="name">{{ name }} · {{ count }}</option>
@@ -51,13 +51,38 @@
             <option v-for="[name, count] in types" :key="name" :value="name">{{ name }} · {{ count }}</option>
           </select>
         </div>
-        <div v-if="expanded" class="list">
-          <button v-for="[code, label] in catalogue" :key="code" :aria-pressed="kind === code" @click="sample = code">
+        <div v-if="!expanded && filterKey && (cities.length || sites.length)" class="heading">
+          <select
+            aria-label="城市"
+            v-model="city"
+            @change="
+              site = ''
+              type = ''
+              pickFirst()
+            "
+          >
+            <option value="">全部城市</option>
+            <option v-for="c in cities" :key="c">{{ c }}</option>
+          </select>
+          <select
+            aria-label="场站"
+            v-model="site"
+            @change="
+              type = ''
+              pickFirst()
+            "
+          >
+            <option value="">全部场站</option>
+            <option v-for="v in sites" :key="v">{{ v }}</option>
+          </select>
+        </div>
+        <div v-if="expanded && kind !== 'yard'" class="list">
+          <button v-for="[code, label] in catalogue" :key="code" :aria-pressed="kind === code" @click="visit(code)">
             {{ label }} <i class="el-icon-right" />
           </button>
         </div>
         <div v-else class="list">
-          <button v-for="d in visible" :key="d.deviceId" :aria-pressed="device === d" @click="$emit('pick', d)">
+          <button v-for="d in visible" :key="d.deviceId" :aria-pressed="device === d" @click="choose(d)">
             {{ d.deviceName || d.deviceNo || d.deviceId }} <i class="el-icon-right" />
           </button>
           <p v-if="!visible.length">{{ ready ? '本区域暂无设备' : '暂无台账数据' }}</p>
@@ -65,31 +90,72 @@
         <router-link to="/index" class="home">← 返回设备概览</router-link>
       </div>
       <GridMap v-if="!expanded" :counts="counts" :selected="filterKey || selectedRegion" @filter="filter" />
-      <Model :kind="kind" :title="title" :expanded="expanded" @expand="expand" />
+      <Model
+        ref="model"
+        :kind="kind"
+        :title="title"
+        :expanded="expanded"
+        :alert="(bound && alerts && alerts[0]) || null"
+        :identity="bound ? device.deviceId : null"
+        @visit="visit"
+        @expand="expand"
+      />
       <div v-if="!expanded" class="detail">
         <span v-if="device && !visible.length">保留上次选中设备 · </span>
-        <span class="overline">ASSET　/　{{ device ? device.deviceNo || '设备' : '模型库' }}</span>
+        <button v-if="device && alerts && alerts.length" class="warning" @click="trace(alerts[0])">
+          {{ alerts.length }} 条告警 ↗
+        </button>
         <h2>{{ device ? device.deviceName || device.deviceType : title }}</h2>
         <span>{{ device ? [device.location, device.statusName].filter(Boolean).join(' · ') : '结构示意' }}</span>
-        <button class="explore" @click="expand">{{ kind ? '探索三维结构' : '查看模型库' }}　↗</button>
+        <button class="explore" @click="expand">{{ kind ? '查看结构' : '查看模型库' }}　↗</button>
       </div>
-      <div v-else class="caption">结构示意 · {{ title }}<button @click="expanded = false">返回分布图 ×</button></div>
+      <div v-else class="caption">
+        <span class="badge">示意</span>
+        <Circuit v-if="kind === 'yard'" @visit="visit" />
+        <template v-else-if="bound">
+          <b>{{ device.deviceName }}</b>
+          <button v-if="diagnose" class="ai" @click="assistant">AI 诊断 ↗</button>
+        </template>
+        <button @click="expanded = false">返回地图</button>
+      </div>
     </div>
+    <section v-if="bound && device" class="meters">
+      <b>{{ device.deviceName }}</b>
+      <template v-if="reading">
+        <span v-for="m in reading.metrics" :key="m.label"
+          >{{ m.label }} <strong>{{ m.value }}</strong> {{ m.unit }}</span
+        >
+        <time>{{ reading.time }}</time>
+      </template>
+      <span v-else>{{ busy ? '读取中' : '暂无采样' }}</span>
+    </section>
   </div>
 </template>
 <script>
+import { inspect } from './inspection'
+import Circuit from './Circuit'
+import { locate } from './links'
 import GridMap from './GridMap'
 import Model from './Model'
 import { catalogue, modelOf } from './catalogue'
 import { province } from './region'
 
 export default {
-  components: { GridMap, Model },
-  props: { devices: Array, device: Object, ready: Boolean, normal: Number, busy: Boolean },
-  data: () => ({ catalogue, filterKey: '', type: '', expanded: false, sample: null }),
+  components: { GridMap, Model, Circuit },
+  props: {
+    reading: Object,
+    alerts: Array,
+    diagnose: Boolean,
+    devices: Array,
+    device: Object,
+    ready: Boolean,
+    normal: Number,
+    busy: Boolean
+  },
+  data: () => ({ catalogue, city: '', site: '', linked: true, filterKey: '', type: '', expanded: false, sample: null }),
   computed: {
     records() {
-      return this.devices.map((d) => ({ d, region: province(d.location) }))
+      return this.devices.map((d) => ({ d, ...locate(d.location) }))
     },
     selectedRegion() {
       return this.device ? province(this.device.location) : ''
@@ -104,8 +170,29 @@ export default {
     unknown() {
       return this.records.filter((r) => !r.region).length
     },
+    bound() {
+      return this.device && (!this.expanded || (this.linked && modelOf(this.device) === this.kind))
+    },
+    locations() {
+      return this.records.filter((r) => !this.filterKey || (r.region || 'unknown') === this.filterKey)
+    },
+    cities() {
+      return [...new Set(this.locations.map((r) => r.city).filter(Boolean))]
+    },
+    sites() {
+      return [
+        ...new Set(
+          this.locations
+            .filter((r) => !this.city || r.city === this.city)
+            .map((r) => r.site)
+            .filter(Boolean)
+        )
+      ]
+    },
     regional() {
-      return this.records.filter((r) => !this.filterKey || (r.region || 'unknown') === this.filterKey).map((r) => r.d)
+      return this.locations
+        .filter((r) => (!this.city || this.city === r.city) && (!this.site || this.site === r.site))
+        .map((r) => r.d)
     },
     types() {
       const totals = new Map()
@@ -122,22 +209,56 @@ export default {
       return this.expanded ? this.sample : this.device ? modelOf(this.device) : this.ready ? 'transformer' : null
     },
     title() {
+      if (this.kind === 'yard') return '变电站'
       return (catalogue.find((item) => item[0] === this.kind) || [])[1] || ''
     }
   },
   watch: {
     device(next) {
       if (!next) return
-      if (!this.regional.includes(next)) this.filterKey = ''
+      const q = this.$route.query
+      if (q.part && q.deviceId === next.deviceId && modelOf(next) && !this.focused) {
+        this.focused = true
+        this.expand()
+        this.$nextTick(() => this.$refs.model.openName(q.part))
+      }
+      if (!this.regional.includes(next)) this.filterKey = this.city = this.site = ''
       if (!this.visible.includes(next)) this.type = ''
     }
   },
   methods: {
+    assistant() {
+      this.$router.push(inspect(this.device.deviceId, this.$refs.model))
+    },
+    choose(d) {
+      this.$emit('pick', d)
+      if (this.kind === 'yard') {
+        this.$nextTick(() => {
+          if (modelOf(d)) this.expand()
+          else this.expanded = false
+        })
+      }
+    },
+    visit(kind) {
+      this.linked = false
+      this.sample = kind
+      this.expanded = true
+    },
+    trace(alert) {
+      if (!modelOf(this.device)) return this.$message.info('该设备暂无模型')
+      this.expand()
+      this.$nextTick(() => {
+        this.$refs.model.trace(alert)
+        this.$el.scrollIntoView()
+      })
+    },
     expand() {
-      this.sample = this.kind || 'transformer'
+      this.linked = true
+      this.sample = modelOf(this.device) || 'transformer'
       this.expanded = true
     },
     filter(key) {
+      this.city = this.site = ''
       this.filterKey = key
       this.type = ''
       this.pickFirst()
@@ -460,6 +581,56 @@ strong {
   }
   .machine:not(.wide) {
     height: 250px;
+  }
+}
+.meters,
+.caption {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.meters {
+  padding: 18px 0;
+  border-bottom: 1px solid #244267;
+  color: #bcd1ea;
+}
+.meters strong {
+  font: 500 22px Arial;
+  color: #6bf9df;
+  display: inline;
+}
+.warning,
+.badge {
+  font-size: 16px;
+  color: #ffce84;
+  background: #533b35;
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+.caption .ai {
+  color: #6fffe1;
+}
+.inspection .list {
+  max-height: 40vh;
+}
+.heading {
+  margin-bottom: 8px;
+}
+@media (max-width: 620px) {
+  .switch {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .meters {
+    gap: 10px;
+  }
+  .meters b {
+    width: 100%;
+  }
+  .meters strong {
+    font-size: 18px;
   }
 }
 </style>

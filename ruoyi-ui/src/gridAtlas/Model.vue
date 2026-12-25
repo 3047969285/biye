@@ -5,50 +5,81 @@
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
       <p v-else-if="!parts.length">正在装配模型…</p>
-      <div class="hint" v-else>
-        {{ sub !== null ? '拖动旋转 · 滚轮或双指缩放' : current ? '点选构件 · 单独查看' : '拖动旋转 · 缩放 · 点选部件' }}
-      </div>
+      <button v-if="expanded && animation && (playing || !current) && !explode && parts.length" class="play" @click="run">
+        {{ playing ? '停止' : animation + '演示' }}
+      </button>
     </div>
     <div class="inspector" v-if="expanded">
-      <span class="overline">COMPONENTS　/　{{ parts.length }}</span>
       <h2>{{ current ? current.labels[sub] || current.name : title }}</h2>
-      <p>{{ current ? current.info : '通用结构示意，选择部件可单独查看。' }}</p>
-      <div v-if="current" class="subparts">
-        <button @click="piece(-1)" aria-label="上一个构件">‹</button>
-        <button @click="piece(0)">
-          {{ sub === null ? '逐件查看 · ' + current.count : '返回部件组 · ' + (sub + 1) + ' / ' + current.count }}
-        </button>
-        <button @click="piece(1)" aria-label="下一个构件">›</button>
+      <details v-if="current" :key="current.name">
+        <summary>部件说明</summary>
+        {{ current.info }}
+      </details>
+      <button v-if="alert && !yard" class="signal" @click="trace(alert)">● {{ alert.alertType || '告警' }} ↗</button>
+      <div v-if="yard" class="parts yard">
+        <button v-for="p in parts.slice(1)" :key="p.type" @click="$emit('visit', p.type)">{{ label(p.type) }} ↗</button>
       </div>
-      <div class="tools">
-        <button
-          v-for="(label, i) in ['整机', '拆解', '复位']"
-          :key="label"
-          :aria-pressed="!current && i === Number(explode)"
-          @click="display(i)"
-        >
-          {{ label }}
-        </button>
-      </div>
-      <div class="parts" ref="list">
-        <button v-for="(p, i) in parts" :key="p.name" :aria-pressed="index === i" @click="focus(i)">
-          <span>{{ String(i + 1).padStart(2, '0') }}</span
-          >{{ p.name }}
-        </button>
-      </div>
+      <template v-else>
+        <div v-if="current" class="subparts">
+          <button @click="piece(-1)" aria-label="上一个构件">‹</button>
+          <button @click="piece(0)">
+            {{ sub === null ? '逐件查看 · ' + current.count : '返回部件组 · ' + (sub + 1) + ' / ' + current.count }}
+          </button>
+          <button @click="piece(1)" aria-label="下一个构件">›</button>
+        </div>
+        <div class="tools">
+          <button
+            v-for="(label, i) in ['整机', '拆解', '复位']"
+            :key="label"
+            :aria-pressed="!current && i === Number(explode)"
+            @click="display(i)"
+          >
+            {{ label }}
+          </button>
+        </div>
+        <div class="parts" ref="list">
+          <button
+            v-for="(p, i) in parts"
+            :key="p.name"
+            :class="{ signal: matched === i }"
+            :aria-pressed="index === i"
+            @click="focus(i)"
+          >
+            <span>{{ String(i + 1).padStart(2, '0') }}</span
+            >{{ p.name }}
+          </button>
+        </div>
+      </template>
     </div>
   </section>
 </template>
 <script>
+import { catalogue } from './catalogue'
+import { namedPart } from './links'
 export default {
-  props: { kind: String, expanded: Boolean, title: String },
-  data: () => ({ parts: [], index: null, sub: null, explode: false, failed: false }),
+  props: { identity: String, alert: Object, kind: String, expanded: Boolean, title: String },
+  data: () => ({ playing: false, parts: [], index: null, sub: null, explode: false, failed: false }),
   computed: {
+    yard() {
+      return this.kind === 'yard'
+    },
+    matched() {
+      return namedPart(this.alert, this.parts)
+    },
+    animation() {
+      return { wind: '叶轮', transformer: '散热', generator: '转子' }[this.kind]
+    },
     current() {
       return this.parts[this.index]
     }
   },
   watch: {
+    identity(next, prev) {
+      if (next !== prev && this.parts.length) this.display(2)
+    },
+    alert(next, prev) {
+      if (next && prev && next.alertId !== prev.alertId && this.expanded && !this.yard) this.trace(next)
+    },
     kind() {
       this.load()
     },
@@ -64,6 +95,33 @@ export default {
     if (this.viewer) this.viewer.dispose()
   },
   methods: {
+    label(key) {
+      return (catalogue.find((r) => r[0] === key) || [])[1]
+    },
+    run() {
+      if (this.playing) return this.display(2)
+      if (this.kind === 'generator') this.focus(this.parts.findIndex((p) => p.name === '转轴与转子磁极'))
+      this.playing = true
+      this.viewer.run(this.kind)
+    },
+    openName(name) {
+      if (!this.parts.length) {
+        this.requested = name
+        return
+      }
+      const i = this.parts.findIndex((p) => p.name === name)
+      if (i >= 0) this.focus(i)
+    },
+    trace(alert) {
+      if (!this.parts.length) {
+        this.pending = alert
+        return
+      }
+      if (String(alert.deviceId) !== String(this.identity)) return
+      const match = namedPart(alert, this.parts)
+      if (match < 0) this.display(2)
+      else this.focus(match)
+    },
     async init() {
       this.failed = false
       try {
@@ -79,12 +137,21 @@ export default {
       }
     },
     load() {
+      this.playing = false
       this.parts = []
       if (this.$refs.list) this.$refs.list.scrollTop = 0
       this.sub = null
       this.index = null
       this.explode = false
       if (this.kind && this.viewer) this.parts = this.viewer.load(this.kind)
+      if (this.requested && this.parts.length) {
+        this.openName(this.requested)
+        this.requested = null
+      }
+      if (this.pending && this.parts.length) {
+        this.trace(this.pending)
+        this.pending = null
+      }
     },
     piece(step) {
       const count = this.current.count
@@ -92,12 +159,19 @@ export default {
       this.focus(this.index, next)
     },
     focus(i, sub = null) {
+      if (this.yard) {
+        const part = this.parts[i]
+        if (part && part.type) this.$emit('visit', part.type)
+        return
+      }
+      this.playing = false
       if (!this.expanded) this.$emit('expand')
       this.index = i
       this.sub = sub
       this.viewer.show(false, i, true, sub)
     },
     display(i) {
+      this.playing = false
       this.sub = null
       this.index = null
       this.explode = i === 1
@@ -250,5 +324,33 @@ button[aria-pressed='true'] {
   .parts {
     max-height: 250px;
   }
+}
+.play {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid #54d3d0;
+  border-radius: 24px;
+  padding: 9px 18px;
+  background: #10315d;
+  color: #8affec;
+  font-size: 16px;
+}
+.inspector .signal,
+.signal {
+  color: #ffb565 !important;
+}
+.parts.yard {
+  max-height: 46vh;
+}
+.inspector details {
+  font-size: 16px;
+  line-height: 1.55;
+  margin: 12px 0;
+  color: #b3cdea;
+}
+summary {
+  cursor: pointer;
 }
 </style>

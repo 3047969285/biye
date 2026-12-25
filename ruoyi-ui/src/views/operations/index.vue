@@ -1,10 +1,10 @@
 <template>
   <main class="ops">
-    <Atlas :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
+    <Atlas ref="atlas" :reading="sources.reading" :alerts="openAlerts" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
            @pick="pick" @refresh="reload" @analysis="analysis" />
     <div ref="analysis" class="section-title">
       <h2>运维分析</h2>
-      <small>{{ updated ? '设备明细 ' + updated + ' · 每分钟刷新' : '等待读取' }}</small>
+      <small>{{ updated ? '更新于 ' + updated : '等待读取' }}</small>
     </div>
     <p v-if="notice" role="alert">{{ notice }}</p>
     <template v-if="devices.length">
@@ -38,16 +38,15 @@
             </div>
           </div>
           <p v-else>{{ hasData ? '本期可用数据中暂无可绘制的事件' : '暂无可用数据' }}</p>
-          <small>仅统计可读取的记录，按发生日期归档。无日期不计入，无时刻不绘入小时图。</small>
         </article>
         <article>
           <h2>未解决告警 <small>全部日期 · {{ openAlerts ? openAlerts.length + ' 条' : '不可用' }}</small></h2>
           <p v-if="!openAlerts || !openAlerts.length">{{ openAlerts ? '暂无未解决告警' : '未能读取告警记录' }}</p>
           <div v-for="a in (openAlerts || []).slice(0,4)" :key="a.alertId" class="alarm">
             <div>{{ a.alertType || '告警 #' + a.alertId }}<small>{{ a.triggeredTime || '时间未知' }}</small></div>
-            <b>{{ states.alert[a.status] }}</b>
+            <button class="trace" @click="$refs.atlas.trace(a)">{{ states.alert[a.status] }} · 定位 ↗</button>
           </div>
-          <router-link v-if="can('ai:chat:list') && can('equipment:device:query')" :to="link('/ai-chat')">结合历史记录生成 AI 诊断草稿 ↗</router-link>
+          <router-link v-if="can('ai:chat:list') && can('equipment:device:query')" :to="link('/ai-chat')">AI 诊断 ↗</router-link>
         </article>
         <article>
           <h2>风电功率 <small>最近一次可比点</small></h2>
@@ -60,7 +59,7 @@
             <small>{{ point.time }} · 误差统计覆盖 {{ point.count }} 个有效点</small>
           </template>
           <p v-else>本设备暂无可核对的功率数据</p>
-          <router-link v-if="can('power:forecast:list')" :to="link('/power-forecast')">查看预测曲线与误差 ↗</router-link>
+          <router-link v-if="can('power:forecast:list')" :to="link('/power-forecast')">预测与误差 ↗</router-link>
         </article>
         <article>
           <h2>处置流程 <small>当前设备</small></h2>
@@ -69,7 +68,6 @@
               <router-link v-if="permitted(t.key)" :key="t.key" :to="link(routes[t.key])">0{{ k+1 }}　{{ ['确认告警','登记故障','跟踪维护'][k] }} ↗</router-link>
             </template>
           </div>
-          <small>在记录行核对来源与处理状态，确认完成后再结案。</small>
         </article>
       </div>
     </template>
@@ -80,6 +78,8 @@
   </main>
 </template>
 <script>
+import {listDeviceStatus} from '@/api/equipment/deviceStatus'
+import {reading} from '@/gridAtlas/links'
 import Atlas from '@/gridAtlas/Atlas'
 import { getDeviceDashboardData } from '@/api/equipment/device'
 import { listAlertRecordByDeviceId } from '@/api/equipment/alertRecord'
@@ -138,6 +138,7 @@ export default {
       const version = ++this.version
       this.busy = true
       this.devices = []
+      this.sources = {}
       this.ready = false
       this.updated = this.notice = ''
       try {
@@ -184,6 +185,11 @@ export default {
           if (code === 200 && Array.isArray(data) && data.every(r => r && String(r.deviceId) === id)) sources[key] = data
         } catch { /* A missing category stays unavailable. */ }
       })
+      if(this.can('equipment:status:list')){
+        tasks.push(listDeviceStatus({deviceId:id,pageNum:1,pageSize:1}).then(result=>{
+          sources.reading=reading(result,id)
+        }).catch(()=>{ sources.reading=null }))
+      }
       const [point] = await Promise.all([this.readPower(id), ...tasks])
       if (version !== this.version) return
       this.sources = sources
@@ -271,7 +277,7 @@ export default {
     justify-content: space-between;
     padding: 9px 0;
     border-top: 1px solid #23466b;
-    b { font-size: 14px; color: #ffb677; }
+    .trace {font-size:15px;color:#ffb677;background:none;border:0;cursor:pointer}
   }
   .steps { margin-bottom: 16px; }
 }
