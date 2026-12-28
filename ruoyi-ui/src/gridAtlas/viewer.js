@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { assembly } from './kit'
 import { yard, builders } from './yard'
-import { play } from './dynamics'
+import { play, preview, stopPreview } from './dynamics'
 import { showcase } from './showcase'
 import { navigation, frame } from './motion'
 
@@ -64,11 +64,15 @@ export function createViewer(canvas, choose) {
   controls.zoomSpeed = 0.65
   const view = { renderer, scene, camera, controls, canvas, choose }
   navigation(view)
-  const tour = showcase(view)
+  const tour = showcase(view, (dt) => preview(view, dt))
   const resize = observeSize(view)
   const unbind = bindPick(view)
   return {
-    present: tour.present,
+    present(enabled, next, kind) {
+      if (kind !== view.previewKind) stopPreview(view)
+      view.previewKind = kind
+      tour.present(enabled, next)
+    },
     snapshot(target) {
       target.width = canvas.width
       target.height = canvas.height
@@ -196,7 +200,8 @@ function bindPick(view) {
       )
       .find(
         (h) =>
-          (!view.plane || view.plane.distanceToPoint(h.point) >= 0) && (!view.shell || h.object.parent.userData.internal)
+          (!view.plane || view.plane.distanceToPoint(h.point) >= 0) &&
+          (!view.shell || h.object.parent.userData.internal)
       )
     if (!hit || view.piece) return
     const group = hit.object.parent

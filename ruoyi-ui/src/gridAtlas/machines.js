@@ -1,8 +1,10 @@
+import { pointer } from './indicators'
+import { rotor } from './rotor'
 import * as T from 'three'
 import { flange } from './fittings'
 import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z, tau } from './kit'
 
-export function cabinet({ part, box, cyl, tube }) {
+export function cabinet({ part, box, cyl, tube, put, compact }) {
   part('柜架与背板', '承载各安装层和内部元件，背板形成柜体的背面防护。', [0, 0, -1.9])
   box(iron, [0, 0, -0.73], [2.12, 4.25, 0.09])
   for (const s of [-1, 1]) {
@@ -20,7 +22,9 @@ export function cabinet({ part, box, cyl, tube }) {
       const a = j * 0.32
       box(dark, [x + 0.135 * Math.sin(a), 1.56 + 0.135 * Math.cos(a), 0.948], [0.008, 0.03, 0.012], 0, [0, 0, -a])
     }
-    box(iron, [x, 1.57, 0.95], [0.018, 0.22, 0.014], 0, [0, 0, 0.35 * i])
+    pointer(put, [x, 1.56, 0.96], 0.129, 0.35 * i)
+    cyl(iron, [x, 1.56, 0.968], 0.022, 0.015, Z)
+    cyl(iron, [x, 1.13, 0.86], 0.098, 0.067, Z)
     cyl([teal, gold, 0xe95454][i + 1], [x, 1.13, 0.87], 0.077, 0.09, Z)
   }
   part('防护门与百叶窗', '柜门隔离内部带电组件，底部设通风百叶。', [-2.45, 0, 1])
@@ -29,6 +33,13 @@ export function cabinet({ part, box, cyl, tube }) {
   box(dark, [0, 0.25, 0.94], [0.38, 0.18, 0.18])
   box(iron, [0.83, -0.57, 0.89], [0.076, 0.43, 0.12])
   for (let i = 0; i < 7; i++) box(iron, [0, -1.28 - i * 0.092, 0.84], [1.52, 0.036, 0.045], 0.008)
+  if (!compact) {
+    for (const y of [-1.75, -0.52, 0.63, 1.78]) {
+      box(iron, [-1.023, y, 0.854], [0.069, 0.194, 0.064])
+      cyl(silver, [-1.023, y, 0.88], 0.023, 0.22)
+    }
+    for (const x of [-0.42, 0.42]) for (const y of [0.05, 0.49]) cyl(silver, [x, y, 0.904], 0.023, 0.031, Z, 0.023, 6)
+  }
   part('三相母排', '三根铜排将主回路电能分配至进出线单元。', [0, 1.55, -0.8])
   for (let i = -1; i <= 1; i++) {
     box(copper, [0, 1.39 + i * 0.31, -0.48], [1.93, 0.16, 0.09])
@@ -83,10 +94,18 @@ export function generator({ part, box, cyl, put }) {
   for (let i = 0; i < 36; i++) {
     const a = (i * tau) / 36
     box(iron, [0, 0.85 * Math.cos(a), 0.85 * Math.sin(a)], [2.36, 0.18, 0.14], 0.018, [a, 0, 0])
-    for (const s of [-1, 1]) box(copper, [s * 1.31, 0.79 * Math.cos(a), 0.79 * Math.sin(a)], [0.34, 0.17, 0.126], 0.06, [a, 0, 0])
+    for (const s of [-1, 1])
+      box(copper, [s * 1.31, 0.79 * Math.cos(a), 0.79 * Math.sin(a)], [0.34, 0.17, 0.126], 0.06, [a, 0, 0])
   }
   part('转轴与转子磁极', '转轴传递转矩，转子磁极在气隙中建立旋转磁场。', [1.78, 0, 1.48])
   cyl(silver, [0.22, 0, 0], 0.175, 4.52, X)
+  box(iron, [2.27, 0.174, 0], [0.38, 0.043, 0.068], 0.008)
+  cyl(iron, [2.14, 0, 0], 0.325, 0.16, X)
+  cyl(silver, [2.25, 0, 0], 0.437, 0.105, X)
+  for (let j = 0; j < 8; j++) {
+    const a = (tau * j) / 8
+    cyl(iron, [2.315, 0.355 * Math.cos(a), 0.355 * Math.sin(a)], 0.041, 0.058, X, 0.041, 6)
+  }
   cyl(iron, [0, 0, 0], 0.39, 2.33, X)
   for (let i = 0; i < 6; i++) {
     const a = (i * tau) / 6
@@ -132,34 +151,28 @@ function endCaps({ part, cyl, box, put }) {
   }
 }
 
-function blade() {
-  const shape = new T.Shape()
-  shape.moveTo(-0.085, 0)
-  shape.bezierCurveTo(-0.087, 0.29, -0.21, 0.46, -0.16, 0.96)
-  shape.quadraticCurveTo(-0.11, 1.82, 0.035, 2.53)
-  shape.quadraticCurveTo(0.07, 2.65, 0.08, 2.48)
-  shape.lineTo(0.085, 0)
-  shape.closePath()
-  const geometry = new T.ExtrudeGeometry(shape, { depth: 0.053, bevelSize: 0.018, bevelThickness: 0.022, bevelSegments: 4 })
-  const attr = geometry.attributes.position
-  for (let i = 0; i < attr.count; i++) {
-    const y = attr.getY(i)
-    attr.setZ(i, attr.getZ(i) * (1 - 0.32 * y) + attr.getX(i) * (0.65 - 0.24 * y))
-  }
-  geometry.computeVertexNormals()
-  return geometry
-}
-
 export function wind({ part, box, cyl, put }) {
   part('塔筒和法兰', '锥形塔筒支撑机舱，分段法兰连接上下筒体。', [0, -1, 0])
   cyl(ice, [0, -0.75, 0], 0.23, 3.96, undefined, 0.12)
   for (let i = 0; i < 3; i++) cyl(silver, [0, -2.69 + i * 1.32, 0], 0.245 - i * 0.036, 0.056)
   box(iron, [0, -2.42, 0.212], [0.19, 0.45, 0.05], 0.024)
+  box(ice, [0, -2.42, 0.242], [0.156, 0.41, 0.02])
+  box(iron, [0.052, -2.41, 0.259], [0.024, 0.056, 0.016])
+  for (let i = 0; i < 16; i++) {
+    const a = (tau * i) / 16
+    cyl(iron, [0.207 * Math.cos(a), -2.65, 0.207 * Math.sin(a)], 0.015, 0.048, undefined, 0.015, 6)
+  }
   part('偏航支承', '塔顶回转支承承托机舱，允许其围绕塔筒轴线转动。', [0, -0.43, 0])
   cyl(iron, [0, 1.23, 0], 0.26, 0.16)
   part('机舱罩', '保护内部传动与发电组件，背部设通风格栅。', [-1.65, 1, -0.6])
   box(ice, [0, 1.58, -0.24], [0.74, 0.61, 1.68], 0.16)
-  for (let i = 0; i < 7; i++) box(blue, [0.37, 1.57, -0.88 + i * 0.06], [0.03, 0.24, 0.025], 0.008)
+  for (const s of [-1, 1]) {
+    box(blue, [s * 0.369, 1.5, -0.24], [0.012, 0.062, 1.37], 0.004)
+    for (let i = 0; i < 8; i++) box(iron, [s * 0.372, 1.61, -0.88 + i * 0.052], [0.023, 0.15, 0.022], 0.006)
+  }
+  box(silver, [0, 1.89, -0.31], [0.48, 0.045, 0.59])
+  cyl(iron, [0, 1.986, -0.82], 0.021, 0.23)
+  cyl(0xc94732, [0, 2.113, -0.82], 0.053, 0.068)
   part('主轴与轴承', '将轮毂转矩传至齿轮箱并支承旋转部件。', [0, 0.28, 0.3])
   cyl(silver, [0, 1.58, 0.36], 0.08, 0.82, Z)
   cyl(iron, [0, 1.58, 0.34], 0.224, 0.16, Z)
@@ -173,24 +186,5 @@ export function wind({ part, box, cyl, put }) {
   part('机舱发电机', '由传动系统驱动，将机械能转换为电能。', [1.86, 0.26, -0.6])
   cyl(iron, [0, 1.58, -0.62], 0.226, 0.68, Z)
   for (let i = 0; i < 10; i++) cyl(copper, [0, 1.58, -0.87 + i * 0.052], 0.235, 0.026, Z)
-  part('轮毂与整流罩', '连接三片叶片与主轴，前部罩壳形成流线外形。', [0, 0.3, 1.34])
-  cyl(blue, [0, 1.58, 0.75], 0.306, 0.36, Z)
-  put('spinner', () => new T.SphereGeometry(0.294, 40, 28), ice, [0, 1.58, 0.92])
-  for (let i = 0; i < 3; i++) {
-    const a = (tau * i) / 3
-    part('叶片 ' + (i + 1) + ' 与变桨轴承', '扭转翼型叶片获取风能，根部轴承允许改变桨距角。', [
-      -Math.sin(a),
-      Math.cos(a) + 0.4,
-      1.44
-    ])
-    put('blade', blade, ice, [-0.27 * Math.sin(a), 1.58 + 0.27 * Math.cos(a), 0.78], [0, 0, a])
-    put(
-      'pitch',
-      () => flange(0.154, 0.092, 0.11, 16),
-      silver,
-      [-0.31 * Math.sin(a), 1.58 + 0.31 * Math.cos(a), 0.8],
-      [0, 0, a],
-      '叶根连接法兰'
-    )
-  }
+  rotor({ part, put, cyl })
 }

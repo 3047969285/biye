@@ -1,3 +1,4 @@
+import * as T from 'three'
 import { sleeve } from './fittings'
 import { silver, iron, ice, copper, blue, dark, gold, teal, X, Z, tau } from './kit'
 
@@ -15,13 +16,28 @@ function frame({ part, box, cyl }, disconnect) {
   for (const x of poles) box(silver, [x, 0.85, 0], [0.42, 0.08, disconnect ? 1.45 : 0.44], 0.01)
 }
 
-function drive({ part, box, cyl, tube }) {
+function drive({ part, box, cyl, tube, put, compact }) {
   part('操动机构与连杆', '操动箱、传动轴和各相拐臂。', [0, -0.45, 1.4])
   box(0xa2b4bd, [0, 0.46, 0.26], [0.76, 0.76, 0.41])
   box(iron, [0, 0.46, 0.478], [0.692, 0.67, 0.031])
   box(ice, [0, 0.46, 0.503], [0.65, 0.64, 0.028])
   box(dark, [0, 0.58, 0.522], [0.34, 0.15, 0.03])
   for (const x of [-0.086, 0.086]) cyl(x > 0 ? teal : 0xd65031, [x, 0.58, 0.547], 0.039, 0.028, Z)
+  if (!compact) {
+    box(iron, [0, 0.328, 0.53], [0.39, 0.16, 0.042])
+    for (const x of [-0.157, 0.157]) cyl(silver, [x, 0.328, 0.559], 0.018, 0.02, Z, 0.018, 6)
+    put('flag', () => new T.BoxGeometry(0.204, 0.042, 0.026), ice, [0, 0.328, 0.568], [0, 0, 0], '机械分合指示')
+    for (const x of poles) {
+      put(
+        'crank',
+        () => new T.BoxGeometry(0.055, 0.23, 0.064).translate(0, 0.104, 0),
+        gold,
+        [x + 0.077, 0.53, -0.21],
+        [0, 0, 0],
+        '传动拐臂'
+      )
+    }
+  }
   cyl(silver, [0, 0.53, -0.21], 0.037, 2.66, X)
   for (const x of poles) {
     cyl(blue, [x, 0.52, -0.21], 0.081, 0.15, X)

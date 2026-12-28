@@ -102,6 +102,7 @@
         :title="title"
         :expanded="expanded"
         :presenting="!expanded && !panelOpen && !holding && !!shown && visible.includes(shown)"
+        :operating="!expanded && !!shown && Number(shown.status) === 1"
         :cycling="!expanded && lineup.length > 1"
         @advance="advance"
         :alert="(shown === device && bound && alerts && alerts[0]) || null"
@@ -309,7 +310,8 @@ export default {
       const models = new Map()
       for (const d of this.visible) {
         const key = modelOf(d)
-        if (key && !models.has(key)) models.set(key, d)
+        const existing = models.get(key)
+        if (key && (!existing || (Number(existing.status) !== 1 && Number(d.status) === 1))) models.set(key, d)
       }
       return Array.from(models.values())
     },

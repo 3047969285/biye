@@ -1,5 +1,5 @@
 // 只累计可见预览的播放时间，切回标签页时不追赶后台帧。
-export function showcase(view) {
+export function showcase(view, step) {
   const media = window.matchMedia('(prefers-reduced-motion: reduce)')
   const { controls } = view
   let next, last, wake
@@ -23,7 +23,6 @@ export function showcase(view) {
       paused = false
       reset()
     }, 5000)
-    reset()
   }
   controls.addEventListener('start', start)
   controls.addEventListener('end', end)
@@ -34,6 +33,7 @@ export function showcase(view) {
     const dt = last === undefined ? 0 : Math.min(100, time - last)
     last = active ? time : undefined
     if (active) {
+      if (step) step(dt / 1000)
       elapsed += dt
       controls.autoRotateSpeed = 0.85 * Math.min(1, elapsed / 850)
       if (next && elapsed >= 12000) {

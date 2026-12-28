@@ -53,6 +53,22 @@ function tank({ part, box, cyl, tube }) {
   )
 }
 
+function fanBlade() {
+  const outline = new T.Shape()
+  outline.moveTo(0.088, -0.034)
+  outline.bezierCurveTo(0.21, -0.094, 0.355, -0.076, 0.435, -0.016)
+  outline.quadraticCurveTo(0.461, 0.045, 0.414, 0.121)
+  outline.bezierCurveTo(0.286, 0.068, 0.18, 0.033, 0.088, 0.041)
+  outline.closePath()
+  const shape = new T.ExtrudeGeometry(outline, { depth: 0.014, bevelEnabled: false, curveSegments: 7 })
+  const points = shape.attributes.position
+  for (let i = 0; i < points.count; i++) {
+    points.setZ(i, points.getZ(i) + points.getY(i) * (0.75 - points.getX(i)))
+  }
+  shape.computeVertexNormals()
+  return shape
+}
+
 function fan({ cyl, box, put, compact }, x, s) {
   const z = 1.69 * s
   cyl(iron, [x, 0, z], 0.116, 0.23, Z)
@@ -80,8 +96,8 @@ function fan({ cyl, box, put, compact }, x, s) {
   for (let i = 0; i < 6; i++) {
     const a = (i * Math.PI) / 3
     put(
-      'rotor' + x,
-      () => new T.BoxGeometry(0.35, 0.118, 0.025).rotateX(0.46).translate(0.266, 0, 0),
+      'rotor',
+      compact ? () => new T.BoxGeometry(0.35, 0.118, 0.025).rotateX(0.46).translate(0.266, 0, 0) : fanBlade,
       blue,
       [x, 0, z],
       [0, 0, a],
@@ -125,7 +141,11 @@ function cooling(kit) {
 
 function bushings({ part, cyl, put, compact }) {
   for (const high of [true, false]) {
-    part(high ? '高压套管组' : '低压套管组', '中心导杆穿过箱盖引出绕组，伞裙延长绝缘表面路径。', [0, 2.35, high ? -1 : 1])
+    part(high ? '高压套管组' : '低压套管组', '中心导杆穿过箱盖引出绕组，伞裙延长绝缘表面路径。', [
+      0,
+      2.35,
+      high ? -1 : 1
+    ])
     for (const x of [-1.03, 0, 1.03]) {
       const z = high ? -0.32 : 0.51,
         n = high ? 11 : 6

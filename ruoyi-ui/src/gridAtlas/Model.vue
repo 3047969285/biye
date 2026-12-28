@@ -1,7 +1,12 @@
 <template>
   <section class="machine" :class="{ wide: expanded, stationView: yard }">
     <div class="frame">
-      <canvas v-show="!failed && kind" ref="canvas" :aria-label="title + ' 三维结构'" />
+      <canvas
+        v-show="!failed && kind"
+        ref="canvas"
+        :title="operating ? animation + '演示' : null"
+        :aria-label="title + ' 三维结构'"
+      />
       <canvas ref="previous" class="previous" aria-hidden="true" />
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
@@ -91,6 +96,7 @@ import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
   props: {
+    operating: Boolean,
     cycling: Boolean,
     presenting: Boolean,
     identity: String,
@@ -125,13 +131,29 @@ export default {
       return namedPart(this.alert, this.parts)
     },
     animation() {
-      return { disconnect: '刀闸', breaker: '触头', wind: '叶轮', transformer: '散热', generator: '转子' }[this.kind]
+      return {
+        cabinet: '仪表',
+        instrument: '感应测量',
+        arrester: '泄漏监测',
+        tower: '风偏',
+        solar: '光照',
+        storage: '通信',
+        gis: '监测',
+        disconnect: '刀闸',
+        breaker: '触头',
+        wind: '叶轮',
+        transformer: '散热',
+        generator: '转子'
+      }[this.kind]
     },
     current() {
       return this.parts[this.index]
     }
   },
   watch: {
+    operating() {
+      this.present()
+    },
     cycling() {
       this.present()
     },
@@ -166,7 +188,12 @@ export default {
   },
   methods: {
     present() {
-      if (this.viewer) this.viewer.present(this.presenting && !!this.kind, this.cycling ? this.advance : null)
+      if (this.viewer)
+        this.viewer.present(
+          this.presenting && !!this.kind,
+          this.cycling ? this.advance : null,
+          this.operating ? this.kind : null
+        )
     },
     advance() {
       if (this.presenting) this.$emit('advance')
