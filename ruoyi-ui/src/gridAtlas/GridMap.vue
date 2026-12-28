@@ -220,6 +220,17 @@ export default {
   position: absolute;
   inset: 0;
 }
+@media (min-width: 1001px) {
+  /* 全国图与设备共用边缘留白，只有省界以内和标记接收地图操作。 */
+  .plot:not(.local) {
+    inset: -2% -7% -2% -4%;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .plot:not(.local):not(.approaching) .targets {
+    pointer-events: auto;
+  }
+}
 .plot.local {
   inset: 9% 0 18%;
 }

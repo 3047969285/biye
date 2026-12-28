@@ -680,6 +680,18 @@ select {
 .dot.normal {
   background: var(--mint);
 }
+@media (min-width: 1001px) {
+  .stage:not(.inspection) {
+    margin-inline: -1.75vw;
+    grid-template-columns: 21% minmax(0, 1fr) 26%;
+    grid-template-rows: 73% 27%;
+  }
+  .machine:not(.wide) {
+    width: 110%;
+    justify-self: center;
+    height: 83%;
+  }
+}
 @media (max-width: 1000px) {
   .brand {
     font-size: 0;
