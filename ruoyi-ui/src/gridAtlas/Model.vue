@@ -508,4 +508,13 @@ summary {
     }
   }
 }
+.machine:not(.wide) .frame:before {
+  height: 16%;
+  bottom: 15%;
+  left: 4%;
+  right: 4%;
+  border-color: #4de7ff6b;
+  background: radial-gradient(ellipse, #50eeff2e, #0c569945 54%, transparent 58%, #2394cb4d 60%, transparent 62%);
+  box-shadow: 0 0 32px #116dd778, inset 0 -5px 15px #299fff54, 0 7px 0 -1px #0b2647, 0 8px 0 #2586c188;
+}
 </style>

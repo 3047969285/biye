@@ -7,10 +7,16 @@
         >智能电网
       </router-link>
       <div class="switch">
-        <button :aria-pressed="!expanded" @click="expanded = false">全国分布</button>
-        <button :aria-pressed="kind === 'yard'" @click="visit('yard')">三维场站</button>
-        <button :aria-pressed="expanded && kind !== 'yard'" @click="expand">三维设备</button>
-        <button @click="$emit('analysis')">运维分析 ↓</button>
+        <button :aria-pressed="!expanded" @click="expanded = false">
+          <i class="el-icon-map-location" aria-hidden="true" /> 全国分布
+        </button>
+        <button :aria-pressed="kind === 'yard'" @click="visit('yard')">
+          <i class="el-icon-office-building" aria-hidden="true" /> 三维场站
+        </button>
+        <button :aria-pressed="expanded && kind !== 'yard'" @click="expand">
+          <i class="el-icon-box" aria-hidden="true" /> 三维设备
+        </button>
+        <button @click="$emit('analysis')"><i class="el-icon-data-line" aria-hidden="true" /> 运维分析 ↓</button>
       </div>
       <button class="refresh" :disabled="busy" @click="$emit('refresh')">
         <i :class="busy ? 'el-icon-loading' : 'el-icon-refresh'" /> 刷新
@@ -18,6 +24,37 @@
       <button class="screen" aria-label="切换全屏" @click="fullscreen"><i class="el-icon-full-screen" /></button>
     </div>
     <div class="stage" :class="{ inspection: expanded }">
+      <svg class="field" viewBox="0 0 1440 680" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="current-band">
+            <stop stop-color="#256ce3" stop-opacity=".04" />
+            <stop offset=".26" stop-color="#36beff" stop-opacity=".32" />
+            <stop offset=".6" stop-color="#168aff" stop-opacity=".09" />
+            <stop offset=".87" stop-color="#37cbd4" stop-opacity=".25" />
+            <stop offset="1" stop-color="#0967ad" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <g stroke="url(#current-band)" fill="none" stroke-width=".85">
+          <path
+            v-for="n in 23"
+            :key="n"
+            :d="
+              'M-20 ' +
+              (468 + n * 10) +
+              ' C380 ' +
+              (780 - n * 3) +
+              ' 484 ' +
+              (238 + n * 11) +
+              ' 814 ' +
+              (448 + n * 7) +
+              ' S1190 ' +
+              (280 + n * 16) +
+              ' 1480 ' +
+              (465 + n * 7)
+            "
+          />
+        </g>
+      </svg>
       <div class="directory" :key="expanded ? (kind === 'yard' ? 'station' : 'equipment') : 'map'">
         <h1>{{ kind === 'yard' ? '变电站' : expanded ? '设备解构' : '电网全景' }}</h1>
         <template v-if="!expanded">
@@ -31,8 +68,16 @@
               >正常运行
             </div>
           </div>
+          <div
+            v-if="ready && devices.length"
+            class="ratio"
+            role="img"
+            :aria-label="'正常运行占比 ' + Math.round((normal / devices.length) * 100) + '%'"
+          >
+            <div :style="{ width: (normal / devices.length) * 100 + '%' }" />
+          </div>
           <div class="coverage">
-            {{ Object.keys(counts).length }} 个省级区域
+            覆盖 {{ Object.keys(counts).length }} 个省级区域
             <button @click="filter('unknown')">待定位 {{ unknown }} 台 ↗</button>
           </div>
         </template>
@@ -83,7 +128,12 @@
         </div>
         <div v-else class="list">
           <button v-for="d in visible" :key="d.deviceId" :aria-pressed="device === d" @click="choose(d)">
-            {{ d.deviceName || d.deviceNo || d.deviceId }} <i class="el-icon-right" />
+            <span class="device-name"
+              ><i class="dot" :class="{ normal: Number(d.status) === 1 }" :title="d.statusName || '状态未知'" />{{
+                d.deviceName || d.deviceNo || d.deviceId
+              }}</span
+            >
+            <i class="el-icon-right" />
           </button>
           <p v-if="!visible.length">{{ ready ? '本区域暂无设备' : '暂无台账数据' }}</p>
         </div>
@@ -106,7 +156,11 @@
           {{ alerts.length }} 条告警 ↗
         </button>
         <h2>{{ device ? device.deviceName || device.deviceType : title }}</h2>
-        <span>{{ device ? [device.location, device.statusName].filter(Boolean).join(' · ') : '结构示意' }}</span>
+        <span class="location"
+          ><i v-if="device && device.location" class="el-icon-location-outline" />{{
+            device ? [device.location, device.statusName].filter(Boolean).join(' · ') : '结构示意'
+          }}</span
+        >
         <button class="explore" @click="expand">{{ kind ? '查看结构' : '查看模型库' }}　↗</button>
       </div>
       <div v-else class="caption">
@@ -122,10 +176,10 @@
     <section v-if="bound && device" class="meters">
       <b>{{ device.deviceName }}</b>
       <template v-if="reading">
-        <span v-for="m in reading.metrics" :key="m.label"
+        <span class="metric" v-for="m in reading.metrics" :key="m.label"
           >{{ m.label }} <strong>{{ m.value }}</strong> {{ m.unit }}</span
         >
-        <time>{{ reading.time }}</time>
+        <time><i class="el-icon-time" /> {{ reading.time }}</time>
       </template>
       <span v-else>{{ busy ? '读取中' : '暂无采样' }}</span>
     </section>
@@ -292,11 +346,11 @@ export default {
   align-items: center;
 }
 .heading select {
-  border: 0;
   color: #bce1ff;
-  background: #0b294e;
-  padding: 6px;
-  border-radius: 5px;
+  border: 1px solid #6ca6d137;
+  border-radius: 8px;
+  background: #0a2242;
+  padding: 8px;
   width: 48%;
   min-width: 0;
 }
@@ -394,7 +448,8 @@ button[aria-pressed='true'],
   color: #042543;
   border-radius: 28px;
   margin: 22px 0 0;
-  padding: 12px 23px;
+  padding: 12px 26px;
+  box-shadow: 0 6px 26px #00f7ec15;
   font-weight: bold;
 }
 .explore:hover {
@@ -601,7 +656,6 @@ strong {
   color: #6bf9df;
   display: inline;
 }
-.warning,
 .badge {
   font-size: 16px;
   color: #ffce84;
@@ -658,6 +712,227 @@ strong {
       opacity: 0;
       transform: translateY(9px);
     }
+  }
+}
+.field {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, transparent 42%, black 75%, transparent);
+}
+.directory,
+.detail,
+.caption {
+  position: relative;
+}
+.switch i {
+  margin-right: 5px;
+  font-size: 17px;
+  vertical-align: -1px;
+}
+.ratio {
+  height: 6px;
+  background: #20446b;
+  margin-top: 20px;
+  mask-image: linear-gradient(90deg, #000 62%, transparent 62%);
+  mask-size: 8px 100%;
+}
+.ratio div {
+  background: linear-gradient(90deg, #389aff, #61ffe0);
+  height: 100%;
+}
+.ratio + .coverage {
+  margin-top: 12px;
+}
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #587695;
+  margin-right: 11px;
+  vertical-align: 2px;
+}
+.dot.normal {
+  background: #68efcf;
+  box-shadow: 0 0 10px #50ffdf69;
+}
+.device-name {
+  min-width: 0;
+}
+.switch button,
+.list button,
+.explore {
+  transition: color 0.2s, background-color 0.2s;
+}
+.list button:hover {
+  background-color: #23588f40;
+}
+.warning {
+  background: #3b2b20;
+  color: #ffbc79;
+  border: 1px solid #e9a05a54;
+  border-radius: 20px;
+  font-size: 14px;
+  padding: 4px 12px;
+}
+.warning:before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin: 0 7px 2px 0;
+  background: #ffb259;
+}
+.location {
+  line-height: 1.6;
+}
+.location i {
+  margin-right: 5px;
+}
+.meters {
+  background: linear-gradient(90deg, transparent, #0e355360, transparent);
+}
+.metric {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: #a8c6df;
+}
+.metric strong {
+  font-size: clamp(23px, 2.1vw, 36px);
+  color: #e7f6ff;
+  letter-spacing: -0.04em;
+}
+.meters time {
+  color: #94b2cd;
+  font-size: 14px;
+}
+@media (min-width: 951px) {
+  .mast {
+    padding: 19px 0;
+  }
+  .switch {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    gap: clamp(22px, 2.7vw, 55px);
+    white-space: nowrap;
+  }
+  .switch button[aria-pressed='true']:after {
+    bottom: -20px;
+  }
+  .refresh {
+    margin-left: auto;
+  }
+  .brand {
+    font-size: 23px;
+  }
+  .stage {
+    height: clamp(555px, calc(100svh - 158px), 1060px);
+    min-height: 555px;
+  }
+  .stage.inspection {
+    min-height: 605px;
+  }
+  .stage:not(.inspection) {
+    grid-template-columns: 20% minmax(0, 1fr) 21%;
+  }
+  .stage:not(.inspection) .directory {
+    padding-right: 0.5vw;
+  }
+  .detail {
+    align-self: start;
+    padding: 0 0 clamp(65px, 11vh, 152px);
+    text-align: center;
+  }
+  .detail h2 {
+    margin: 16px 0 8px;
+  }
+  .machine:not(.wide) {
+    height: 77%;
+    align-self: end;
+  }
+  .explore {
+    margin: 22px auto 0;
+  }
+  .numbers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4%;
+  }
+  .numbers strong {
+    font-size: clamp(35px, 3.55vw, 64px);
+    font-weight: 500;
+    letter-spacing: -0.045em;
+  }
+  .numbers div {
+    font-size: 15px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  h1 {
+    font-weight: 650;
+    letter-spacing: 0.015em;
+    font-size: clamp(32px, 3.5vw, 74px);
+  }
+  .list button {
+    font-size: 15px;
+  }
+  .meters b {
+    max-width: 18%;
+    overflow-wrap: anywhere;
+  }
+}
+@media (min-width: 951px) and (max-height: 795px) {
+  .stage:not(.inspection) .directory h1 {
+    margin: 8px 0 18px;
+  }
+  .stage:not(.inspection) .list {
+    max-height: 156px;
+  }
+  .stage:not(.inspection) .coverage {
+    margin-bottom: 16px;
+  }
+  .stage:not(.inspection) .home {
+    margin-top: 10px;
+  }
+  .detail {
+    padding-bottom: 40px;
+  }
+  .meters {
+    padding: 12px 0;
+  }
+}
+@media (max-width: 1050px) {
+  .switch i {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .field {
+    display: none;
+  }
+  .ratio {
+    margin-top: 10px;
+  }
+  .detail {
+    text-align: center;
+    padding: 8px 0 25px;
+  }
+  .explore {
+    margin: 16px auto 0;
+  }
+  .metric {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    width: 47%;
+  }
+  .meters time {
+    font-size: 13px;
   }
 }
 </style>

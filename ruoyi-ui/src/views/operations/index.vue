@@ -225,7 +225,7 @@ export default {
 </script>
 <style lang="scss" scoped>
 .ops {
-  background: radial-gradient(ellipse at 48% 22%,#0b3062,transparent 49%),linear-gradient(#04152f,#061b3c 55%,#03142f);
+  background: radial-gradient(ellipse 60vw 75vh at 49% 38vh,#0b3563,transparent 79%), linear-gradient(135deg,#030e21,#061c39 48%,#030e20);
   color: #e9f6ff;
   min-height: 100vh;
   padding: 0 max(3.5vw, 16px) 36px;
