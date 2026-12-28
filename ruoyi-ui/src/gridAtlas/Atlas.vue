@@ -16,14 +16,14 @@
         <button :aria-pressed="expanded && kind !== 'yard'" @click="expand">
           <i class="el-icon-box" aria-hidden="true" /> 三维设备
         </button>
-        <button @click="$emit('analysis')"><i class="el-icon-data-line" aria-hidden="true" /> 运维分析 ↓</button>
+        <button @click="$emit('analysis')"><i class="el-icon-data-line" aria-hidden="true" /> 运维分析</button>
       </div>
       <button class="refresh" aria-label="刷新" title="刷新" :disabled="busy" @click="$emit('refresh')">
         <i :class="busy ? 'el-icon-loading' : 'el-icon-refresh'" />
       </button>
       <button class="screen" aria-label="切换全屏" @click="fullscreen"><i class="el-icon-full-screen" /></button>
     </div>
-    <div class="stage" :class="{ inspection: expanded }">
+    <div class="stage" :class="{ inspection: expanded, yard: kind === 'yard' }">
       <svg class="field" viewBox="0 0 1440 680" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="current-band">
@@ -57,28 +57,91 @@
       </svg>
       <div class="directory" :key="expanded ? (kind === 'yard' ? 'station' : 'equipment') : 'map'">
         <h1 :class="{ stationTitle: kind === 'yard' && site }">
-          {{ kind === 'yard' ? site || '变电站' : expanded ? '设备解构' : '电网全景' }}
+          {{
+            kind === 'yard'
+              ? site || '变电站'
+              : expanded
+              ? '设备解构'
+              : city || (filterKey === 'unknown' ? '待定位' : filterKey) || '电网全景'
+          }}
         </h1>
         <template v-if="!expanded">
           <div class="numbers">
             <div>
-              <strong>{{ ready ? devices.length : '—' }}</strong
+              <strong>{{ ready ? visible.length : '—' }}</strong
               >在册设备
             </div>
             <div>
-              <strong>{{ ready ? normal : '—' }}</strong
+              <strong>{{ ready ? displayedNormal : '—' }}</strong
               >正常运行
             </div>
           </div>
-          <div
-            v-if="ready && devices.length"
-            class="ratio"
-            role="img"
-            :aria-label="'正常运行占比 ' + Math.round((normal / devices.length) * 100) + '%'"
-          >
-            <div :style="{ width: (normal / devices.length) * 100 + '%' }" />
-          </div>
         </template>
+        <button class="browse" aria-haspopup="dialog" @click="$refs.panel.showModal()">
+          <i class="el-icon-menu" /> {{ expanded && kind !== 'yard' ? '模型库' : '设备' }}
+        </button>
+        <button v-if="expanded" class="back" @click="expanded = false">← 返回地图</button>
+        <button v-if="expanded && bound && diagnose" class="ai" @click="assistant">AI 诊断 ↗</button>
+      </div>
+      <GridMap
+        v-if="!expanded"
+        :counts="counts"
+        :selected="selectedRegion"
+        :region="filterKey === 'unknown' ? '' : filterKey"
+        :records="locations"
+        :city="city"
+        @filter="filter"
+        @city="selectCity"
+        @station="openStation"
+      />
+      <Model
+        @yard-types="yardTypes = $event"
+        v-show="expanded || !!visible.length || !ready"
+        ref="model"
+        :kind="kind"
+        :title="title"
+        :expanded="expanded"
+        :alert="(bound && alerts && alerts[0]) || null"
+        :identity="bound ? device.deviceId : null"
+        @visit="visit"
+        @expand="expand"
+      />
+      <div v-if="!expanded && (visible.length || !ready)" class="detail">
+        <button v-if="device && alerts && alerts.length" class="warning" @click="trace(alerts[0])">
+          {{ alerts.length }} 条告警 ↗
+        </button>
+        <button class="explore" @click="expand" :title="kind ? '查看结构' : '查看模型库'">
+          {{ device ? device.deviceName || device.deviceType || title : title }} <i class="el-icon-top-right" />
+        </button>
+      </div>
+      <span v-else-if="!expanded" class="empty">暂无设备</span>
+    </div>
+    <dialog ref="panel" class="panel" aria-labelledby="panel-title" @click.self="$refs.panel.close()">
+      <div class="sheet">
+        <header>
+          <h2 id="panel-title">{{ expanded && kind !== 'yard' ? '模型库' : '设备清单' }}</h2>
+          <button aria-label="关闭" autofocus @click="$refs.panel.close()"><i class="el-icon-close" /></button>
+        </header>
+        <template v-if="kind === 'yard'">
+          <Circuit @visit="visit" />
+          <details class="yard-models">
+            <summary>场站模型</summary>
+            <button v-for="[code, label] in yardTypes" :key="code" @click="visit(code)">{{ label }}</button>
+          </details>
+        </template>
+        <div v-if="bound" class="summary">
+          <b>{{ device.deviceName || device.deviceNo }}</b>
+          {{ [device.location, device.statusName].filter(Boolean).join(' · ') }}
+        </div>
+        <section v-if="bound && device" class="meters">
+          <template v-if="reading">
+            <span class="metric" v-for="m in reading.metrics" :key="m.label"
+              >{{ m.label }} <strong>{{ m.value }}</strong> {{ m.unit }}</span
+            >
+            <time><i class="el-icon-time" /> {{ reading.time }}</time>
+          </template>
+          <span v-else>{{ busy ? '读取中' : '暂无采样' }}</span>
+        </section>
         <div v-if="!expanded" class="heading">
           <select aria-label="按区域查看设备" :value="filterKey" @change="filter($event.target.value)">
             <option value="">全国设备</option>
@@ -120,59 +183,7 @@
           <p v-if="!visible.length">{{ ready ? '本区域暂无设备' : '暂无台账数据' }}</p>
         </div>
       </div>
-      <GridMap
-        v-if="!expanded"
-        :counts="counts"
-        :selected="selectedRegion"
-        :region="filterKey === 'unknown' ? '' : filterKey"
-        :records="locations"
-        :city="city"
-        @filter="filter"
-        @city="selectCity"
-        @station="openStation"
-      />
-      <Model
-        v-show="expanded || !!visible.length || !ready"
-        ref="model"
-        :kind="kind"
-        :title="title"
-        :expanded="expanded"
-        :alert="(bound && alerts && alerts[0]) || null"
-        :identity="bound ? device.deviceId : null"
-        @visit="visit"
-        @expand="expand"
-      />
-      <div v-if="!expanded && (visible.length || !ready)" class="detail">
-        <button v-if="device && alerts && alerts.length" class="warning" @click="trace(alerts[0])">
-          {{ alerts.length }} 条告警 ↗
-        </button>
-        <h2>{{ device ? device.deviceName || device.deviceType : title }}</h2>
-        <span class="location"
-          ><i v-if="device && device.location" class="el-icon-location-outline" />{{
-            device ? [device.location, device.statusName].filter(Boolean).join(' · ') : '结构示意'
-          }}</span
-        >
-        <button class="explore" @click="expand">{{ kind ? '查看结构' : '查看模型库' }}　↗</button>
-      </div>
-      <div v-else-if="expanded" class="caption">
-        <span class="badge">示意</span>
-        <Circuit v-if="kind === 'yard'" @visit="visit" />
-        <template v-else-if="bound">
-          <b>{{ device.deviceName }}</b>
-          <button v-if="diagnose" class="ai" @click="assistant">AI 诊断 ↗</button>
-        </template>
-        <button @click="expanded = false">返回地图</button>
-      </div>
-    </div>
-    <section v-if="bound && device" class="meters">
-      <template v-if="reading">
-        <span class="metric" v-for="m in reading.metrics" :key="m.label"
-          >{{ m.label }} <strong>{{ m.value }}</strong> {{ m.unit }}</span
-        >
-        <time><i class="el-icon-time" /> {{ reading.time }}</time>
-      </template>
-      <span v-else>{{ busy ? '读取中' : '暂无采样' }}</span>
-    </section>
+    </dialog>
   </div>
 </template>
 <script>
@@ -196,8 +207,22 @@ export default {
     normal: Number,
     busy: Boolean
   },
-  data: () => ({ catalogue, city: '', site: '', linked: true, filterKey: '', type: '', expanded: false, sample: null }),
+  data: () => ({
+    yardTypes: [],
+    catalogue,
+    city: '',
+    site: '',
+    linked: true,
+    filterKey: '',
+    type: '',
+    expanded: false,
+    sample: null
+  }),
   computed: {
+    displayedNormal() {
+      if (!this.filterKey && !this.type) return this.normal
+      return this.visible.filter((d) => Number(d.status) === 1).length
+    },
     records() {
       return this.devices.map((d) => ({ d, ...locate(d.location) }))
     },
@@ -305,6 +330,7 @@ export default {
       this.$router.push(inspect(this.device.deviceId, this.$refs.model))
     },
     choose(d) {
+      this.$refs.panel.close()
       this.$emit('pick', d)
       if (this.kind === 'yard') {
         this.$nextTick(() => {
@@ -314,6 +340,7 @@ export default {
       }
     },
     visit(kind) {
+      this.$refs.panel.close()
       this.linked = false
       this.sample = kind
       this.expanded = true
@@ -351,592 +378,430 @@ export default {
   }
 }
 </script>
-<style scoped lang="scss">
+<style scoped>
 .atlas {
+  --mint: #7ff9e1;
+  --control: clamp(19px, 1.48vw, 29px);
   position: relative;
-}
-.mast,
-.switch,
-.brand,
-.heading,
-.numbers,
-.caption {
   display: flex;
-  align-items: center;
-}
-.heading select {
-  color: #bce1ff;
-  border: 1px solid #6ca6d137;
-  border-radius: 8px;
-  background: #0a2242;
-  padding: 8px;
-  width: 48%;
-  min-width: 0;
-}
-.mast {
+  flex-direction: column;
+  min-height: max(650px, 100svh);
   border-bottom: 1px solid #80b9ff30;
-  gap: 18px;
-  padding: 16px 0;
-}
-.brand {
-  gap: 10px;
-  color: #eefaff;
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: 2px;
-}
-.brand svg {
-  color: #70f5df;
 }
 button {
   background: none;
   border: 0;
-  color: #b1c8e4;
+  color: #c3d8f2;
+  font: inherit;
   cursor: pointer;
   padding: 0;
-  line-height: 1.5;
 }
 button:hover,
-button[aria-pressed='true'],
-.heading button {
-  color: #65ffdb;
+button[aria-pressed='true'] {
+  color: var(--mint);
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+.mast,
+.brand,
+.switch,
+.numbers,
+.caption,
+.heading,
+.list button,
+header {
+  display: flex;
+  align-items: center;
+}
+.mast {
+  gap: 24px;
+  border-bottom: 1px solid #82b9ef2b;
+  padding: clamp(16px, 2.6vh, 34px) 0;
+  font-size: var(--control);
+}
+.brand {
+  gap: 10px;
+  font-size: clamp(22px, 1.85vw, 40px);
+  color: #efffff;
+  font-weight: 650;
+}
+.brand svg,
+.ai {
+  color: var(--mint);
 }
 .switch {
-  gap: 32px;
+  gap: clamp(22px, 3vw, 70px);
   margin: auto;
 }
 .switch button {
   position: relative;
-  padding: 9px 0;
+  min-height: 44px;
 }
 .switch button[aria-pressed='true']:after {
   content: '';
   position: absolute;
-  bottom: -17px;
+  bottom: calc(-1 * clamp(16px, 2.6vh, 34px));
   left: 0;
   right: 0;
-  height: 2px;
-  background: #57ffe6;
-  box-shadow: 0 0 14px #46ffd9;
+  height: 3px;
+  background: var(--mint);
+  box-shadow: 0 0 15px #47faff99;
 }
-.screen {
-  font-size: 22px;
+.switch i {
+  display: none;
+}
+.screen,
+.refresh {
+  font-size: 26px;
+  min-width: 34px;
 }
 .stage {
-  display: grid;
-  grid-template-columns: 19% minmax(0, 1fr) 21%;
-  grid-template-rows: 1fr auto;
-  gap: 0 1.3vw;
+  flex: 1;
   position: relative;
-  min-height: 585px;
-  height: clamp(605px, 79vh, 1000px);
-  border-bottom: 1px solid #80b9ff30;
+  display: grid;
+  grid-template-columns: 21% minmax(0, 1fr) 23%;
+  grid-template-rows: 60% 40%;
+  height: max(552px, calc(100svh - 98px));
 }
-.directory {
-  grid-row: 1/3;
+.field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent 40%, black 78%, transparent);
+}
+.directory,
+.detail,
+.empty {
+  position: relative;
   align-self: center;
   min-width: 0;
 }
-.grid-map {
-  grid-row: 1/3;
-  grid-column: 2;
-}
-.machine:not(.wide) {
-  grid-row: 1;
-  grid-column: 3;
-  align-self: end;
-  width: 100%;
-  height: 83%;
-}
-.detail {
-  grid-row: 2;
-  grid-column: 3;
-  padding: 24px 0 42px;
-  overflow-wrap: anywhere;
-  color: #a8c4e5;
-}
-.detail h2 {
-  color: #eefaff;
-  font-size: clamp(19px, 1.65vw, 30px);
-  margin: 10px 0;
-}
-.explore {
-  display: block;
-  background: #79f8df;
-  color: #042543;
-  border-radius: 28px;
-  margin: 22px 0 0;
-  padding: 12px 26px;
-  box-shadow: 0 6px 26px #00f7ec15;
-  font-weight: bold;
-}
-.explore:hover {
-  background: #b6ffee;
-  color: #032848;
-}
-.caption {
-  grid-column: 2/-1;
-  justify-content: space-between;
-  padding: 18px 0;
-  color: #93beda;
+.directory {
+  grid-area: 1/1/3/2;
+  z-index: 1;
 }
 h1 {
-  font-size: clamp(36px, 3.9vw, 82px);
-  letter-spacing: -0.05em;
-  font-weight: 550;
-  line-height: 1.12;
-  margin: 20px 0 30px;
-}
-.overline i {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  background: #4ffcd7;
-  border-radius: 50%;
-  box-shadow: 0 0 10px #61ffed;
+  font-size: clamp(40px, 4.55vw, 105px);
+  font-weight: 650;
+  line-height: 1.16;
+  margin: 0;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
 }
 .numbers {
-  gap: 18%;
-  color: #adc7e1;
-  font-size: 13px;
+  margin: clamp(28px, 6vh, 90px) 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: clamp(20px, 4vh, 62px);
+  font-size: clamp(21px, 1.7vw, 42px);
+  color: #b5d3ef;
 }
-strong {
-  display: block;
-  font: 400 clamp(32px, 3vw, 60px) / 1.25 Arial;
-  color: #f5fbff;
+.numbers div {
+  display: flex;
+  align-items: baseline;
+  gap: 1.3vw;
+  flex-wrap: wrap;
+}
+.numbers strong {
+  font: 500 clamp(52px, 5.4vw, 120px) / 1 Arial;
+  letter-spacing: -0.04em;
+  color: white;
+  overflow-wrap: anywhere;
 }
 .numbers div + div strong {
-  color: #69ffe1;
+  color: var(--mint);
 }
+.browse,
+.back,
+.ai {
+  display: block;
+  font-size: var(--control);
+  padding: 12px 0;
+}
+.browse {
+  border: 1px solid #73c6ff66;
+  border-radius: 100px;
+  padding: 12px 24px;
+  background: #11355680;
+}
+.browse i {
+  color: var(--mint);
+  margin-right: 6px;
+}
+.grid-map {
+  grid-area: 1/2/3/3;
+  min-width: 0;
+  margin-inline: -2vw;
+}
+.machine:not(.wide) {
+  grid-area: 1/3/2/4;
+  height: 85%;
+  align-self: end;
+  width: 100%;
+}
+.detail,
+.empty {
+  grid-area: 2/3/3/4;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 22px;
+  padding-top: 1vh;
+  font-size: var(--control);
+}
+.warning {
+  font-size: var(--control);
+  color: #ffc68a;
+}
+.warning:before {
+  content: '';
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: #ffaf5b;
+  vertical-align: middle;
+  margin-right: 0.6em;
+}
+.explore {
+  font-size: clamp(24px, 2.3vw, 50px);
+  font-weight: 600;
+  color: #fff;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.explore i {
+  color: var(--mint);
+}
+.inspection .machine {
+  grid-area: 1/2/3/4;
+}
+.inspection h1 {
+  font-size: clamp(36px, 3.7vw, 85px);
+  margin-bottom: 3vh;
+}
+.inspection .stationTitle {
+  font-size: clamp(30px, 3vw, 70px);
+}
+.panel {
+  border: 1px solid #396784;
+  background: #071f39;
+  color: #ecf8ff;
+  width: min(500px, 94vw);
+  max-height: 86svh;
+  overflow: auto;
+  border-radius: 22px;
+  padding: 0;
+  box-shadow: 0 25px 80px #020b1b8a;
+}
+.panel::backdrop {
+  background: #020d21aa;
+}
+.sheet {
+  padding: 24px;
+  font-size: 18px;
+}
+header,
+.list button,
 .heading {
   justify-content: space-between;
-  color: #a1bedd;
-  gap: 4px;
-  flex-wrap: wrap;
-  font-size: 13px;
+  gap: 12px;
+}
+header {
+  margin-bottom: 22px;
+}
+header h2 {
+  margin: 0;
+  font-size: 30px;
+}
+header button {
+  font-size: 26px;
+  width: 44px;
+  height: 44px;
+}
+.summary {
+  color: #bbd4ea;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.summary b {
+  display: block;
+  color: white;
+  font-size: 22px;
+}
+.meters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 20px 0;
+  color: #bfdaef;
+}
+.meters strong {
+  color: var(--mint);
+  font-size: 23px;
+}
+time {
+  grid-column: 1/-1;
 }
 .heading {
-  margin-bottom: 9px;
+  margin: 14px 0;
 }
-.list {
-  max-height: max(21vh, 186px);
-  min-height: 108px;
-  overflow: auto;
-  scrollbar-width: thin;
+select {
+  border: 1px solid #446689;
+  border-radius: 9px;
+  background: #0b294b;
+  color: #effaff;
+  padding: 10px;
+  min-width: 0;
+  width: 48%;
 }
 .list button {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  text-align: left;
-  overflow-wrap: anywhere;
   width: 100%;
-  padding: 12px 3px;
-  border-top: 1px solid #75b2ed30;
+  border-top: 1px solid #659dd844;
+  text-align: left;
+  padding: 15px 4px;
+  overflow-wrap: anywhere;
 }
-.list button[aria-pressed='true'] {
-  background: linear-gradient(90deg, #237ea140, transparent);
-  padding-left: 10px;
+.dot {
+  display: inline-block;
+  height: 9px;
+  width: 9px;
+  background: #51718e;
+  border-radius: 50%;
+  margin-right: 12px;
 }
-@media (max-width: 950px) {
+.dot.normal {
+  background: var(--mint);
+}
+@media (max-width: 1000px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
   .stage {
-    height: auto;
-    grid-template-columns: 30% minmax(0, 1fr);
-    padding: 20px 0;
+    grid-template-columns: 22% minmax(0, 1fr) 24%;
   }
-  .directory {
-    grid-row: 1;
-  }
-  .inspection .list {
-    display: flex;
-    min-height: 0;
-    gap: 12px;
-    overflow-x: auto;
-  }
-  .inspection .list button {
-    width: auto;
-    flex: none;
-    gap: 12px;
-  }
-  .grid-map {
-    grid-row: 1;
-    min-height: 440px;
-  }
-  .machine:not(.wide) {
-    grid-column: 1;
-    grid-row: 2;
-    height: 100%;
-  }
-  .detail {
-    grid-column: 2;
-    align-self: center;
-  }
-  .caption {
-    grid-column: 1/-1;
+  .numbers div {
+    flex-direction: column;
+    gap: 6px;
   }
   .switch {
-    gap: 15px;
+    gap: 20px;
   }
-  .inspection .directory {
-    grid-column: 1/-1;
+  h1 {
+    font-size: 4.6vw;
   }
 }
-@media (max-width: 620px) {
-  .stage {
-    display: flex;
-    flex-direction: column;
+@media (max-width: 740px), (max-width: 950px) and (orientation: portrait) {
+  .atlas {
+    min-height: 100svh;
   }
   .mast {
+    gap: 14px;
     flex-wrap: wrap;
-    gap: 8px;
     padding: 12px 0;
+  }
+  .brand {
+    font-size: 22px;
+    gap: 6px;
+    margin-right: auto;
   }
   .switch {
     order: 4;
     width: 100%;
+    gap: 4px;
+    font-size: clamp(16px, 4.6vw, 22px);
     justify-content: space-between;
   }
   .switch button[aria-pressed='true']:after {
     bottom: -12px;
   }
-  .brand {
-    margin-right: auto;
-    font-size: 18px;
-  }
-  .directory {
-    width: 100%;
-  }
-  .grid-map {
-    height: 345px;
-    min-height: 0;
-  }
-  h1 {
-    margin: 12px 0;
-  }
-  .numbers {
-    gap: 25px;
-  }
-  .numbers div {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .list {
-    display: flex;
-    min-height: 0;
-    gap: 10px;
-  }
-  .list button {
-    flex: none;
-    width: auto;
-    padding: 8px;
-    gap: 8px;
-  }
-  .detail {
-    width: 100%;
-    padding: 30px 0 8px;
-  }
-  .machine:not(.wide) {
-    height: 250px;
-  }
-}
-.meters,
-.caption {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-.meters {
-  padding: 18px 0;
-  border-bottom: 1px solid #244267;
-  color: #bcd1ea;
-}
-.meters strong {
-  font: 500 22px Arial;
-  color: #6bf9df;
-  display: inline;
-}
-.badge {
-  font-size: 16px;
-  color: #ffce84;
-  background: #533b35;
-  border-radius: 6px;
-  padding: 5px 10px;
-}
-.caption .ai {
-  color: #6fffe1;
-}
-.inspection .list {
-  max-height: 40vh;
-}
-.heading {
-  margin-bottom: 8px;
-}
-@media (max-width: 620px) {
-  .switch {
-    font-size: 14px;
-    gap: 6px;
-  }
-  .meters {
-    gap: 10px;
-  }
-  .meters b {
-    width: 100%;
-  }
-  .meters strong {
-    font-size: 18px;
-  }
-}
-@media (min-width: 951px) {
-  .inspection {
-    grid-template-columns: 16% minmax(0, 1fr) 18%;
-  }
   .stage {
-    background: radial-gradient(ellipse at 50% 49%, #11518b35, transparent 70%);
-  }
-  .list button[aria-pressed='true'] {
-    box-shadow: inset 2px 0 #68f8df;
-  }
-  .switch button[aria-pressed='true'] {
-    color: #8bffe8;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .directory,
-  .grid-map,
-  .detail {
-    animation: reveal 0.4s ease-out;
-  }
-  @keyframes reveal {
-    from {
-      opacity: 0;
-      transform: translateY(9px);
-    }
-  }
-}
-.field {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  inset: 0;
-  pointer-events: none;
-  mask-image: linear-gradient(to bottom, transparent 42%, black 75%, transparent);
-}
-.directory,
-.detail,
-.caption {
-  position: relative;
-}
-.switch i {
-  margin-right: 5px;
-  font-size: 17px;
-  vertical-align: -1px;
-}
-.ratio {
-  height: 6px;
-  background: #20446b;
-  margin: 20px 0 26px;
-  mask-image: linear-gradient(90deg, #000 62%, transparent 62%);
-  mask-size: 8px 100%;
-}
-.ratio div {
-  background: linear-gradient(90deg, #389aff, #61ffe0);
-  height: 100%;
-}
-.dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #587695;
-  margin-right: 11px;
-  vertical-align: 2px;
-}
-.dot.normal {
-  background: #68efcf;
-  box-shadow: 0 0 10px #50ffdf69;
-}
-.device-name {
-  min-width: 0;
-}
-.switch button,
-.list button,
-.explore {
-  transition: color 0.2s, background-color 0.2s;
-}
-.list button:hover {
-  background-color: #23588f40;
-}
-.warning {
-  background: #3b2b20;
-  color: #ffbc79;
-  border: 1px solid #e9a05a54;
-  border-radius: 20px;
-  font-size: 14px;
-  padding: 4px 12px;
-}
-.warning:before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  margin: 0 7px 2px 0;
-  background: #ffb259;
-}
-.location {
-  line-height: 1.6;
-}
-.location i {
-  margin-right: 5px;
-}
-.meters {
-  background: linear-gradient(90deg, transparent, #0e355360, transparent);
-}
-.metric {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  color: #a8c6df;
-}
-.metric strong {
-  font-size: clamp(23px, 2.1vw, 36px);
-  color: #e7f6ff;
-  letter-spacing: -0.04em;
-}
-.meters time {
-  color: #94b2cd;
-  font-size: 14px;
-}
-@media (min-width: 951px) {
-  .mast {
-    padding: 19px 0;
-  }
-  .switch {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    gap: clamp(22px, 2.7vw, 55px);
-    white-space: nowrap;
-  }
-  .switch button[aria-pressed='true']:after {
-    bottom: -20px;
-  }
-  .refresh {
-    margin-left: auto;
-  }
-  .brand {
-    font-size: 23px;
-  }
-  .stage {
-    height: clamp(555px, calc(100svh - 158px), 1060px);
-    min-height: 555px;
-  }
-  .stage.inspection {
-    min-height: 605px;
-  }
-  .stage:not(.inspection) {
-    grid-template-columns: 20% minmax(0, 1fr) 21%;
-  }
-  .stage:not(.inspection) .directory {
-    padding-right: 0.5vw;
-  }
-  .detail {
-    align-self: start;
-    padding: 0 0 clamp(65px, 11vh, 152px);
-    text-align: center;
-  }
-  .detail h2 {
-    margin: 16px 0 8px;
-  }
-  .machine:not(.wide) {
-    height: 77%;
-    align-self: end;
-  }
-  .explore {
-    margin: 22px auto 0;
-  }
-  .numbers {
+    height: auto;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 4%;
+    grid-template-rows: auto auto auto;
+    align-content: start;
+    padding: 24px 0;
   }
-  .numbers strong {
-    font-size: clamp(35px, 3.55vw, 64px);
-    font-weight: 500;
-    letter-spacing: -0.045em;
-  }
-  .numbers div {
-    font-size: 15px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  h1 {
-    font-weight: 650;
-    letter-spacing: 0.015em;
-    font-size: clamp(32px, 3.5vw, 74px);
-  }
-  .list button {
-    font-size: 15px;
-  }
-  .meters b {
-    max-width: 18%;
-    overflow-wrap: anywhere;
-  }
-}
-@media (min-width: 951px) and (max-height: 795px) {
-  .stage:not(.inspection) .directory h1 {
-    margin: 8px 0 18px;
-  }
-  .stage:not(.inspection) .list {
-    max-height: 156px;
-  }
-  .detail {
-    padding-bottom: 40px;
-  }
-  .meters {
-    padding: 12px 0;
-  }
-}
-@media (max-width: 1050px) {
-  .switch i {
-    display: none;
-  }
-}
-@media (max-width: 620px) {
   .field {
     display: none;
   }
-  .ratio {
-    margin-top: 10px;
+  .directory {
+    grid-area: 1/1/2/-1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 15px;
+    justify-content: space-between;
   }
-  .detail {
-    text-align: center;
-    padding: 8px 0 25px;
+  h1,
+  .inspection h1 {
+    font-size: clamp(32px, 8vw, 54px);
+    margin: 0;
+  }
+  .numbers {
+    order: 3;
+    margin: 0;
+    flex-direction: row;
+    font-size: 18px;
+    gap: 20px;
+    width: 100%;
+  }
+  .numbers div {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .numbers strong {
+    font-size: 38px;
+  }
+  .browse,
+  .back,
+  .ai {
+    padding: 8px 12px;
+    font-size: 18px;
+  }
+  .grid-map {
+    grid-area: 2/1/3/-1;
+    height: clamp(310px, 85vw, 510px);
+    margin: 0;
+  }
+  .machine:not(.wide) {
+    grid-area: 3/1/4/2;
+    height: clamp(200px, 40vw, 265px);
+  }
+  .detail,
+  .empty {
+    grid-area: 3/2/4/3;
+    align-self: center;
+    gap: 10px;
   }
   .explore {
-    margin: 16px auto 0;
+    font-size: clamp(22px, 5vw, 32px);
   }
-  .metric {
-    flex-wrap: wrap;
-    overflow-wrap: anywhere;
-    width: 47%;
+  .inspection .machine {
+    grid-area: 2/1/3/-1;
+    margin-top: 10px;
   }
-  .meters time {
-    font-size: 13px;
+  .sheet {
+    font-size: 16px;
+    padding: 16px;
   }
 }
-.stationTitle {
-  font-size: clamp(25px, 2.45vw, 46px);
-  overflow-wrap: anywhere;
-  line-height: 1.25;
+.yard-models {
+  margin: 18px 0;
+  line-height: 2;
+  color: #85fce0;
+  cursor: pointer;
 }
-.refresh {
-  font-size: 20px;
-}
-.meters {
-  justify-content: space-evenly;
+.yard-models button {
+  padding: 8px 10px;
 }
 </style>

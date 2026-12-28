@@ -1,5 +1,5 @@
 <template>
-  <section class="machine" :class="{ wide: expanded }">
+  <section class="machine" :class="{ wide: expanded, stationView: yard }">
     <div class="frame">
       <canvas v-show="!failed && kind" ref="canvas" :aria-label="title + ' 三维结构'" />
       <p v-if="!kind">此类型暂无对应模型</p>
@@ -34,44 +34,42 @@
         {{ playing ? '停止' : animation + '演示' }}
       </button>
     </div>
-    <div class="inspector" v-if="expanded">
+    <div class="inspector" v-if="expanded && !yard">
       <h2>{{ current ? current.labels[sub] || current.name : title }}</h2>
       <details v-if="current" :key="current.name">
         <summary>部件说明</summary>
         {{ current.info }}
       </details>
       <button v-if="alert && !yard" class="signal" @click="trace(alert)">● {{ alert.alertType || '告警' }} ↗</button>
-      <div v-if="yard" class="parts yard">
-        <button v-for="p in yardTypes" :key="p.type" @click="$emit('visit', p.type)">{{ label(p.type) }} ↗</button>
+      <div v-if="current" class="subparts">
+        <button @click="piece(-1)" aria-label="上一个构件">‹</button>
+        <button @click="piece(0)">
+          {{ sub === null ? '逐件查看 · ' + current.count : '返回部件组 · ' + (sub + 1) + ' / ' + current.count }}
+        </button>
+        <button @click="piece(1)" aria-label="下一个构件">›</button>
       </div>
-      <template v-else>
-        <div v-if="current" class="subparts">
-          <button @click="piece(-1)" aria-label="上一个构件">‹</button>
-          <button @click="piece(0)">
-            {{ sub === null ? '逐件查看 · ' + current.count : '返回部件组 · ' + (sub + 1) + ' / ' + current.count }}
-          </button>
-          <button @click="piece(1)" aria-label="下一个构件">›</button>
-        </div>
-        <div class="tools">
-          <button
-            v-for="(label, i) in ['整机', '拆解', '复位']"
-            :key="label"
-            :aria-pressed="!mode && !inside && !current && i === Number(explode)"
-            @click="display(i)"
-          >
-            {{ label }}
-          </button>
-          <button v-if="hasInside" :aria-pressed="inside" @click="display(3)">
-            {{ kind === 'transformer' ? '器身' : '内部' }}
-          </button>
-          <button v-if="hasInside" :aria-pressed="mode === 'glass'" @click="inspect('glass')">透视</button>
-          <button :aria-pressed="mode === 'cut'" @click="inspect('cut')">剖切</button>
-        </div>
-        <label v-if="mode" class="slice">
-          {{ mode === 'cut' ? '深度' : '外壳' }}
-          <input type="range" min="1" max="99" v-model.number="amount" @input="adjust" />
-          <output>{{ amount }}%</output>
-        </label>
+      <div class="tools">
+        <button
+          v-for="(label, i) in ['整机', '拆解', '复位']"
+          :key="label"
+          :aria-pressed="!mode && !inside && !current && i === Number(explode)"
+          @click="display(i)"
+        >
+          {{ label }}
+        </button>
+        <button v-if="hasInside" :aria-pressed="inside" @click="display(3)">
+          {{ kind === 'transformer' ? '器身' : '内部' }}
+        </button>
+        <button v-if="hasInside" :aria-pressed="mode === 'glass'" @click="inspect('glass')">透视</button>
+        <button :aria-pressed="mode === 'cut'" @click="inspect('cut')">剖切</button>
+      </div>
+      <label v-if="mode" class="slice">
+        {{ mode === 'cut' ? '深度' : '外壳' }}
+        <input type="range" min="1" max="99" v-model.number="amount" @input="adjust" />
+        <output>{{ amount }}%</output>
+      </label>
+      <details :key="kind" class="parts-menu">
+        <summary>零件</summary>
         <div class="parts" ref="list">
           <button
             v-for="(p, i) in parts"
@@ -80,11 +78,10 @@
             :aria-pressed="index === i"
             @click="focus(i)"
           >
-            <span>{{ String(i + 1).padStart(2, '0') }}</span
-            >{{ p.name }}
+            {{ p.name }}
           </button>
         </div>
-      </template>
+      </details>
     </div>
   </section>
 </template>
@@ -214,6 +211,11 @@ export default {
       this.explode = false
       if (this.kind && this.viewer) {
         this.parts = this.viewer.load(this.kind)
+        if (this.yard)
+          this.$emit(
+            'yard-types',
+            this.yardTypes.map((p) => [p.type, this.label(p.type)])
+          )
         const canvas = this.$refs.canvas
         if (canvas.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
           if (this.entry) this.entry.cancel()
@@ -516,5 +518,55 @@ summary {
   border-color: #4de7ff6b;
   background: radial-gradient(ellipse, #50eeff2e, #0c569945 54%, transparent 58%, #2394cb4d 60%, transparent 62%);
   box-shadow: 0 0 32px #116dd778, inset 0 -5px 15px #299fff54, 0 7px 0 -1px #0b2647, 0 8px 0 #2586c188;
+}
+.stationView {
+  display: block;
+  margin-right: 12%;
+}
+.stationView .frame {
+  height: 100%;
+}
+.inspector h2 {
+  font-size: clamp(25px, 2.2vw, 46px);
+}
+.tools button,
+.play,
+.sim button,
+.inspector summary,
+.parts button,
+.inspector .signal {
+  font-size: clamp(18px, 1.42vw, 30px);
+}
+.tools button {
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+.tools {
+  gap: 10px;
+}
+.parts-menu summary {
+  color: #83f9df;
+}
+@media (max-width: 740px), (max-width: 950px) and (orientation: portrait) {
+  .machine:not(.wide) .frame {
+    min-height: 0;
+    height: 100%;
+  }
+  .wide {
+    display: block;
+  }
+  .stationView {
+    margin: 0;
+  }
+  .wide .frame {
+    height: clamp(315px, 49svh, 500px);
+  }
+  .stationView .frame {
+    height: clamp(355px, 60svh, 610px);
+  }
+  .sim button {
+    font-size: 17px;
+    padding: 8px 10px;
+  }
 }
 </style>

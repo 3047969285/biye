@@ -1,9 +1,8 @@
 <template>
   <div class="grid-map">
     <div v-if="region" key="trail" class="trail" aria-label="地图层级">
-      <button @click="$emit('filter', '')">全国</button>
-      <button :disabled="!city" @click="$emit('city', '')">{{ region }}</button>
-      <strong v-if="city && city !== region">{{ city }}</strong>
+      <button @click="$emit('filter', '')">← 全国</button>
+      <button v-if="city" @click="$emit('city', '')">{{ region }}</button>
     </div>
     <div key="terrain" class="plot" :class="{ local: region, departing: leaving, approaching: pending }">
       <canvas v-show="ready || !failed" ref="terrain" aria-hidden="true" />
@@ -47,10 +46,10 @@
               <circle r="9" class="ring" fill="none" stroke="#8affee" />
               <circle r="4.6" fill="#4affa9" stroke="#fff" stroke-width="2" />
             </g>
-            <g v-if="marked(a)" class="tag">
+            <g v-if="active === a.name" class="tag">
               <path d="M0 -6V-23" stroke="#a4fff9" />
-              <rect :x="-width(a) / 2" y="-55" :width="width(a)" height="32" rx="7" :class="{ chosen: a.name === active }" />
-              <text y="-33">{{ caption(a) }}</text>
+              <rect :x="-width(a) / 2" y="-63" :width="width(a)" height="40" rx="7" :class="{ chosen: a.name === active }" />
+              <text y="-35">{{ caption(a) }}</text>
             </g>
           </g>
         </g>
@@ -181,22 +180,13 @@ export default {
       if (this.map) this.map.mark(this.single ? {} : this.totals, this.active)
     },
     caption(a) {
-      return (this.region ? a.name : a.label) + (this.totals[a.name] ? '  ' + this.totals[a.name] : '')
+      const label = this.region ? a.name : a.label
+      return this.hover === a.name ? label + ' ' + (this.totals[a.name] || 0) : label
     },
     width(a) {
-      return 26 + this.caption(a).length * 16
+      return Math.min(330, 30 + this.caption(a).length * 23)
     },
-    marked(a) {
-      if (this.active === a.name) return true
-      if (!this.totals[a.name] || Object.keys(this.totals).length > 7) return false
-      return !this.labels.some(
-        (b) =>
-          b !== a &&
-          (this.totals[b.name] || this.active === b.name) &&
-          Math.abs(a.point[0] - b.point[0]) < (this.width(a) + this.width(b)) / 2 + 6 &&
-          Math.abs(a.point[1] - b.point[1]) < 65
-      )
-    },
+
     pick(a) {
       if (!a.name || this.single || this.route !== this.level || this.pending) return
       const event = this.region ? 'city' : 'filter'
@@ -264,7 +254,7 @@ g[role] {
   stroke: #68e8e8;
 }
 .tag text {
-  font: 600 16px sans-serif;
+  font: 600 22px sans-serif;
   fill: #f0ffff;
   text-anchor: middle;
 }
@@ -287,8 +277,8 @@ g[role] {
   flex-wrap: wrap;
 }
 .trail {
-  top: 4%;
-  font-size: 18px;
+  top: 2%;
+  font-size: clamp(20px, 1.7vw, 34px);
 }
 .trail > * + *:before {
   content: '／';
@@ -308,6 +298,7 @@ button:disabled {
   cursor: default;
 }
 .choices {
+  font-size: clamp(21px, 1.7vw, 34px);
   bottom: 3%;
   max-height: 18%;
   overflow: auto;
@@ -383,12 +374,12 @@ button:disabled {
   }
   .trail {
     top: 0;
-    font-size: 15px;
+    font-size: 18px;
     gap: 5px;
   }
   .choices {
     bottom: 0;
-    font-size: 14px;
+    font-size: 18px;
   }
 }
 </style>
