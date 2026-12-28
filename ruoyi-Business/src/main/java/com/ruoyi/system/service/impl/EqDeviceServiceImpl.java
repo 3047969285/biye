@@ -326,10 +326,21 @@ public class EqDeviceServiceImpl implements IEqDeviceService {
      */
     @Override
     public Map<String, Object> getDeviceDashboardData() {
+        return getDeviceDashboardData(false);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Map<String, Object> getDeviceDashboardData(boolean compact) {
         Map<String, Object> result = new HashMap<>();
         try {
             List<EqDevice> devices = eqDeviceMapper.selectEqDeviceList(new EqDevice());
             devices.sort(Comparator.comparing(EqDevice::getDeviceId, Comparator.nullsLast(String::compareTo)));
+            if (compact) {
+                result.put("devices", devices.stream().map(this::directoryRow).toList());
+                result.put("total", devices.size());
+                return result;
+            }
             List<String> unavailable = new ArrayList<>();
             Map<String, Map<String, Long>> counts = new HashMap<>();
             if (!devices.isEmpty()) {
@@ -375,14 +386,7 @@ public class EqDeviceServiceImpl implements IEqDeviceService {
      * @return 含全部维度和合计的设备信息
      */
     private Map<String, Object> dashboardRow(EqDevice device, Map<String, Map<String, Long>> counts) {
-        Map<String, Object> row = new HashMap<>();
-        row.put("deviceId", device.getDeviceId());
-        row.put("deviceNo", device.getDeviceNo());
-        row.put("deviceName", device.getDeviceName());
-        row.put("deviceType", device.getDeviceType());
-        row.put("location", device.getLocation());
-        row.put("status", device.getStatus());
-        row.put("statusName", getStatusName(device.getStatus()));
+        Map<String, Object> row = directoryRow(device);
         Map<String, Long> values = counts.computeIfAbsent(device.getDeviceId(), key -> new HashMap<>());
         long total = 0;
         for (String table : DIMENSIONS) {
@@ -391,6 +395,23 @@ public class EqDeviceServiceImpl implements IEqDeviceService {
         }
         row.put("tableCounts", values);
         row.put("totalCount", total);
+        return row;
+    }
+
+    /**
+     * 两种视图共用的设备字段。
+     * @param device 台账设备
+     * @return 不含统计的设备摘要
+     */
+    private Map<String, Object> directoryRow(EqDevice device) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("deviceId", device.getDeviceId());
+        row.put("deviceNo", device.getDeviceNo());
+        row.put("deviceName", device.getDeviceName());
+        row.put("deviceType", device.getDeviceType());
+        row.put("location", device.getLocation());
+        row.put("status", device.getStatus());
+        row.put("statusName", getStatusName(device.getStatus()));
         return row;
     }
 

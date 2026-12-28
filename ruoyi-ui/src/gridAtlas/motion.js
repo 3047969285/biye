@@ -6,8 +6,9 @@ export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)
 export function navigation(view) {
   const { controls, camera, renderer, scene } = view
   let queued = 0
+  let visible = true
   const invalidate = () => {
-    if (!queued) queued = requestAnimationFrame(tick)
+    if (visible && !queued) queued = requestAnimationFrame(tick)
   }
   const interrupt = () => {
     if (view.tween) view.tween.autoCamera = false
@@ -15,17 +16,25 @@ export function navigation(view) {
   function tick(time) {
     if (view.tween) advance(view, time)
     const moving = controls.update()
-    if (!view.playId) renderer.render(scene, camera)
+    if (view.animate) view.animate(time)
+    renderer.render(scene, camera)
     queued = 0
-    if (view.tween || (moving && controls.enableDamping)) invalidate()
+    if (view.animate || view.tween || (moving && controls.enableDamping)) invalidate()
   }
   controls.enableDamping = !reduced()
   controls.dampingFactor = 0.21
   controls.rotateSpeed = 0.76
   controls.addEventListener('change', invalidate)
   controls.addEventListener('start', interrupt)
+  const observer = new IntersectionObserver(([entry]) => {
+    if (visible === entry.isIntersecting) return
+    visible = entry.isIntersecting
+    if (visible) invalidate()
+  })
+  observer.observe(view.canvas)
   view.invalidate = invalidate
   view.stop = () => {
+    observer.disconnect()
     cancelAnimationFrame(queued)
     controls.removeEventListener('change', invalidate)
     controls.removeEventListener('start', interrupt)
@@ -37,11 +46,11 @@ function target(view, reset) {
   const bounds = new T.Box3()
   for (const g of root.children) if (g.visible) bounds.expandByObject(g)
   const size = bounds.getSize(new T.Vector3())
-  const home = view.yard ? new T.Vector3(3.8, 5.8, 8) : new T.Vector3(4, 2.6, 7)
+  const home = view.yard ? new T.Vector3(2.9, 7, 8) : new T.Vector3(4, 2.6, 7)
   const dir = reset ? home : camera.position.clone().sub(controls.target)
   const width = (size.x + 0.36 * size.z) / camera.aspect
   const height = size.y + (view.yard ? 0.55 : 0.34) * size.z
-  const distance = Math.max(width, height) * (view.yard ? 1.77 : 2.02) + size.z * 0.18
+  const distance = Math.max(width, height) * (view.yard ? 1.79 : 1.96) + size.z * 0.18
   return { center: bounds.getCenter(new T.Vector3()), dir: dir.normalize(), distance }
 }
 

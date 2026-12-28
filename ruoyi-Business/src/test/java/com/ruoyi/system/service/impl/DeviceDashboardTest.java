@@ -82,6 +82,27 @@ public class DeviceDashboardTest {
         assertEquals(1, reads());
     }
 
+    /** 精简清单与首页排序和字段一致，无需读取任何维度表。 */
+    @Test
+    public void compactDirectorySkipsCounts() {
+        jdbc.execute("insert into eq_device(device_id,status) values ('B',null), ('A',1)");
+        Map<String, Object> compact = service.getDeviceDashboardData(true);
+        assertEquals(1, reads());
+        assertEquals(2, compact.get("total"));
+        assertFalse(compact.containsKey("tables"));
+        List<?> rows = (List<?>) compact.get("devices");
+        assertEquals("A", ((Map<?, ?>) rows.get(0)).get("deviceId"));
+        session.clearCache();
+        List<?> full = (List<?>) service.getDeviceDashboardData().get("devices");
+        assertEquals(18, reads());
+        for (int i = 0; i < 2; i++) {
+            Map<?, ?> expected = (Map<?, ?>) full.get(i);
+            expected.remove("tableCounts");
+            expected.remove("totalCount");
+            assertEquals(expected, rows.get(i));
+        }
+    }
+
     /** 一百台设备、十六类数据，含空键、孤儿及大小写差异。 */
     @Test
     public void fixedReadsAndCounts() {

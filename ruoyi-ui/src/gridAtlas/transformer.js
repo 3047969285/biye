@@ -1,3 +1,4 @@
+import * as T from 'three'
 import { activePart } from './activePart'
 import { flange, sleeve } from './fittings'
 import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z } from './kit'
@@ -22,7 +23,11 @@ function tank({ part, box, cyl, tube }) {
   part('箱盖与密封法兰', '盖板、密封面和周边紧固件连接油箱与上部附件。', [0, 1.3, 0])
   box(iron, [0, 1.04, 0], [3.85, 0.14, 2.04])
   box(silver, [0, 1.13, 0], [3.82, 0.07, 2.02])
-  for (let i = -8; i <= 8; i++) for (const z of [-0.95, 0.95]) cyl(iron, [i * 0.22, 1.19, z], 0.037, 0.05, undefined, 0.037, 6)
+  for (let i = -8; i <= 8; i++)
+    for (const z of [-0.95, 0.95]) {
+      cyl(dark, [i * 0.22, 1.17, z], 0.049, 0.012, undefined, 0.049, 16)
+      cyl(iron, [i * 0.22, 1.2, z], 0.037, 0.05, undefined, 0.037, 6)
+    }
   part('储油柜与连管', '横置圆筒为油体积变化预留空间，端面设油位指示。', [1.7, 1.9, -1.5])
   cyl(silver, [1.38, 1.99, -0.99], 0.36, 1.9, X)
   for (const x of [0.67, 2.08]) {
@@ -48,9 +53,48 @@ function tank({ part, box, cyl, tube }) {
   )
 }
 
-function cooling({ part, box, cyl, tube }) {
+function fan({ cyl, box, put, compact }, x, s) {
+  const z = 1.69 * s
+  cyl(iron, [x, 0, z], 0.116, 0.23, Z)
+  cyl(silver, [x, 0, z + s * 0.13], 0.075, 0.043, Z)
+  for (const r of compact ? [0.47] : [0.16, 0.24, 0.32, 0.4, 0.47]) {
+    put(
+      'guard' + r,
+      () => new T.TorusGeometry(r, r === 0.47 ? 0.022 : 0.007, 6, compact ? 24 : 56),
+      silver,
+      [x, 0, z + 0.118 * s],
+      undefined,
+      '风扇防护网'
+    )
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4
+    const dx = Math.cos(a),
+      dy = Math.sin(a)
+    box(iron, [x + dx * 0.29, dy * 0.29, z + 0.12 * s], [0.39, 0.015, 0.019], 0, [0, 0, a])
+    if (i % 2) {
+      cyl(iron, [x + dx * 0.47, dy * 0.47, z], 0.029, 0.28, Z, 0.029, 8)
+      cyl(silver, [x + dx * 0.47, dy * 0.47, z + s * 0.15], 0.036, 0.026, Z, 0.036, 6)
+    }
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3
+    put(
+      'rotor' + x,
+      () => new T.BoxGeometry(0.35, 0.118, 0.025).rotateX(0.46).translate(0.266, 0, 0),
+      blue,
+      [x, 0, z],
+      [0, 0, a],
+      '轴流风扇叶片'
+    )
+  }
+}
+
+function cooling(kit) {
+  const { part, box, cyl, tube } = kit
   for (const s of [-1, 1]) {
     part((s < 0 ? '后' : '前') + '侧散热器', '成排薄片扩大散热面积，上下集管与油箱相连。', [0, 0, s * 2])
+    for (const x of [-0.96, 0.29]) fan(kit, x, s)
     for (const y of [-0.77, 0.73]) {
       cyl(silver, [-0.29, y, s * 1.28], 0.079, 2.64, X)
       for (const x of [-1.46, 0.88]) cyl(iron, [x, y, s * 1.05], 0.083, 0.51, Z)

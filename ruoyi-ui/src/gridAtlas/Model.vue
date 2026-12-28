@@ -5,8 +5,29 @@
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
       <p v-else-if="!parts.length">正在装配模型…</p>
+      <div v-if="expanded && yard && parts.length" class="sim">
+        <button :aria-pressed="playing" @click="run">{{ playing ? '停止仿真' : '运行仿真' }}</button>
+        <template v-if="playing">
+          <button
+            v-for="(name, i) in ['双路', 'Ⅰ 路', 'Ⅱ 路']"
+            :key="name"
+            :aria-pressed="feed === i"
+            @click="selectFeed(i)"
+          >
+            {{ name }}
+          </button>
+        </template>
+      </div>
       <button
-        v-if="expanded && animation && !inside && (playing || !current) && !explode && parts.length"
+        v-if="
+          expanded &&
+          animation &&
+          !mode &&
+          (!inside || kind === 'breaker') &&
+          (playing || !current) &&
+          !explode &&
+          parts.length
+        "
         class="play"
         @click="run"
       >
@@ -35,15 +56,22 @@
           <button
             v-for="(label, i) in ['整机', '拆解', '复位']"
             :key="label"
-            :aria-pressed="!inside && !current && i === Number(explode)"
+            :aria-pressed="!mode && !inside && !current && i === Number(explode)"
             @click="display(i)"
           >
             {{ label }}
           </button>
-          <button v-if="['transformer', 'gis', 'breaker'].includes(kind)" :aria-pressed="inside" @click="display(3)">
+          <button v-if="hasInside" :aria-pressed="inside" @click="display(3)">
             {{ kind === 'transformer' ? '器身' : '内部' }}
           </button>
+          <button v-if="hasInside" :aria-pressed="mode === 'glass'" @click="inspect('glass')">透视</button>
+          <button :aria-pressed="mode === 'cut'" @click="inspect('cut')">剖切</button>
         </div>
+        <label v-if="mode" class="slice">
+          {{ mode === 'cut' ? '深度' : '外壳' }}
+          <input type="range" min="1" max="99" v-model.number="amount" @input="adjust" />
+          <output>{{ amount }}%</output>
+        </label>
         <div class="parts" ref="list">
           <button
             v-for="(p, i) in parts"
@@ -65,8 +93,22 @@ import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
   props: { identity: String, alert: Object, kind: String, expanded: Boolean, title: String },
-  data: () => ({ inside: false, playing: false, parts: [], index: null, sub: null, explode: false, failed: false }),
+  data: () => ({
+    mode: '',
+    amount: 50,
+    feed: 0,
+    inside: false,
+    playing: false,
+    parts: [],
+    index: null,
+    sub: null,
+    explode: false,
+    failed: false
+  }),
   computed: {
+    hasInside() {
+      return ['transformer', 'gis', 'breaker'].includes(this.kind)
+    },
     yardTypes() {
       return this.parts.filter((p, i, all) => p.type && all.findIndex((t) => t.type === p.type) === i)
     },
@@ -77,7 +119,7 @@ export default {
       return namedPart(this.alert, this.parts)
     },
     animation() {
-      return { wind: '叶轮', transformer: '散热', generator: '转子' }[this.kind]
+      return { disconnect: '刀闸', breaker: '触头', wind: '叶轮', transformer: '散热', generator: '转子' }[this.kind]
     },
     current() {
       return this.parts[this.index]
@@ -108,8 +150,23 @@ export default {
     label(key) {
       return (catalogue.find((r) => r[0] === key) || [])[1]
     },
+    selectFeed(i) {
+      this.feed = i
+      this.viewer.feed(i)
+    },
+    inspect(mode) {
+      this.display(0)
+      this.mode = mode
+      this.amount = mode === 'cut' ? 50 : 12
+      this.adjust()
+    },
+    adjust() {
+      this.viewer.section(this.mode, this.amount)
+    },
     run() {
       if (this.playing) return this.display(2)
+      if (this.kind === 'breaker') this.display(3)
+      this.feed = 0
       if (this.kind === 'generator') this.focus(this.parts.findIndex((p) => p.name === '转轴与转子磁极'))
       this.playing = true
       this.viewer.run(this.kind)
@@ -148,13 +205,27 @@ export default {
     },
     load() {
       this.inside = false
+      this.mode = ''
       this.playing = false
       this.parts = []
       if (this.$refs.list) this.$refs.list.scrollTop = 0
       this.sub = null
       this.index = null
       this.explode = false
-      if (this.kind && this.viewer) this.parts = this.viewer.load(this.kind)
+      if (this.kind && this.viewer) {
+        this.parts = this.viewer.load(this.kind)
+        const canvas = this.$refs.canvas
+        if (canvas.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          if (this.entry) this.entry.cancel()
+          this.entry = canvas.animate(
+            [
+              { opacity: 0.16, transform: 'translateY(8px)' },
+              { opacity: 1, transform: 'none' }
+            ],
+            { duration: 350, easing: 'ease-out' }
+          )
+        }
+      } else if (this.viewer) this.viewer.run(null)
       if (this.requested && this.parts.length) {
         this.openName(this.requested)
         this.requested = null
@@ -176,6 +247,7 @@ export default {
         return
       }
       this.inside = false
+      this.mode = ''
       this.playing = false
       if (!this.expanded) this.$emit('expand')
       this.index = i
@@ -183,6 +255,7 @@ export default {
       this.viewer.show(false, i, true, sub)
     },
     display(i) {
+      this.mode = ''
       this.playing = false
       this.sub = null
       this.index = null
@@ -244,7 +317,7 @@ canvas:active {
 }
 .wide {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
+  grid-template-columns: minmax(0, 1fr) clamp(236px, 18vw, 290px);
   grid-column: 2/-1;
   gap: 2vw;
 }
@@ -285,7 +358,7 @@ canvas:active {
   margin: 10px 0;
 }
 .tools button {
-  padding: 9px 11px;
+  padding: 7px 10px;
   border: 1px solid #345779;
   border-radius: 20px;
 }
@@ -366,5 +439,73 @@ button[aria-pressed='true'] {
 }
 summary {
   cursor: pointer;
+}
+.sim,
+.slice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #b9dbef;
+}
+.sim {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #061c34e8;
+  border: 1px solid #83dbec55;
+  border-radius: 24px;
+  padding: 4px;
+  white-space: nowrap;
+}
+.sim button {
+  font-size: 15px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  color: #cbebff;
+}
+.sim button[aria-pressed='true'] {
+  background: #77f4da;
+  color: #022536;
+}
+.slice {
+  margin: 18px 0;
+  font-size: 14px;
+}
+.slice input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #64f6de;
+  cursor: ew-resize;
+}
+.slice output {
+  min-width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 951px) {
+  .wide .frame {
+    background: radial-gradient(ellipse, #1f639956, transparent 69%);
+  }
+  .wide .frame:before {
+    background: repeating-radial-gradient(ellipse, #5cb8f420 0 1px, transparent 2px 15%);
+    height: 19%;
+    bottom: 10%;
+    opacity: 0.65;
+  }
+  .inspector {
+    align-self: center;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inspector {
+    animation: arrive 0.48s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0.15;
+      transform: translateY(8px) scale(0.97);
+    }
+  }
 }
 </style>

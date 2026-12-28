@@ -109,4 +109,11 @@ public interface IEqDeviceService
      * @return true表示唯一可用
      */
     public boolean checkDeviceNoUnique(String deviceNo);
+
+    /**
+     * 获取大屏清单。
+     * @param compact 是否跳过业务维度计数
+     * @return 设备清单与总数，完整模式另含统计
+     */
+    Map<String, Object> getDeviceDashboardData(boolean compact);
 }

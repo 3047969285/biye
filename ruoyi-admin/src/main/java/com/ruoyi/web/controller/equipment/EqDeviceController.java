@@ -132,11 +132,15 @@ public class EqDeviceController extends BaseController
         return success(stats);
     }
 
-    /** 每台设备在各业务表上的行数汇总（SQL 计数），供大屏展示。 */
+    /**
+     * 获取设备清单，默认附带首页统计。
+     * @param compact 为 true 时跳过维度聚合
+     * @return 设备清单和对应统计
+     */
     @GetMapping("/dashboard/data")
-    public AjaxResult getDashboardData()
+    public AjaxResult getDashboardData(@RequestParam(name = "compact", defaultValue = "false") boolean compact)
     {
-        Map<String, Object> data = eqDeviceService.getDeviceDashboardData();
+        Map<String, Object> data = eqDeviceService.getDeviceDashboardData(compact);
         return success(data);
     }
 

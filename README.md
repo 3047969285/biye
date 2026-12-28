@@ -8,6 +8,9 @@
 
 登录后打开 `/operations`。点选地图或用下拉框筛选区域和设备类型，右侧可拖动旋转，滚轮或双指缩放。点击「查看结构」后选择「拆解」，点选部件或从目录进入，再点其中的构件进行单独查看。主变可点「器身」查看铁芯、绕组和引线，断路器和 GIS 可点「内部」查看触头等部件。拆解途中也能点「整机」重新装配，「复位」恢复初始视角。三维模型库可独立浏览，切换示意模型不会改动下方运维分析的设备。
 
+- 「三维场站」中点击「运行仿真」，切换双路、Ⅰ 路或Ⅱ 路。光带沿三相架空线从塔端流向主变，风扇随所选分路运行。此处为教学动画，不读取实时潮流，也不向设备下发指令。
+- 「三维设备」中拖动「剖切」滑块沿模型前后方向查看截面。主变、断路器和 GIS 还可用「透视」调节外壳透明度，直接点选内部部件。「触头演示」与「刀闸演示」采用慢速示意，未按具体型号标定动作时间。
+- 运维大屏通过 `GET /equipment/device/dashboard/data?compact=true` 获取设备清单与总数，省去 16 项统计查询。首页不传此参数，仍返回完整统计。
 - 地图依据设备位置字段开头的省级行政区全称，或以空格、斜杠等分隔的省级简称归类。数字是省级汇总，标注位置不代表场站坐标。只有厂房、配电室等信息的设备列入「待定位」。边界来自 [DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector) 的[全国省级 GeoJSON](https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json)，页面使用本地副本。
 - [三维模型源码](ruoyi-ui/src/gridAtlas/) 使用 Three.js 参数化构建。模型库包含变压器、配电柜、同步发电机、风力发电机、输电铁塔、GIS 组合电器、电流互感器、避雷器、光伏组件、储能电池柜、断路器和隔离开关。尺寸、部件和装配关系用于教学展示，无法替代具体出厂型号的装配图、物料清单或检修资料。未知类型不会自动套用其他设备模型。
 - 户外站的双排间隔、构架、通道和控制楼布局参考 [BKW 汉堡东站航拍](https://www.bkw-energysolutions.de/de/referenzen-und-auftraege/uw-hamburg-ost-erneuerung-der-110-kv-schaltanlage)。设备细节参考 [SCOTECH 主变器身装配](https://www.scotech-electrical.com/transformer/power-transformer/20mva-66kv-oil-immersed-power-transformer.html)、[BVM 户外断路器](https://www.bvmcircuitbreakers.com/145-kv-sf6-circuit-breaker-9134774.html)和 [GIS 内部结构示意](https://www.kdmsteel.com/gas-insulated-switchgear/)。场景综合了多种设备实例，未复现某座变电站的实际接线。

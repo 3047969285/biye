@@ -142,7 +142,7 @@ export default {
       this.ready = false
       this.updated = this.notice = ''
       try {
-        const { code, data } = await getDeviceDashboardData()
+        const { code, data } = await getDeviceDashboardData(true)
         if (version !== this.version) return
         if (code !== 200 || !data || data.error || !Array.isArray(data.devices)) throw Error()
         this.devices = data.devices

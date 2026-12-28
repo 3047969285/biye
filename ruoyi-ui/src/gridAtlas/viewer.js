@@ -6,6 +6,8 @@ import { yard, builders } from './yard'
 import { play } from './dynamics'
 import { navigation, frame } from './motion'
 
+import { clearSection, section } from './section'
+
 function release(root) {
   const items = new Set()
   root.traverse((m) => {
@@ -61,33 +63,30 @@ export function createViewer(canvas, choose) {
   controls.zoomSpeed = 0.65
   const view = { renderer, scene, camera, controls, canvas, choose }
   navigation(view)
-  const resize = new ResizeObserver(() => {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight
-    if (!w || !h) return
-    renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    camera.updateProjectionMatrix()
-    if (view.root) {
-      if (view.tween) for (const step of view.tween.groups) step.g.position.copy(step.to)
-      frame(view, false)
-    }
-  })
-  resize.observe(canvas)
+  const resize = observeSize(view)
   const unbind = bindPick(view)
   return {
     load(type) {
+      clearSection(view)
       replaceModel(view, type, key)
-      return view.root.children.map(describe)
+      return view.root.children.map((g) => (view.yard ? { type: g.userData.type } : describe(g)))
+    },
+    section(mode, percent) {
+      section(view, mode, percent)
+    },
+    feed(mode) {
+      if (view.feed) view.feed(mode)
     },
     run(type) {
       play(view, type)
     },
     show(explode, index, reset, sub, inside = false) {
+      clearSection(view)
       play(view, null)
       arrange(view, explode, index, reset, sub, inside)
     },
     dispose() {
+      clearSection(view)
       play(view, null)
       view.tween = null
       resize.disconnect()
@@ -172,14 +171,23 @@ function bindPick(view) {
     start = e.isPrimary ? [e.clientX, e.clientY] : null
   }
   const up = (e) => {
+    if (view.animate && !view.yard) return
     if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return
     const b = canvas.getBoundingClientRect()
-    ray.setFromCamera(new T.Vector2((2 * (e.clientX - b.left)) / b.width - 1, 1 - (2 * (e.clientY - b.top)) / b.height), camera)
+    ray.setFromCamera(
+      new T.Vector2((2 * (e.clientX - b.left)) / b.width - 1, 1 - (2 * (e.clientY - b.top)) / b.height),
+      camera
+    )
     if (!view.root || view.piece) return
-    const hit = ray.intersectObjects(
-      view.root.children.filter((g) => g.visible),
-      true
-    )[0]
+    const hit = ray
+      .intersectObjects(
+        view.root.children.filter((g) => g.visible),
+        true
+      )
+      .find(
+        (h) =>
+          (!view.plane || view.plane.distanceToPoint(h.point) >= 0) && (!view.shell || h.object.parent.userData.internal)
+      )
     if (!hit || view.piece) return
     const group = hit.object.parent
     const index = view.root.children.indexOf(group)
@@ -196,4 +204,22 @@ function bindPick(view) {
     canvas.removeEventListener('pointerdown', down)
     canvas.removeEventListener('pointerup', up)
   }
+}
+
+function observeSize(view) {
+  const { canvas, renderer, camera } = view
+  const resize = new ResizeObserver(() => {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!w || !h) return
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    if (view.root) {
+      if (view.tween) for (const step of view.tween.groups) step.g.position.copy(step.to)
+      frame(view, false)
+    }
+  })
+  resize.observe(canvas)
+  return resize
 }

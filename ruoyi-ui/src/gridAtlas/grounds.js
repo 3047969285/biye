@@ -3,8 +3,7 @@ import { silver, iron, ice, dark, teal, blue, X } from './kit'
 const concrete = 0x96a0aa
 const steel = 0x839aaa
 const zinc = 0xc1c9c9
-export const bays = [-3.3, 1.3]
-export const phases = [-1, 0, 1]
+import { bays, phases, span } from './routes'
 
 function perimeter({ box }) {
   box(iron, [0, -0.35, 0], [18.2, 0.55, 12.8], 0.12)
@@ -85,24 +84,10 @@ function rails(kit, z) {
 
 function conductors({ tube, cyl, box }, x, p) {
   const a = x + p
-  tube(
-    zinc,
-    [
-      [a, 2.82, -4.19],
-      [a, 2.52, -2.05],
-      [a, 2.82, 0.28]
-    ],
-    0.022
-  )
-  tube(
-    silver,
-    [
-      [a, 2.82, 0.28],
-      [a, 2.68, 1.44],
-      [x + p * 0.73, 3.17, 2.33]
-    ],
-    0.019
-  )
+  const [feed, line, drop] = span(x, p)
+  tube(silver, feed, x < 0 ? 0.019 : 0.018)
+  tube(zinc, line, 0.022)
+  tube(silver, drop, 0.019)
   tube(
     silver,
     [
@@ -165,24 +150,4 @@ export function grounds(kit) {
   for (const x of bays) bay(kit, x)
   kit.box(0xadaca9, [-1, 1.58, 2.59], [0.16, 3.16, 3.29])
   kit.box(ice, [-1, 3.19, 2.59], [0.22, 0.07, 3.35])
-  for (const p of phases) {
-    kit.tube(
-      silver,
-      [
-        [-6.562, 2.365 + p * 0.684, -4.78],
-        [-4.88, 2.42 + p * 0.38, -5.6],
-        [1.3 + p, 2.82, -4.19]
-      ],
-      0.018
-    )
-    kit.tube(
-      silver,
-      [
-        [-6.562, 2.365 + p * 0.684, -4.78],
-        [-6.08, 2.06 + p * 0.39, -4.47],
-        [-3.3 + p, 2.82, -4.19]
-      ],
-      0.019
-    )
-  }
 }

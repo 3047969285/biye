@@ -37,22 +37,7 @@ button:not(:last-child):after {
   position: absolute;
   left: 100%;
   width: 25px;
-  animation: flow 1.6s infinite;
+  text-align: center;
   color: #56ffda;
-}
-@keyframes flow {
-  from {
-    transform: translateX(-3px);
-    opacity: 0.4;
-  }
-  to {
-    transform: translateX(3px);
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  button:after {
-    animation: none !important;
-  }
 }
 </style>

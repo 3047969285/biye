@@ -80,9 +80,10 @@ export function checkDeviceNoUnique(deviceNo) {
 }
 
 // 获取设备仪表板数据
-export function getDeviceDashboardData() {
+export function getDeviceDashboardData(compact = false) {
   return request({
     url: '/equipment/device/dashboard/data',
+    params: compact ? { compact: true } : undefined,
     method: 'get'
   })
 }

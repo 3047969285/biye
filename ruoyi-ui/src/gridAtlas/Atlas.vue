@@ -18,7 +18,7 @@
       <button class="screen" aria-label="切换全屏" @click="fullscreen"><i class="el-icon-full-screen" /></button>
     </div>
     <div class="stage" :class="{ inspection: expanded }">
-      <div class="directory">
+      <div class="directory" :key="expanded ? (kind === 'yard' ? 'station' : 'equipment') : 'map'">
         <h1>{{ kind === 'yard' ? '变电站' : expanded ? '设备解构' : '电网全景' }}</h1>
         <template v-if="!expanded">
           <div class="numbers">
@@ -357,7 +357,7 @@ button[aria-pressed='true'],
   gap: 0 1.3vw;
   position: relative;
   min-height: 585px;
-  height: clamp(585px, 72vh, 900px);
+  height: clamp(605px, 79vh, 1000px);
   border-bottom: 1px solid #80b9ff30;
 }
 .directory {
@@ -631,6 +631,33 @@ strong {
   }
   .meters strong {
     font-size: 18px;
+  }
+}
+@media (min-width: 951px) {
+  .inspection {
+    grid-template-columns: 16% minmax(0, 1fr) 18%;
+  }
+  .stage {
+    background: radial-gradient(ellipse at 50% 49%, #11518b35, transparent 70%);
+  }
+  .list button[aria-pressed='true'] {
+    box-shadow: inset 2px 0 #68f8df;
+  }
+  .switch button[aria-pressed='true'] {
+    color: #8bffe8;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .directory,
+  .grid-map,
+  .detail {
+    animation: reveal 0.4s ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(9px);
+    }
   }
 }
 </style>

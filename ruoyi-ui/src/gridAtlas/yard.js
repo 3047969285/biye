@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { assembly } from './kit'
-import { grounds, bays, phases } from './grounds'
+import { grounds } from './grounds'
+import { bays, phases } from './routes'
 import { transformer } from './transformer'
 import { generator, wind, cabinet } from './machines'
 import { tower, gis, instrument, arrester, solar, storage, outdoor } from './equipment'
@@ -32,20 +33,43 @@ for (const x of bays) {
   for (const p of phases) layout.push(['instrument', x + p, -0.14, 0.34, 0.835], ['arrester', x + p, 1.03, 0.44, 0])
 }
 
+// One instance batch per fitting and equipment type, including repeated three-phase rows.
+function place(type, placements) {
+  const source = assembly(builders[type], true)
+  const base = new T.Box3().setFromObject(source).min.y
+  const group = new T.Group()
+  group.userData = { type, axis: new T.Vector3() }
+  group.name = type
+  const matrix = new T.Matrix4()
+  const matrices = placements.map(({ x, y, z, scale }) =>
+    new T.Matrix4().makeScale(scale, scale, scale).setPosition(x, y - base * scale, z)
+  )
+  for (const item of source.children)
+    for (const mesh of item.children) {
+      const batch = new T.InstancedMesh(mesh.geometry, mesh.material, placements.length * mesh.count)
+      batch.name = mesh.name
+      if (mesh.name === '轴流风扇叶片') {
+        batch.userData.branches = placements.flatMap(({ x }) => Array(mesh.count).fill(bays.indexOf(x) + 1))
+      }
+      let index = 0
+      for (const placement of matrices) {
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix)
+          batch.setMatrixAt(index++, matrix.premultiply(placement))
+        }
+      }
+      group.add(batch)
+    }
+  return group
+}
+
 export function yard() {
   const root = assembly(grounds, true)
-  const models = new Map()
+  const rows = new Map()
   for (const [type, x, z, scale, y] of layout) {
-    if (!models.has(type)) models.set(type, assembly(builders[type], true))
-    const source = models.get(type)
-    const group = new T.Group()
-    group.userData = { type, axis: new T.Vector3() }
-    group.name = type
-    for (const item of source.children) for (const mesh of item.children) group.add(mesh.clone())
-    group.scale.setScalar(scale)
-    const bounds = new T.Box3().setFromObject(group)
-    group.position.set(x, y - bounds.min.y, z)
-    root.add(group)
+    if (!rows.has(type)) rows.set(type, [])
+    rows.get(type).push({ x, y, z, scale })
   }
+  for (const [type, rowsOfType] of rows) root.add(place(type, rowsOfType))
   return root
 }
