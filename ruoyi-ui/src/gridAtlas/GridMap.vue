@@ -1,133 +1,220 @@
 <template>
   <div class="grid-map">
-    <svg viewBox="46 58 706 602" aria-label="中国省级设备分布图" role="group">
-      <defs>
-        <linearGradient id="sea" x1="0" y1="0" x2=".32" y2="1">
-          <stop stop-color="#2875bd" />
-          <stop offset=".56" stop-color="#104981" />
-          <stop offset="1" stop-color="#092c60" />
-        </linearGradient>
-        <linearGradient id="occupied" x1="0" y1="0" x2=".4" y2="1">
-          <stop stop-color="#239cce" />
-          <stop offset="1" stop-color="#1156a3" />
-        </linearGradient>
-        <radialGradient id="beacon">
-          <stop stop-color="#75fff0" stop-opacity=".74" />
-          <stop offset="1" stop-color="#44ffed" stop-opacity="0" />
-        </radialGradient>
-        <pattern id="survey" width="5" height="5" patternUnits="userSpaceOnUse">
-          <circle cx="1.5" cy="1.5" r=".68" fill="#a3eaff" opacity=".38" />
-        </pattern>
-        <path id="land" :d="land" fill-rule="evenodd" />
-      </defs>
-      <g fill="none" stroke="#4789bf" stroke-opacity=".29" stroke-width=".75" pointer-events="none">
-        <circle v-for="r in [205, 281, 310]" :key="r" cx="400" cy="329" :r="r" stroke-dasharray="2 6" />
-        <circle cx="400" cy="329" r="288" stroke-width="6" stroke-dasharray="1 12" />
-        <path d="M60 329H738M400 45V636" stroke-dasharray="6 8" />
-      </g>
-      <use href="#land" fill="#04172e" stroke="#104889" transform="translate(0 12)" />
-      <use href="#land" fill="#0b396e" stroke="#1d67a0" transform="translate(0 7)" />
-      <use href="#land" fill="url(#sea)" stroke="#8ccaff" stroke-width="1.1" />
-      <use href="#land" fill="url(#survey)" />
-      <g v-for="area in shapes" :key="area.name || 'islands'">
-        <path
-          class="province"
-          :d="area.path"
-          :fill="counts[area.name] ? 'url(#occupied)' : 'transparent'"
-          stroke="#68baf4"
-          stroke-width=".76"
-          fill-rule="evenodd"
-          :class="{ hot: area.name && selected === area.name }"
-          @mouseenter="hover = area.name"
-          @mouseleave="hover = ''"
-          @click="pick(area.name)"
-        />
-      </g>
-      <g
-        v-for="a in labels"
-        :key="a.name + 'label'"
-        :transform="'translate(' + a.point + ')'"
-        @click="pick(a.name)"
-        @mouseenter="hover = a.name"
-        @mouseleave="hover = ''"
-        @focus="hover = a.name"
-        @blur="hover = ''"
-        role="button"
-        tabindex="0"
-        :aria-label="a.name + ' ' + (counts[a.name] || 0) + ' 台'"
-        @keydown.enter="pick(a.name)"
-        @keydown.space.prevent="pick(a.name)"
-      >
-        <line
-          v-if="a.offset && (counts[a.name] || major(a))"
-          :x2="a.offset[0]"
-          :y2="a.offset[1]"
-          stroke="#75acd0"
-          stroke-width=".7"
-        />
-        <g :transform="'translate(' + (a.offset || [0, 0]) + ')'">
-          <circle :r="counts[a.name] ? 12 : 7" fill="transparent" />
-          <g v-if="counts[a.name]" pointer-events="none">
-            <circle r="23" fill="url(#beacon)" />
-            <circle class="ring" r="10" fill="none" stroke="#62ffdf" stroke-width="1.2" />
-            <circle r="4.5" stroke="#edffff" stroke-width="1.8" fill="#11ffd5" />
-          </g>
-          <g v-if="major(a)" class="tag">
-            <path d="M0 -7V-24" stroke="#aaffee" />
-            <rect :x="-width(a) / 2" y="-53" :width="width(a)" height="29" rx="6" :class="{ chosen: selected === a.name }" />
-            <text y="-34">{{ a.label }}　{{ counts[a.name] || 0 }}</text>
+    <div v-if="region" key="trail" class="trail" aria-label="地图层级">
+      <button @click="$emit('filter', '')">全国</button>
+      <button :disabled="!city" @click="$emit('city', '')">{{ region }}</button>
+      <strong v-if="city && city !== region">{{ city }}</strong>
+    </div>
+    <div key="terrain" class="plot" :class="{ local: region, departing: leaving, approaching: pending }">
+      <canvas v-show="ready || !failed" ref="terrain" aria-hidden="true" />
+      <svg viewBox="0 0 760 650" role="group" :aria-label="(city || region || '全国') + '设备分布'">
+        <defs>
+          <radialGradient id="pulse-halo">
+            <stop stop-color="#6dffea" />
+            <stop offset="1" stop-color="#4ffff0" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <g :key="level" class="targets" :class="{ fixed: single }">
+          <path
+            v-for="a in areas"
+            :key="a.code"
+            :d="a.path"
+            fill-rule="evenodd"
+            class="province"
+            :class="{ flat: !ready, active: a.name === active }"
+            @mouseenter="hover = a.name"
+            @mouseleave="hover = ''"
+            @click="pick(a)"
+          />
+          <g
+            v-for="a in labels"
+            :key="'pin' + a.code"
+            :transform="'translate(' + a.point + ')'"
+            role="button"
+            tabindex="0"
+            :aria-label="a.name + ' ' + (totals[a.name] || 0) + ' 台'"
+            @mouseenter="hover = a.name"
+            @mouseleave="hover = ''"
+            @focus="hover = a.name"
+            @blur="hover = ''"
+            @click="pick(a)"
+            @keydown.enter="pick(a)"
+            @keydown.space.prevent="pick(a)"
+          >
+            <circle r="10" fill="transparent" />
+            <g v-if="totals[a.name]" pointer-events="none">
+              <circle r="23" fill="url(#pulse-halo)" opacity=".67" />
+              <circle r="9" class="ring" fill="none" stroke="#8affee" />
+              <circle r="4.6" fill="#4affa9" stroke="#fff" stroke-width="2" />
+            </g>
+            <g v-if="marked(a)" class="tag">
+              <path d="M0 -6V-23" stroke="#a4fff9" />
+              <rect :x="-width(a) / 2" y="-55" :width="width(a)" height="32" rx="7" :class="{ chosen: a.name === active }" />
+              <text y="-33">{{ caption(a) }}</text>
+            </g>
           </g>
         </g>
-      </g>
-    </svg>
-    <small>边界数据　DataV.GeoAtlas</small>
+      </svg>
+    </div>
+    <div v-if="region && route === level" class="choices" :key="level">
+      <button v-for="name in unmatched" :key="'town' + name" @click="$emit('city', name)">{{ name }}</button>
+      <button v-for="name in stations" :key="'site' + name" class="station" @click="enter(name)">
+        <i class="el-icon-office-building" />{{ name }} <i class="el-icon-right" />
+      </button>
+      <span v-if="city && !stations.length">暂无变电站</span>
+      <span v-else-if="!city && !towns.length && !stations.length">暂无城市记录</span>
+    </div>
   </div>
 </template>
 <script>
-import { shapes } from './region'
-const offsets = {
-  北京: [-20, -13],
-  天津: [22, -4],
-  河北: [8, 6],
-  山西: [-13, 2],
-  陕西: [-7, 9],
-  安徽: [-7, 6],
-  江苏: [8, -3],
-  浙江: [12, 4],
-  江西: [-5, 3],
-  福建: [5, 4],
-  湖北: [-6, 1],
-  辽宁: [15, -6],
-  广东: [-3, -4],
-  上海: [25, 0],
-  香港: [31, 12],
-  澳门: [1, 21],
-  宁夏: [-9, -14],
-  甘肃: [-17, 0],
-  山东: [11, 5]
-}
-const labels = shapes.filter((a) => a.name).map((a) => ({ ...a, offset: offsets[a.label] }))
+import { national, layers, division, standalone } from './geography'
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export default {
-  props: { counts: Object, selected: String },
-  data: () => ({ shapes, labels, land: shapes.map((s) => s.path).join(''), hover: '' }),
+  props: { counts: Object, selected: String, region: String, city: String, records: Array },
+  data: () => ({
+    pending: null,
+    areas: national,
+    hover: '',
+    ready: false,
+    failed: false,
+    leaving: false,
+    level: '',
+    single: false
+  }),
+  computed: {
+    towns() {
+      return [...new Set(this.records.map((r) => r.city).filter(Boolean))]
+    },
+    unmatched() {
+      if (this.city) return []
+      return this.towns.filter((name) => !this.areas.some((a) => a.name === name) || this.single)
+    },
+    stations() {
+      const named = new Set(this.records.filter((r) => r.city).map((r) => r.site))
+      const sites = new Set()
+      for (const r of this.records) {
+        if (r.city !== this.city || !r.site.endsWith('变电站')) continue
+        if (this.city || !named.has(r.site)) sites.add(r.site)
+      }
+      return [...sites]
+    },
+    totals() {
+      if (!this.region) return this.counts
+      const totals = {}
+      for (const { city } of this.records) if (city) totals[city] = (totals[city] || 0) + 1
+      return totals
+    },
+    labels() {
+      return this.city || this.single ? [] : this.areas.filter((a) => a.name)
+    },
+    active() {
+      return this.single ? '' : this.pending || this.hover || (this.region ? this.city : this.selected)
+    },
+    route() {
+      return JSON.stringify([this.region, this.city])
+    }
+  },
+  watch: {
+    route: { immediate: true, handler: 'load' },
+    active: 'highlight',
+    totals: 'highlight'
+  },
+  async mounted() {
+    try {
+      const { relief } = await import(/* webpackChunkName: "grid-relief" */ './relief')
+      if (this.dead) return
+      this.map = relief(this.$refs.terrain)
+      this.renderMap()
+    } catch (e) {
+      this.fallback()
+    }
+  },
+  beforeDestroy() {
+    this.dead = true
+    clearTimeout(this.timer)
+    if (this.map) this.map.dispose()
+  },
   methods: {
-    width(a) {
-      return 34 + a.label.length * 15 + String(this.counts[a.name] || 0).length * 10
-    },
-    near(a, b) {
-      return Math.abs(a.point[0] - b.point[0]) < 105 && Math.abs(a.point[1] - b.point[1]) < 68
-    },
-    major(a) {
-      if (this.hover === a.name) return true
-      const over = labels.find((b) => b.name === this.hover)
-      if (over && this.near(a, over)) return false
-      if (this.selected === a.name) return true
-      if (!this.counts[a.name] || Object.keys(this.counts).length > 6) return false
-      return !labels.some((b) => b !== a && (this.counts[b.name] || this.selected === b.name) && this.near(a, b))
-    },
-    pick(name) {
+    async load() {
+      clearTimeout(this.timer)
+      this.leaving = false
       this.hover = ''
-      if (name) this.$emit('filter', name)
+      const route = this.route
+      const parent = division(this.region)
+      let children = []
+      if (parent && !standalone.has(parent.properties.adcode)) {
+        try {
+          const data = await import(
+            /* webpackChunkName: "cities-[request]" */ './cities/' + parent.properties.adcode + '.json'
+          )
+          children = data.default || data
+        } catch (e) {
+          children = []
+        }
+      }
+      if (this.dead || route !== this.route) return
+      const focus = children.find((a) => a.properties.name === this.city)
+      this.single = !!parent && (!children.length || !!this.city)
+      this.areas = !parent ? national : layers(focus ? [focus] : children.length ? children : [parent])
+      this.pending = null
+      this.level = route
+      this.renderMap()
+    },
+    fallback() {
+      if (this.map) this.map.dispose()
+      this.map = null
+      this.failed = true
+      this.ready = false
+    },
+    renderMap() {
+      if (!this.map) return
+      try {
+        this.map.show(this.areas)
+        this.highlight()
+        this.ready = true
+      } catch (e) {
+        this.fallback()
+      }
+    },
+    highlight() {
+      if (this.map) this.map.mark(this.single ? {} : this.totals, this.active)
+    },
+    caption(a) {
+      return (this.region ? a.name : a.label) + (this.totals[a.name] ? '  ' + this.totals[a.name] : '')
+    },
+    width(a) {
+      return 26 + this.caption(a).length * 16
+    },
+    marked(a) {
+      if (this.active === a.name) return true
+      if (!this.totals[a.name] || Object.keys(this.totals).length > 7) return false
+      return !this.labels.some(
+        (b) =>
+          b !== a &&
+          (this.totals[b.name] || this.active === b.name) &&
+          Math.abs(a.point[0] - b.point[0]) < (this.width(a) + this.width(b)) / 2 + 6 &&
+          Math.abs(a.point[1] - b.point[1]) < 65
+      )
+    },
+    pick(a) {
+      if (!a.name || this.single || this.route !== this.level || this.pending) return
+      const event = this.region ? 'city' : 'filter'
+      const next = () => this.$emit(event, a.name)
+      if (!this.map || reduced()) return next()
+      this.pending = a.name
+      this.map.approach(a.point)
+      this.timer = setTimeout(next, 255)
+    },
+    enter(name) {
+      if (this.leaving || this.pending) return
+      const open = () => {
+        this.leaving = false
+        if (this.stations.includes(name)) this.$emit('station', name)
+      }
+      if (reduced()) return open()
+      this.leaving = true
+      this.timer = setTimeout(open, 280)
     }
   }
 }
@@ -137,69 +224,171 @@ export default {
   position: relative;
   min-width: 0;
   height: 100%;
-  background: radial-gradient(ellipse at 51% 48%, #1460a980, transparent 69%);
+  background: radial-gradient(ellipse, #0e579270, transparent 70%);
 }
+.plot {
+  position: absolute;
+  inset: 0;
+}
+.plot.local {
+  inset: 9% 0 18%;
+}
+canvas,
 svg {
+  position: absolute;
   width: 100%;
   height: 100%;
-  overflow: visible;
-  display: block;
+  object-fit: contain;
+  inset: 0;
 }
-path,
+.province {
+  fill: transparent;
+  cursor: pointer;
+}
+.fixed .province {
+  cursor: default;
+}
+.province.flat {
+  fill: #104c82;
+  stroke: #76caff;
+}
+.province.flat.active,
+.province.flat:hover {
+  fill: #0da8b9;
+}
 g[role] {
   cursor: pointer;
-  transition: fill 0.2s;
-}
-.province:hover,
-.hot {
-  fill: #128eb8;
-  stroke: #7ef3ff;
-}
-text {
-  fill: #efffff;
-  font: 600 14px sans-serif;
-  text-anchor: middle;
-}
-.tag path {
-  pointer-events: stroke;
-}
-@media (max-width: 620px) {
-  .tag {
-    transform: scale(1.34);
-  }
 }
 .tag rect {
-  fill: #062440;
-  stroke: #5adccf;
-  stroke-width: 1;
+  fill: #052440;
+  stroke: #68e8e8;
+}
+.tag text {
+  font: 600 16px sans-serif;
+  fill: #f0ffff;
+  text-anchor: middle;
 }
 .tag .chosen {
-  fill: #81ffe5;
-  stroke: #c4fff5;
+  fill: #78ffe5;
 }
 .chosen + text {
-  fill: #042944;
+  fill: #062543;
+}
+.trail,
+.choices {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  flex-wrap: wrap;
+}
+.trail {
+  top: 4%;
+  font-size: 18px;
+}
+.trail > * + *:before {
+  content: '／';
+  color: #5284ab;
+  margin-right: 10px;
+}
+button {
+  cursor: pointer;
+  background: none;
+  color: #81fce1;
+  border: 0;
+  padding: 7px 0;
+  font: inherit;
+}
+button:disabled {
+  color: #f1fbff;
+  cursor: default;
+}
+.choices {
+  bottom: 3%;
+  max-height: 18%;
+  overflow: auto;
+  color: #bfd8ed;
+}
+.choices button {
+  border-radius: 24px;
+  border: 1px solid #4aaecc;
+  padding: 9px 16px;
+  background: #092953;
+}
+.choices button.station {
+  background: #7ff8df;
+  color: #082945;
+  font-weight: 600;
+}
+.choices button:hover {
+  background: #bdfff6;
+  color: #041832;
+}
+.station i {
+  margin: 0 6px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .ring {
-    animation: pulse 3s ease-out infinite;
+    animation: pulse 2.8s ease-out infinite;
+  }
+  .targets {
+    animation: appear 0.62s ease-out;
+  }
+  .choices {
+    animation: appear 0.52s ease-out;
+  }
+  .approaching .targets {
+    opacity: 0;
+    animation: none;
+  }
+  .plot.approaching {
+    opacity: 0.28;
+    transition: opacity 0.25s ease-in;
+    pointer-events: none;
+  }
+  .plot:not(.approaching):not(.departing) {
+    transition: opacity 0.3s ease-out;
+  }
+  .departing {
+    transition: transform 0.3s ease-in, opacity 0.28s ease-in;
+    transform: scale(1.24);
+    opacity: 0;
   }
   @keyframes pulse {
     from {
-      transform: scale(0.65);
-      opacity: 1;
+      transform: scale(0.7);
     }
     to {
-      transform: scale(1.65);
+      transform: scale(1.8);
       opacity: 0;
     }
   }
+  @keyframes appear {
+    0%,
+    45% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
 }
-small {
-  position: absolute;
-  color: #8eb9df;
-  right: 0;
-  bottom: 1%;
-  font-size: 10px;
+@media (max-width: 620px) {
+  .tag {
+    transform: scale(1.65);
+  }
+  .trail {
+    top: 0;
+    font-size: 15px;
+    gap: 5px;
+  }
+  .choices {
+    bottom: 0;
+    font-size: 14px;
+  }
 }
 </style>

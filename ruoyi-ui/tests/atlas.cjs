@@ -69,3 +69,23 @@ test('告警文本只定位单一明确部件，已解决和歧义回到整机',
     assert.equal(namedPart(alert, parts), -1)
   }
 })
+
+const { national, layers, division, standalone } = require('../src/gridAtlas/geography')
+test('全国与各省的城市边界均能独立投影，直辖市等不请求缺失的下级图层', () => {
+  assert.equal(national.length, shapes.length)
+  assert.ok(!division(''))
+  for (const area of national) {
+    assert.ok(!area.path.includes('NaN'))
+    if (!area.name || standalone.has(area.code)) continue
+    assert.equal(division(area.name).properties.adcode, area.code)
+    const children = require('../src/gridAtlas/cities/' + area.code + '.json')
+    assert.ok(children.length)
+    for (const child of layers(children)) {
+      assert.equal(String(child.code).slice(0, 2), String(area.code).slice(0, 2))
+      assert.ok(child.name && child.rings.length)
+      assert.ok(child.point.every(Number.isFinite))
+      assert.doesNotMatch(child.path, /NaN|Infinity/)
+    }
+    for (const f of children) assert.doesNotMatch(layers([f])[0].path, /NaN|Infinity/)
+  }
+})

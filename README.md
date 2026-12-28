@@ -11,7 +11,7 @@
 - 「三维场站」中点击「运行仿真」，切换双路、Ⅰ 路或Ⅱ 路。光带沿三相架空线从塔端流向主变，风扇随所选分路运行。此处为教学动画，不读取实时潮流，也不向设备下发指令。
 - 「三维设备」中拖动「剖切」滑块沿模型前后方向查看截面。主变、断路器和 GIS 还可用「透视」调节外壳透明度，直接点选内部部件。「触头演示」与「刀闸演示」采用慢速示意，未按具体型号标定动作时间。
 - 运维大屏通过 `GET /equipment/device/dashboard/data?compact=true` 获取设备清单与总数，省去 16 项统计查询。首页不传此参数，仍返回完整统计。
-- 地图依据设备位置字段开头的省级行政区全称，或以空格、斜杠等分隔的省级简称归类。数字是省级汇总，标注位置不代表场站坐标。只有厂房、配电室等信息的设备列入「待定位」。边界来自 [DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector) 的[全国省级 GeoJSON](https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json)，页面使用本地副本。
+- 地图依据设备位置字段开头的省级行政区全称，或以空格、斜杠等分隔的省级简称归类。数字按当前行政层级汇总，标注位置不代表场站坐标。只有厂房、配电室等信息的设备列入「待定位」。边界来自 [DataV.GeoAtlas](https://datav.aliyun.com/portal/school/atlas/area_selector) 的[全国省级 GeoJSON](https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json)，页面使用本地副本。省内边界按需加载，包含 27 份下级行政区数据，来源同站点（例如[山东](https://geo.datav.aliyun.com/areas_v3/bound/370000_full.json)）。
 - [三维模型源码](ruoyi-ui/src/gridAtlas/) 使用 Three.js 参数化构建。模型库包含变压器、配电柜、同步发电机、风力发电机、输电铁塔、GIS 组合电器、电流互感器、避雷器、光伏组件、储能电池柜、断路器和隔离开关。尺寸、部件和装配关系用于教学展示，无法替代具体出厂型号的装配图、物料清单或检修资料。未知类型不会自动套用其他设备模型。
 - 户外站的双排间隔、构架、通道和控制楼布局参考 [BKW 汉堡东站航拍](https://www.bkw-energysolutions.de/de/referenzen-und-auftraege/uw-hamburg-ost-erneuerung-der-110-kv-schaltanlage)。设备细节参考 [SCOTECH 主变器身装配](https://www.scotech-electrical.com/transformer/power-transformer/20mva-66kv-oil-immersed-power-transformer.html)、[BVM 户外断路器](https://www.bvmcircuitbreakers.com/145-kv-sf6-circuit-breaker-9134774.html)和 [GIS 内部结构示意](https://www.kdmsteel.com/gas-insulated-switchgear/)。场景综合了多种设备实例，未复现某座变电站的实际接线。
 - 结构参考包括 [Hitachi Energy 变压器部件](https://www.hitachienergy.com/products-and-solutions/insulation-and-components/transformer-insulation-components)、[Schneider Electric 低压配电柜](https://www.se.com/in/en/product-subcategory/4010-lv-switchboard/)、[STAMFORD 发电机资料](https://www.stamford-avk.com/sites/stamfordavk/files/2023-05/DSG-DIG-Installation-Service-and-Maintenance.pdf)和[美国能源部风机部件介绍](https://www.energy.gov/cmei/systems/explore-wind-turbine-text-version)。
@@ -19,7 +19,9 @@
 
 ### 场站与设备联动
 
-- 区域筛选后，可从台账位置中提取明确的城市和场站名称。三维场站左侧沿用筛选结果，右侧与场景中的设备打开通用模型。场站布置、供电方向、叶轮和转子运动、散热箭头均为教学示意，不代表实际接线、实测潮流或仿真计算结果。
+- 点省份进入城市分布，点城市后选择已登记的变电站。点击「返回地图」保留城市和筛选条件，顶部「全国分布」回到全国。直辖市及未匹配边界的地区使用台账名称入口。仅有地名、不含站名的记录不会生成站点。WebGL 不可用时地图保留平面筛选。
+
+- 区域筛选后，可从台账位置中提取明确的城市和场站名称。三维场站左侧沿用筛选结果，右侧与场景中的设备打开通用模型。场站布置、供电方向、叶轮和转子运动、散热风扇均为教学示意，不代表实际接线、实测潮流或仿真计算结果。
 - 设备读数来自状态列表的最新一条记录，按采集时间显示，每分钟随设备明细刷新。没有部件级传感器绑定时只显示整机采样。点击未解决告警时，仅在文本命中唯一完整部件组名称时定位到该组。
 - 从已选设备部件进入 AI 诊断可生成带部件名称的待核对草稿。手动发送后，若回复只提及一个匹配的部件组，可点击返回三维视图。名称匹配用于导航，不能证明故障原因。
 - 新增结构参考包括 [National Grid 输电塔](https://www.nationalgrid.com/stories/energy-explained/what-is-a-pylon)、[Hitachi Energy GIS](https://www.hitachienergy.com/us/en/products-and-solutions/high-voltage-switchgear-and-breakers/gas-insulated-switchgear)、[光伏组件](https://www.energy.gov/cmei/systems/solar-photovoltaic-technology-basics)及[电池储能系统](https://www.energy.gov/sites/default/files/2025-01/BESSIE_supply-chain-battery-report_111124_OPENRELEASE_SJ_1.pdf)。

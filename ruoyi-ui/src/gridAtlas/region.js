@@ -33,4 +33,4 @@ function outline({ geometry, properties: p }) {
   return { path, name: p.name, label: short(p.name || ''), point: project(p.centroid || p.center || [105, 30]) }
 }
 
-module.exports = { province, shapes: features.map(outline) }
+module.exports = { province, project, shapes: features.map(outline) }
