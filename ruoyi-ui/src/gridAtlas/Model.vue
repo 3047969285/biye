@@ -2,6 +2,7 @@
   <section class="machine" :class="{ wide: expanded, stationView: yard }">
     <div class="frame">
       <canvas v-show="!failed && kind" ref="canvas" :aria-label="title + ' 三维结构'" />
+      <canvas ref="previous" class="previous" aria-hidden="true" />
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
       <p v-else-if="!parts.length">正在装配模型…</p>
@@ -89,7 +90,15 @@
 import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
-  props: { identity: String, alert: Object, kind: String, expanded: Boolean, title: String },
+  props: {
+    cycling: Boolean,
+    presenting: Boolean,
+    identity: String,
+    alert: Object,
+    kind: String,
+    expanded: Boolean,
+    title: String
+  },
   data: () => ({
     mode: '',
     amount: 50,
@@ -123,6 +132,12 @@ export default {
     }
   },
   watch: {
+    cycling() {
+      this.present()
+    },
+    presenting() {
+      this.present()
+    },
     identity(next, prev) {
       if (next !== prev && this.parts.length) this.display(2)
     },
@@ -133,6 +148,11 @@ export default {
       this.load()
     },
     expanded(value) {
+      if (value && this.exit) {
+        this.exit.cancel()
+        this.exit = null
+        this.entry.cancel()
+      }
       if (!value) this.display(2)
     }
   },
@@ -141,9 +161,46 @@ export default {
   },
   beforeDestroy() {
     this.dead = true
+    if (this.exit) this.exit.cancel()
     if (this.viewer) this.viewer.dispose()
   },
   methods: {
+    present() {
+      if (this.viewer) this.viewer.present(this.presenting && !!this.kind, this.cycling ? this.advance : null)
+    },
+    advance() {
+      if (this.presenting) this.$emit('advance')
+    },
+    crossfade() {
+      const old = this.$refs.previous
+      if (!old.animate || !this.viewer) return
+      this.viewer.snapshot(old)
+      this.exit = old.animate(
+        [
+          { opacity: 1, transform: 'none' },
+          { opacity: 0, transform: 'translateX(-5%) scale(.91)' }
+        ],
+        { duration: 820, easing: 'cubic-bezier(.4,0,.2,1)' }
+      )
+      this.exit.onfinish = () => {
+        old.width = old.height = 0
+        this.exit = null
+      }
+    },
+    enterModel() {
+      const canvas = this.$refs.canvas
+      if (!canvas.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (this.entry) this.entry.cancel()
+      this.entry = canvas.animate(
+        [
+          this.exit
+            ? { opacity: 0, transform: 'translateX(5%) scale(.91)' }
+            : { opacity: 0.16, transform: 'translateY(8px)' },
+          { opacity: 1, transform: 'none' }
+        ],
+        this.exit ? { duration: 820, easing: 'cubic-bezier(.4,0,.2,1)' } : { duration: 350, easing: 'ease-out' }
+      )
+    },
     label(key) {
       return (catalogue.find((r) => r[0] === key) || [])[1]
     },
@@ -216,18 +273,9 @@ export default {
             'yard-types',
             this.yardTypes.map((p) => [p.type, this.label(p.type)])
           )
-        const canvas = this.$refs.canvas
-        if (canvas.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          if (this.entry) this.entry.cancel()
-          this.entry = canvas.animate(
-            [
-              { opacity: 0.16, transform: 'translateY(8px)' },
-              { opacity: 1, transform: 'none' }
-            ],
-            { duration: 350, easing: 'ease-out' }
-          )
-        }
+        this.enterModel()
       } else if (this.viewer) this.viewer.run(null)
+      this.present()
       if (this.requested && this.parts.length) {
         this.openName(this.requested)
         this.requested = null
@@ -298,6 +346,10 @@ canvas {
   height: 100%;
   cursor: grab;
   touch-action: none;
+}
+.previous {
+  pointer-events: none;
+  opacity: 0;
 }
 canvas:active {
   cursor: grabbing;
@@ -500,6 +552,9 @@ summary {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .machine:not(.wide) .frame:before {
+    transition: bottom 0.82s cubic-bezier(0.4, 0, 0.2, 1);
+  }
   .inspector {
     animation: arrive 0.48s ease-out;
   }
@@ -512,7 +567,7 @@ summary {
 }
 .machine:not(.wide) .frame:before {
   height: 16%;
-  bottom: 15%;
+  bottom: var(--base-offset, 15%);
   left: 4%;
   right: 4%;
   border-color: #4de7ff6b;

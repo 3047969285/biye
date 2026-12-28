@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { assembly } from './kit'
 import { yard, builders } from './yard'
 import { play } from './dynamics'
+import { showcase } from './showcase'
 import { navigation, frame } from './motion'
 
 import { clearSection, section } from './section'
@@ -63,9 +64,17 @@ export function createViewer(canvas, choose) {
   controls.zoomSpeed = 0.65
   const view = { renderer, scene, camera, controls, canvas, choose }
   navigation(view)
+  const tour = showcase(view)
   const resize = observeSize(view)
   const unbind = bindPick(view)
   return {
+    present: tour.present,
+    snapshot(target) {
+      target.width = canvas.width
+      target.height = canvas.height
+      renderer.render(scene, camera)
+      target.getContext('2d').drawImage(canvas, 0, 0)
+    },
     load(type) {
       clearSection(view)
       replaceModel(view, type, key)
@@ -91,6 +100,7 @@ export function createViewer(canvas, choose) {
       view.tween = null
       resize.disconnect()
       unbind()
+      tour.dispose()
       view.stop()
       key.shadow.dispose()
       controls.dispose()

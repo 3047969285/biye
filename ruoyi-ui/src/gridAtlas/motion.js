@@ -15,11 +15,11 @@ export function navigation(view) {
   }
   function tick(time) {
     if (view.tween) advance(view, time)
-    const moving = controls.update()
+    const moving = controls.update(view.turn(time))
     if (view.animate) view.animate(time)
     renderer.render(scene, camera)
     queued = 0
-    if (view.animate || view.tween || (moving && controls.enableDamping)) invalidate()
+    if (view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
   }
   controls.enableDamping = !reduced()
   controls.dampingFactor = 0.21
@@ -51,6 +51,12 @@ function target(view, reset) {
   const width = (size.x + 0.36 * size.z) / camera.aspect
   const height = size.y + (view.yard ? 0.55 : 0.34) * size.z
   const distance = Math.max(width, height) * (view.yard ? 1.79 : 1.96) + size.z * 0.18
+  if (!view.yard && view.active === null && !view.inside) {
+    // 用默认俯视角下的投影高度定位底座，避免高柜穿过光圈。
+    const projected = (0.95 * size.y + 0.28 * size.z) / (2 * distance * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
+    const offset = T.MathUtils.clamp(42 - projected * 50, 3, 23)
+    view.canvas.parentElement.style.setProperty('--base-offset', offset + '%')
+  }
   return { center: bounds.getCenter(new T.Vector3()), dir: dir.normalize(), distance }
 }
 

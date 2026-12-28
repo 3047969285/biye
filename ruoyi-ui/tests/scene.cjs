@@ -59,3 +59,48 @@ test('单路仿真只驱动对应风扇，停止后精确复原缩放与位置',
   mesh.getMatrixAt(1, actual)
   assert.ok(actual.equals(start))
 })
+
+test('预览轮播只累计可见播放时间，手动控制、减少动态和详情页均暂停', async (t) => {
+  const { showcase } = await import('../src/gridAtlas/showcase.js')
+  const media = new EventTarget()
+  const doc = new EventTarget()
+  const controls = new EventTarget()
+  global.window = { matchMedia: () => media }
+  global.document = doc
+  t.after(() => {
+    delete global.window
+    delete global.document
+  })
+  const view = { controls, invalidate() {} }
+  const tour = showcase(view)
+  let changes = 0
+  let time = 0
+  const advance = (frames) => {
+    for (let i = 0; i < frames; i++) view.turn(time += 50)
+  }
+  tour.present(true, () => changes++)
+  advance(240)
+  assert.equal(controls.autoRotate, true)
+  assert.equal(changes, 0)
+  advance(1)
+  assert.equal(changes, 1)
+  for (const [target, key, event] of [[media, 'matches', 'change'], [doc, 'hidden', 'visibilitychange']]) {
+    target[key] = true
+    target.dispatchEvent(new Event(event))
+    advance(300)
+    assert.equal(controls.autoRotate, false)
+    target[key] = false
+    target.dispatchEvent(new Event(event))
+  }
+  tour.present(false, () => changes++)
+  advance(300)
+  assert.equal(controls.autoRotate, false)
+  tour.present(true, null)
+  advance(300)
+  assert.equal(controls.autoRotate, true)
+  controls.dispatchEvent(new Event('start'))
+  advance(300)
+  assert.equal(controls.autoRotate, false)
+  assert.equal(changes, 1)
+  tour.dispose()
+})

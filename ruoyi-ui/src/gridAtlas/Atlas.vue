@@ -77,7 +77,7 @@
             </div>
           </div>
         </template>
-        <button class="browse" aria-haspopup="dialog" @click="$refs.panel.showModal()">
+        <button class="browse" aria-haspopup="dialog" @click="openPanel">
           <i class="el-icon-menu" /> {{ expanded && kind !== 'yard' ? '模型库' : '设备' }}
         </button>
         <button v-if="expanded" class="back" @click="expanded = false">← 返回地图</button>
@@ -101,22 +101,43 @@
         :kind="kind"
         :title="title"
         :expanded="expanded"
-        :alert="(bound && alerts && alerts[0]) || null"
-        :identity="bound ? device.deviceId : null"
+        :presenting="!expanded && !panelOpen && !holding && !!shown && visible.includes(shown)"
+        :cycling="!expanded && lineup.length > 1"
+        @advance="advance"
+        :alert="(shown === device && bound && alerts && alerts[0]) || null"
+        :identity="bound && shown ? shown.deviceId : null"
         @visit="visit"
         @expand="expand"
       />
-      <div v-if="!expanded && (visible.length || !ready)" class="detail">
-        <button v-if="device && alerts && alerts.length" class="warning" @click="trace(alerts[0])">
+      <div
+        v-if="!expanded && (visible.length || !ready)"
+        class="detail"
+        @mouseenter="holding = true"
+        @mouseleave="holding = false"
+        @focusin="holding = true"
+        @focusout="holding = false"
+      >
+        <button v-if="shown === device && device && alerts && alerts.length" class="warning" @click="trace(alerts[0])">
           {{ alerts.length }} 条告警 ↗
         </button>
-        <button class="explore" @click="expand" :title="kind ? '查看结构' : '查看模型库'">
-          {{ device ? device.deviceName || device.deviceType || title : title }} <i class="el-icon-top-right" />
+        <button
+          class="explore"
+          :key="shown && shown.deviceId"
+          @click="expand"
+          :title="kind ? '查看结构' : '查看模型库'"
+        >
+          {{ shown ? shown.deviceName || shown.deviceType || title : title }} <i class="el-icon-top-right" />
         </button>
       </div>
       <span v-else-if="!expanded" class="empty">暂无设备</span>
     </div>
-    <dialog ref="panel" class="panel" aria-labelledby="panel-title" @click.self="$refs.panel.close()">
+    <dialog
+      ref="panel"
+      class="panel"
+      @close="panelOpen = false"
+      aria-labelledby="panel-title"
+      @click.self="$refs.panel.close()"
+    >
       <div class="sheet">
         <header>
           <h2 id="panel-title">{{ expanded && kind !== 'yard' ? '模型库' : '设备清单' }}</h2>
@@ -216,6 +237,9 @@ export default {
     filterKey: '',
     type: '',
     expanded: false,
+    preview: null,
+    panelOpen: false,
+    holding: false,
     sample: null
   }),
   computed: {
@@ -278,8 +302,19 @@ export default {
     visible() {
       return this.type ? this.regional.filter((d) => (d.deviceType || '未分类') === this.type) : this.regional
     },
+    shown() {
+      return !this.expanded && this.visible.includes(this.preview) ? this.preview : this.device
+    },
+    lineup() {
+      const models = new Map()
+      for (const d of this.visible) {
+        const key = modelOf(d)
+        if (key && !models.has(key)) models.set(key, d)
+      }
+      return Array.from(models.values())
+    },
     kind() {
-      return this.expanded ? this.sample : this.device ? modelOf(this.device) : this.ready ? 'transformer' : null
+      return this.expanded ? this.sample : this.shown ? modelOf(this.shown) : this.ready ? 'transformer' : null
     },
     title() {
       if (this.kind === 'yard') return '变电站'
@@ -287,7 +322,12 @@ export default {
     }
   },
   watch: {
+    expanded() {
+      this.holding = false
+      this.preview = null
+    },
     device(next) {
+      this.preview = null
       if (!next) return
       const q = this.$route.query
       if (q.part && q.deviceId === next.deviceId && modelOf(next) && !this.focused) {
@@ -300,6 +340,17 @@ export default {
     }
   },
   methods: {
+    advance() {
+      if (this.lineup.length < 2 || this.expanded) return
+      const index = this.lineup.findIndex((d) => modelOf(d) === this.kind)
+      this.$refs.model.crossfade()
+      this.preview = this.lineup[(index + 1) % this.lineup.length]
+    },
+    openPanel() {
+      this.panelOpen = true
+      this.preview = null
+      this.$refs.panel.showModal()
+    },
     national() {
       this.expanded = false
       this.filter('')
@@ -354,8 +405,10 @@ export default {
       })
     },
     expand() {
+      const selected = this.shown
+      if (selected && selected !== this.device) this.$emit('pick', selected)
       this.linked = true
-      this.sample = modelOf(this.device) || 'transformer'
+      this.sample = modelOf(selected) || 'transformer'
       this.expanded = true
     },
     filter(key) {
@@ -365,6 +418,7 @@ export default {
       this.pickFirst()
     },
     pickFirst() {
+      this.preview = null
       if (this.visible.length && !this.visible.includes(this.device)) this.$emit('pick', this.visible[0])
     },
     async fullscreen() {
@@ -577,6 +631,17 @@ h1 {
   overflow-wrap: anywhere;
   max-width: 100%;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .explore {
+    animation: reveal-name 0.7s ease-out;
+  }
+  @keyframes reveal-name {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
 .explore i {
   color: var(--mint);
 }
@@ -682,14 +747,32 @@ select {
 }
 @media (min-width: 1001px) {
   .stage:not(.inspection) {
-    margin-inline: -1.75vw;
-    grid-template-columns: 21% minmax(0, 1fr) 26%;
-    grid-template-rows: 73% 27%;
+    margin-inline: -2vw;
+    grid-template-columns: 19% minmax(0, 1fr) 28%;
+    grid-template-rows: 76% 24%;
   }
   .machine:not(.wide) {
-    width: 110%;
+    width: 109%;
     justify-self: center;
-    height: 83%;
+    height: 89%;
+  }
+  .stage:not(.inspection) .directory {
+    align-self: start;
+    margin-top: 8vh;
+  }
+  .stage:not(.inspection) .numbers {
+    margin: 6.5vh 0;
+    gap: 5vh;
+  }
+  .stage:not(.inspection) .numbers strong {
+    font-size: clamp(56px, 6.3vw, 140px);
+  }
+  .detail {
+    padding-top: 0;
+    gap: 1.6vh;
+  }
+  .warning {
+    order: 1;
   }
 }
 @media (max-width: 1000px) {
