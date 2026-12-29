@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { tilt } from './geography'
-import { reduced } from './motion'
+import { mapCamera } from './mapCamera'
 
 function solid(area) {
   const positions = [],
@@ -17,7 +17,7 @@ function solid(area) {
       ring.forEach(({ x, y }, i) => {
         const j = first + i * 2,
           k = first + ((i + 1) % ring.length) * 2
-        positions.push(x, y, 0, x, y, -32)
+        positions.push(x, y, 0, x, y, -53)
         triangles.push(j, j + 1, k, k, k + 1, j + 1)
         edges.push(j, k, j + 1, k + 1)
       })
@@ -49,16 +49,21 @@ function plate(area) {
       varying vec3 coord;
       void main(){
         float h=clamp((coord.y+300.)/600.,0.,1.);
-        vec3 ocean=mix(vec3(.032,.135,.305),vec3(.095,.39,.68),h);
+        vec3 ocean=mix(vec3(.022,.12,.32),vec3(.087,.45,.79),h);
         float light=clamp(.6+coord.y*.0014-coord.x*.0006,0.,1.);
         vec3 water=mix(vec3(.025,.32,.58),vec3(.06,.85,.88),light);
         vec3 color=mix(ocean,water,accent);
         vec2 cell=fract(coord.xy/5.)-.5;
-        color+=.085*(1.-smoothstep(.06,.19,length(cell)));
+        color+=.061*(1.-smoothstep(.06,.19,length(cell)));
         if(coord.z<-.01){
-          float depth=-coord.z/32.;
-          color=mix(vec3(.035,.35,.57),vec3(.008,.052,.16),sqrt(depth));
-          color+=vec3(0.,.21,.33)*smoothstep(.86,1.,depth);
+          float depth=-coord.z/53.;
+          vec3 normal=normalize(cross(dFdx(coord),dFdy(coord)));
+          float facet=.55+.45*abs(dot(normal,vec3(.85,.52,0.)));
+          color=mix(vec3(.025,.38,.67),vec3(.006,.049,.17),sqrt(depth))*facet;
+          color+=vec3(.01,.16,.24)*accent;
+          color+=vec3(.04,.63,.84)*(1.-smoothstep(.0,.075,depth));
+          color+=vec3(0.,.29,.52)*smoothstep(.87,.99,depth);
+          color+=vec3(.0,.24,.42)*(1.-smoothstep(.01,.042,abs(depth-.79)));
         }
         gl_FragColor=vec4(color,1.);
       }`
@@ -68,10 +73,11 @@ function plate(area) {
   mesh.material.polygonOffsetFactor = 1
   mesh.material.polygonOffsetUnits = 1
   mesh.name = area.name
+  mesh.userData = { point: area.point, lift: 0 }
   mesh.add(
     new T.LineSegments(
       lines,
-      new T.LineBasicMaterial({ color: 0x7fceff, transparent: true, opacity: 0.82, depthWrite: false })
+      new T.LineBasicMaterial({ color: 0x7fceff, transparent: true, opacity: 0.96, depthWrite: false })
     )
   )
   return mesh
@@ -86,48 +92,15 @@ function release(group) {
   group.clear()
 }
 
-function cameraMove(view) {
-  const start = performance.now()
-  cancelAnimationFrame(view.frame)
-  function draw(time) {
-    const t = reduced() ? 1 : T.MathUtils.clamp((time - start) / 650, 0, 1)
-    const remaining = (1 - t) ** 3 * (1 + 3 * t)
-    view.group.position.set(0, 0, 0)
-    view.group.rotation.x = -tilt - 0.32 * remaining
-    view.camera.zoom = 1 - 0.32 * remaining
-    view.camera.updateProjectionMatrix()
-    view.draw()
-    if (t < 1) view.frame = requestAnimationFrame(draw)
-  }
-  draw(start)
-}
-
-function approach(view, [x, y]) {
-  cancelAnimationFrame(view.frame)
-  const start = performance.now()
-  const zoom = view.camera.zoom
-  const angle = view.group.rotation.x
-  function move(time) {
-    const t = T.MathUtils.clamp((time - start) / 255, 0, 1)
-    const k = t * t * (3 - 2 * t)
-    view.group.position.set((380 - x) * k, (y - 318) * k, 0)
-    view.group.rotation.x = angle + 0.14 * k
-    view.camera.zoom = zoom + 0.65 * k
-    view.camera.updateProjectionMatrix()
-    view.draw()
-    if (t < 1) view.frame = requestAnimationFrame(move)
-  }
-  view.frame = requestAnimationFrame(move)
-}
-
-export function relief(canvas) {
+export function relief(canvas, svg) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   const camera = new T.OrthographicCamera(-380, 380, 318, -332, 1, 2000)
   camera.position.z = 1000
   const group = new T.Group()
   const scene = new T.Scene()
   scene.add(group)
-  const view = { group, camera, draw: () => renderer.render(scene, camera) }
+  const view = { group, camera, svg, draw: () => renderer.render(scene, camera) }
+  const motion = mapCamera(view)
   const observer = new ResizeObserver(() => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -137,21 +110,23 @@ export function relief(canvas) {
   })
   observer.observe(canvas)
   return {
-    approach(point) {
-      approach(view, point)
-    },
+    approach: motion.approach,
+    rotate: motion.rotate,
+    reset: motion.reset,
     show(areas) {
       release(group)
       for (const area of areas) group.add(plate(area))
-      cameraMove(view)
+      motion.enter(areas)
     },
     mark(counts, selected) {
       for (const m of group.children) {
         const chosen = m.name && m.name === selected
-        m.material.uniforms.accent.value = group.children.length === 1 ? 0.68 : chosen ? 0.97 : counts[m.name] ? 0.54 : 0
+        m.userData.lift = chosen ? 26 : 0
+        m.material.uniforms.accent.value =
+          group.children.length === 1 ? 0.68 : chosen ? 0.97 : counts[m.name] ? 0.54 : 0
         m.children[0].material.color.set(chosen ? 0xa8fff6 : 0x7fceff)
       }
-      view.draw()
+      motion.schedule()
     },
     dispose() {
       cancelAnimationFrame(view.frame)

@@ -30,7 +30,7 @@ function resolveScene(t) {
   // Node 原生加载 Vue 工程中省略扩展名的局部依赖。
   const hooks = registerHooks({
     resolve(name, context, next) {
-      if (context.parentURL?.includes('/src/gridAtlas/') && name.startsWith('./') && !name.endsWith('.js')) {
+      if (context.parentURL?.includes('/src/gridAtlas/') && name.startsWith('./') && !require('node:path').extname(name)) {
         name += '.js'
       }
       return next(name, context)
@@ -101,4 +101,56 @@ test('整站分路切换保持独立，半程反选可恢复，静态模式直�
   assert.notDeepEqual(pose(1), closed)
   still.restore()
   assert.ok(state(root).every((value, i) => value === initial[i]))
+})
+
+test('三维地图转动、俯仰和复位后标记仍对齐抬升的省份', { skip: !registerHooks }, (t) => {
+  resolveScene(t)
+  const T = require('three')
+  const { mapCamera } = require('../src/gridAtlas/mapCamera.js')
+  const { national, tilt } = require('../src/gridAtlas/geography')
+  const index = national.findIndex((area) => area.name === '山东省')
+  let tick, marker
+  global.window = { matchMedia: () => ({ matches: true }) }
+  global.requestAnimationFrame = (callback) => {
+    tick = callback
+    return 1
+  }
+  t.after(() => {
+    delete global.window
+    delete global.requestAnimationFrame
+  })
+  const group = new T.Group()
+  for (const area of national) {
+    const plate = new T.Group()
+    plate.userData = { point: area.point, lift: area === national[index] ? 26 : 0 }
+    group.add(plate)
+  }
+  const camera = new T.OrthographicCamera(-380, 380, 318, -332, 1, 2000)
+  camera.position.z = 1000
+  camera.updateMatrixWorld()
+  const svg = {
+    querySelector: () => ({ setAttribute() {} }),
+    querySelectorAll: () => [{ dataset: { index }, setAttribute(key, value) {
+      marker = value.slice(10, -1).split(' ').map(Number)
+    } }]
+  }
+  const motion = mapCamera({ group, camera, svg, draw: () => group.updateMatrixWorld() })
+  motion.enter(national)
+  function check() {
+    tick(performance.now())
+    const [x, y] = national[index].point
+    const pin = new T.Vector3(x - 380, (318 - y) / Math.cos(tilt), 0)
+    pin.applyMatrix4(group.children[index].matrixWorld).project(camera)
+    assert.ok(Math.abs(marker[0] - (pin.x + 1) * 380) < 1e-6)
+    assert.ok(Math.abs(marker[1] - (1 - pin.y) * 325) < 1e-6)
+  }
+  check()
+  const initial = marker
+  for (let i = 0; i < 15; i++) {
+    motion.rotate(0.072, i < 6 ? 0.08 : -0.076)
+    check()
+  }
+  motion.reset()
+  check()
+  assert.ok(Math.hypot(marker[0] - initial[0], marker[1] - initial[1]) < 1e-6)
 })

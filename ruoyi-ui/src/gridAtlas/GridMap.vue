@@ -6,7 +6,18 @@
     </div>
     <div key="terrain" class="plot" :class="{ local: region, departing: leaving, approaching: pending }">
       <canvas v-show="ready || !failed" ref="terrain" aria-hidden="true" />
-      <svg viewBox="0 0 760 650" role="group" :aria-label="(city || region || '全国') + '设备分布'">
+      <svg
+        ref="overlay"
+        viewBox="0 0 760 650"
+        @pointerdown="begin"
+        @pointermove="rotate"
+        @pointerup="end"
+        @pointercancel="end"
+        @lostpointercapture="end"
+        @click.capture="guardClick"
+        role="group"
+        :aria-label="(city || region || '全国') + '设备分布'"
+      >
         <defs>
           <radialGradient id="pulse-halo">
             <stop stop-color="#6dffea" />
@@ -14,19 +25,34 @@
           </radialGradient>
         </defs>
         <g :key="level" class="targets" :class="{ fixed: single }">
+          <g class="surface">
+            <path
+              v-for="a in areas"
+              :key="a.code"
+              :d="a.path"
+              fill-rule="evenodd"
+              class="province"
+              :class="{ flat: !ready, active: a.name === active }"
+              @mouseenter="hover = a.name"
+              @mouseleave="hover = ''"
+              @click="pick(a)"
+            />
+          </g>
           <path
-            v-for="a in areas"
-            :key="a.code"
-            :d="a.path"
+            v-if="ready && raised"
+            class="lifted"
+            :d="raised.path"
             fill-rule="evenodd"
-            class="province"
-            :class="{ flat: !ready, active: a.name === active }"
-            @mouseenter="hover = a.name"
+            fill="transparent"
+            cursor="pointer"
+            :data-area="raised.name"
+            @mouseenter="hover = $event.target.dataset.area"
             @mouseleave="hover = ''"
-            @click="pick(a)"
+            @click="pick(raised)"
           />
           <g
             v-for="a in labels"
+            :data-index="areas.indexOf(a)"
             :key="'pin' + a.code"
             :transform="'translate(' + a.point + ')'"
             role="button"
@@ -48,12 +74,22 @@
             </g>
             <g v-if="active === a.name" class="tag">
               <path d="M0 -6V-23" stroke="#a4fff9" />
-              <rect :x="-width(a) / 2" y="-63" :width="width(a)" height="40" rx="7" :class="{ chosen: a.name === active }" />
+              <rect
+                :x="-width(a) / 2"
+                y="-63"
+                :width="width(a)"
+                height="40"
+                rx="7"
+                :class="{ chosen: a.name === active }"
+              />
               <text y="-35">{{ caption(a) }}</text>
             </g>
           </g>
         </g>
       </svg>
+      <button v-if="rotated && ready" class="north" aria-label="恢复地图视角" title="恢复地图视角" @click="resetMap">
+        <i class="el-icon-refresh-left" aria-hidden="true" />
+      </button>
     </div>
     <div v-if="region && route === level" class="choices" :key="level">
       <button v-for="name in unmatched" :key="'town' + name" @click="$emit('city', name)">{{ name }}</button>
@@ -72,6 +108,7 @@ const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matc
 export default {
   props: { counts: Object, selected: String, region: String, city: String, records: Array },
   data: () => ({
+    rotated: false,
     pending: null,
     areas: national,
     hover: '',
@@ -107,6 +144,9 @@ export default {
     labels() {
       return this.city || this.single ? [] : this.areas.filter((a) => a.name)
     },
+    raised() {
+      return this.active && this.areas.find((a) => a.name === this.active)
+    },
     active() {
       return this.single ? '' : this.pending || this.hover || (this.region ? this.city : this.selected)
     },
@@ -123,7 +163,7 @@ export default {
     try {
       const { relief } = await import(/* webpackChunkName: "grid-relief" */ './relief')
       if (this.dead) return
-      this.map = relief(this.$refs.terrain)
+      this.map = relief(this.$refs.terrain, this.$refs.overlay)
       this.renderMap()
     } catch (e) {
       this.fallback()
@@ -135,7 +175,38 @@ export default {
     if (this.map) this.map.dispose()
   },
   methods: {
+    begin(e) {
+      if (!this.map || this.pending || this.leaving || !e.isPrimary || e.button !== 0) return
+      this.suppress = false
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, size: this.$refs.overlay.clientWidth }
+      e.target.setPointerCapture(e.pointerId)
+    },
+    rotate(e) {
+      const drag = this.drag
+      if (!drag || drag.id !== e.pointerId) return
+      const dx = e.clientX - drag.x
+      const dy = e.clientY - drag.y
+      if (!this.suppress && Math.hypot(dx, dy) < 6) return
+      this.suppress = true
+      this.rotated = true
+      this.map.rotate(dx / drag.size, dy / drag.size)
+      drag.x = e.clientX
+      drag.y = e.clientY
+    },
+    end(e) {
+      if (this.drag && e.pointerId === this.drag.id) this.drag = null
+    },
+    guardClick(e) {
+      if (this.suppress && e.detail) e.stopPropagation()
+      this.suppress = false
+    },
+    resetMap() {
+      this.rotated = false
+      this.map.reset()
+    },
     async load() {
+      this.drag = null
+      this.rotated = false
       clearTimeout(this.timer)
       this.leaving = false
       this.hover = ''
@@ -161,6 +232,8 @@ export default {
       this.renderMap()
     },
     fallback() {
+      this.drag = null
+      this.$refs.overlay?.querySelector('.surface')?.removeAttribute('transform')
       if (this.map) this.map.dispose()
       this.map = null
       this.failed = true
@@ -188,7 +261,7 @@ export default {
     },
 
     pick(a) {
-      if (!a.name || this.single || this.route !== this.level || this.pending) return
+      if (!a || !a.name || this.single || this.route !== this.level || this.pending) return
       const event = this.region ? 'city' : 'filter'
       const next = () => this.$emit(event, a.name)
       if (!this.map || reduced()) return next()
@@ -242,12 +315,30 @@ svg {
   object-fit: contain;
   inset: 0;
 }
+canvas {
+  filter: drop-shadow(0 14px 12px #00112caa) drop-shadow(0 3px 4px #008df44d);
+}
+.north {
+  position: absolute;
+  right: 14%;
+  bottom: 7%;
+  pointer-events: auto;
+  background: #082541d9;
+  border: 1px solid #58dbed85;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  font-size: 22px;
+}
+.targets {
+  touch-action: none;
+}
 .province {
   fill: transparent;
   cursor: pointer;
 }
 .fixed .province {
-  cursor: default;
+  cursor: grab;
 }
 .province.flat {
   fill: #104c82;
