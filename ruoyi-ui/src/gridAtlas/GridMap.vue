@@ -54,11 +54,25 @@
             @mouseleave="hover = ''"
             @click="pick(raised)"
           />
+          <g v-if="ready && routes" pointer-events="none" fill="none" aria-hidden="true">
+            <g
+              v-for="line in links"
+              :key="line.to"
+              :data-route="line.from"
+              :data-end="line.to"
+              :class="['wire', { alarm: line.alarm }]"
+            >
+              <path stroke="currentColor" stroke-width="8" opacity=".14" />
+              <path stroke="currentColor" :stroke-width="line.alarm ? 3.5 : 2" opacity=".95" />
+              <path class="spark" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="8 72" />
+            </g>
+          </g>
           <g
             v-for="a in labels"
             :data-index="areas.indexOf(a)"
             :key="'pin' + a.code"
             :transform="'translate(' + a.point + ')'"
+            :class="{ alarm: a.name === destination }"
             role="button"
             tabindex="0"
             :aria-label="a.name + ' ' + (totals[a.name] || 0) + ' 台'"
@@ -77,6 +91,7 @@
               <ellipse rx="11" ry="5" class="ring" fill="none" stroke="#8affee" />
               <path d="M-3 0L-9 -28H9L3 0Z" fill="url(#beam)" />
               <path d="M0 0V-18" stroke="#deffff" stroke-width="1.5" />
+              <circle v-if="a.name === destination" r="15" fill="none" stroke="#ffac56" stroke-width="2" />
               <circle cy="-18" r="3" fill="#efffff" />
               <circle r="4.6" fill="#4affa9" stroke="#fff" stroke-width="2" />
             </g>
@@ -101,9 +116,18 @@
         <i class="el-icon-refresh-left" aria-hidden="true" />
       </button>
     </div>
+    <button v-if="ready && links.length" class="route-switch" :aria-pressed="routes" @click="routes = !routes">
+      线路演示
+    </button>
     <div v-if="region && route === level" class="choices" :key="level">
       <button v-for="name in unmatched" :key="'town' + name" @click="$emit('city', name)">{{ name }}</button>
-      <button v-for="name in stations" :key="'site' + name" class="station" @click="enter(name)">
+      <button
+        v-for="name in stations"
+        :key="'site' + name"
+        class="station"
+        :class="{ fault: incident && incident.region === region && incident.city === city && incident.site === name }"
+        @click="enter(name)"
+      >
         <i class="el-icon-office-building" />{{ name }} <i class="el-icon-right" />
       </button>
       <span v-if="city && !stations.length">暂无变电站</span>
@@ -112,12 +136,32 @@
   </div>
 </template>
 <script>
+import { corridors } from './network'
 import { national, layers, division, standalone } from './geography'
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+async function districts(code) {
+  if (standalone.has(code)) return []
+  try {
+    const data = await import(/* webpackChunkName: "cities-[request]" */ './cities/' + code + '.json')
+    return data.default || data
+  } catch {
+    return []
+  }
+}
+
 export default {
-  props: { orientations: Map, counts: Object, selected: String, region: String, city: String, records: Array },
+  props: {
+    incident: Object,
+    orientations: Map,
+    counts: Object,
+    selected: String,
+    region: String,
+    city: String,
+    records: Array
+  },
   data: () => ({
+    routes: true,
     rotated: false,
     pending: null,
     areas: national,
@@ -129,6 +173,14 @@ export default {
     single: false
   }),
   computed: {
+    destination() {
+      if (!this.incident) return ''
+      if (!this.region) return this.incident.region
+      return this.incident.region === this.region ? this.incident.city : ''
+    },
+    links() {
+      return this.single ? [] : corridors(this.areas, this.totals, this.destination)
+    },
     towns() {
       return [...new Set(this.records.map((r) => r.city).filter(Boolean))]
     },
@@ -168,6 +220,12 @@ export default {
     route: { immediate: true, handler: 'load' },
     active: 'highlight',
     hover() {
+      this.map?.refresh()
+    },
+    routes() {
+      this.map?.refresh()
+    },
+    links() {
       this.map?.refresh()
     },
     totals: 'highlight'
@@ -228,17 +286,7 @@ export default {
       this.hover = ''
       const route = this.route
       const parent = division(this.region)
-      let children = []
-      if (parent && !standalone.has(parent.properties.adcode)) {
-        try {
-          const data = await import(
-            /* webpackChunkName: "cities-[request]" */ './cities/' + parent.properties.adcode + '.json'
-          )
-          children = data.default || data
-        } catch (e) {
-          children = []
-        }
-      }
+      const children = parent ? await districts(parent.properties.adcode) : []
       if (this.dead || route !== this.route) return
       const focus = children.find((a) => a.properties.name === this.city)
       this.single = !!parent && (!children.length || !!this.city)
@@ -283,9 +331,10 @@ export default {
       const event = this.region ? 'city' : 'filter'
       const next = () => this.$emit(event, a.name)
       if (!this.map || reduced()) return next()
+      if (!this.region) districts(a.code)
       this.pending = a.name
       this.map.approach(a.point)
-      this.timer = setTimeout(next, 255)
+      this.timer = setTimeout(next, 420)
     },
     enter(name) {
       if (this.leaving || this.pending) return
@@ -301,6 +350,52 @@ export default {
 }
 </script>
 <style scoped>
+.wire {
+  color: #6afffa;
+}
+.wire.alarm {
+  color: #ff9a41;
+}
+.alarm .ring {
+  stroke: #ff9635;
+}
+.alarm .tag rect,
+.alarm circle:last-child,
+.alarm ellipse:first-of-type {
+  fill: #ffb261;
+  stroke: #ffe4b3;
+}
+.choices button.station.fault {
+  background: #ffb261;
+}
+.route-switch {
+  position: absolute;
+  bottom: 2%;
+  left: 3%;
+  z-index: 2;
+  font-size: 17px;
+  color: #b1cae4;
+}
+.route-switch::before {
+  content: '◇';
+  margin-right: 6px;
+}
+.route-switch[aria-pressed='true'] {
+  color: #74f9e6;
+}
+.route-switch[aria-pressed='true']::before {
+  content: '◆';
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spark {
+    animation: transit 1.7s linear infinite;
+  }
+  @keyframes transit {
+    to {
+      stroke-dashoffset: -80;
+    }
+  }
+}
 .grid-map {
   position: relative;
   min-width: 0;
@@ -458,7 +553,7 @@ button:disabled {
   }
   .plot.approaching {
     opacity: 0.28;
-    transition: opacity 0.25s ease-in;
+    transition: opacity 0.42s ease-in;
     pointer-events: none;
   }
   .plot:not(.approaching):not(.departing) {

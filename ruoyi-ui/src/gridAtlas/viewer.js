@@ -1,3 +1,4 @@
+import { landscape } from './landscape'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -87,6 +88,10 @@ export function createViewer(canvas, choose) {
     section(mode, percent) {
       section(view, mode, percent)
     },
+    warn(branch) {
+      view.warning = branch
+      view.indicate?.(branch)
+    },
     feed(mode) {
       if (view.feed) view.feed(mode)
     },
@@ -108,6 +113,7 @@ export function createViewer(canvas, choose) {
       view.stop()
       key.shadow.dispose()
       controls.dispose()
+      if (view.garden) release(view.garden)
       if (view.root) release(view.root)
       env.dispose()
       renderer.dispose()
@@ -126,10 +132,17 @@ function replaceModel(view, type, key) {
     scene.remove(view.root)
     release(view.root)
   }
+  if (view.garden) {
+    scene.remove(view.garden)
+    release(view.garden)
+    view.garden = null
+  }
   view.root = type === 'yard' ? yard() : assembly(builders[type])
   view.yard = type === 'yard'
   key.castShadow = view.yard
   if (view.yard) {
+    view.garden = landscape()
+    scene.add(view.garden)
     view.root.traverse((m) => {
       if (m.isMesh) {
         m.castShadow = true
@@ -139,6 +152,7 @@ function replaceModel(view, type, key) {
     key.shadow.needsUpdate = true
   }
   scene.add(view.root)
+  view.arriving = view.yard
   frame(view, true)
 }
 
@@ -234,6 +248,7 @@ function observeSize(view) {
     if (view.root) {
       if (view.tween) for (const step of view.tween.groups) step.g.position.copy(step.to)
       frame(view, false)
+      if (view.arriving) view.arrive()
     }
   })
   resize.observe(canvas)

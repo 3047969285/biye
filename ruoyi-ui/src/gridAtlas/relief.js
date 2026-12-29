@@ -1,3 +1,4 @@
+import { terrain, heights } from './terrain'
 import * as T from 'three'
 import { tilt } from './geography'
 import { mapCamera } from './mapCamera'
@@ -54,7 +55,13 @@ function plate(area) {
         vec3 water=mix(vec3(.025,.32,.58),vec3(.06,.85,.88),light);
         vec3 color=mix(ocean,water,accent);
         vec2 cell=fract(coord.xy/5.)-.5;
-        color+=.061*(1.-smoothstep(.06,.19,length(cell)));
+        color+=.03*(1.-smoothstep(.06,.19,length(cell)));
+        if(coord.z>.01){
+          vec3 n=normalize(cross(dFdx(coord),dFdy(coord)));
+          float slope=dot(n,normalize(vec3(-.67,.55,.49)));
+          color+=vec3(.13,.29,.31)*smoothstep(.1,20.,coord.z);
+          color*=1.+.52*(slope-.49)*smoothstep(.1,3.,coord.z);
+        }
         if(coord.z<-.01){
           float depth=-coord.z/53.;
           vec3 normal=normalize(cross(dFdx(coord),dFdy(coord)));
@@ -101,6 +108,19 @@ export function relief(canvas, svg) {
   scene.add(group)
   const view = { group, camera, svg, draw: () => renderer.render(scene, camera) }
   const motion = mapCamera(view)
+  let current
+  let elevation
+  heights()
+    .then((values) => {
+      elevation = values
+      if (current) {
+        terrain(group, current, values)
+        motion.schedule()
+      }
+    })
+    .catch(() => {
+      /* 高程文件不可用时保留行政区底板。 */
+    })
   const observer = new ResizeObserver(() => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -118,6 +138,8 @@ export function relief(canvas, svg) {
     show(areas, pose) {
       release(group)
       for (const area of areas) group.add(plate(area))
+      current = areas
+      if (elevation) terrain(group, areas, elevation)
       motion.enter(areas, pose)
     },
     mark(counts, selected) {
@@ -131,6 +153,7 @@ export function relief(canvas, svg) {
       motion.schedule()
     },
     dispose() {
+      current = null
       cancelAnimationFrame(view.frame)
       observer.disconnect()
       release(group)

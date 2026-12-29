@@ -188,3 +188,67 @@ test('三维地图缓存的取景轮廓与全国完整边界在各方向的极�
     assert.ok(Math.abs(extreme(hull, angle) - extreme(full, angle)) < 1e-6)
   }
 })
+
+test('高程采样的反投影与所有省级中心点的经纬度一致', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { national, tilt, division } = require('../src/gridAtlas/geography')
+  const { pixel } = require('../src/gridAtlas/terrain.js')
+  for (const {name, point, projection} of national) {
+    if (!name) continue
+    const p = division(name).properties
+    const [lon,lat] = p.centroid || p.center
+    const [u,v] = pixel(projection,point[0]-380,(318-point[1])/Math.cos(tilt))
+    const x = (lon+180)/360*8192-22*256
+    const y = (1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*4096-10*256
+    assert.ok(Math.hypot(u-x,v-y)<.1,name)
+  }
+})
+
+test('线路演示只连接有设备的区域，告警只点亮目标入线', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { corridors } = require('../src/gridAtlas/network.js')
+  const areas = ['甲','乙','丙','丁'].map((name,index)=>({name,point:[index*10,1]}))
+  const totals = {甲:1,丙:2,丁:1}
+  for(const target of ['甲','丙','丁','乙','']){
+    const lines = corridors(areas,totals,target)
+    assert.equal(lines.length,2)
+    assert.equal(lines.filter(l=>l.alarm).length,totals[target]?1:0)
+    for(const line of lines){
+      assert.ok(line.from!==1 && line.to!==1 && line.from!==line.to)
+      assert.equal(line.alarm,areas[line.to].name===target)
+    }
+  }
+  assert.deepEqual(corridors(areas,{甲:1},'甲'),[])
+})
+
+test('连续慢帧触发降档，后台暂停不计入，稳定后缓慢恢复分辨率', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { quality } = require('../src/gridAtlas/resolution.js')
+  const sample=quality(2)
+  let now=0
+  sample(now)
+  function run(count,ms){
+    const levels=[]
+    for(let i=0;i<count;i++){
+      now+=ms
+      const ratio=sample(now)
+      if(ratio) levels.push(ratio)
+    }
+    return levels
+  }
+  assert.deepEqual(run(90,1000),[])
+  assert.deepEqual(run(45,32),[1.6])
+  assert.deepEqual(run(179,16),[])
+  assert.deepEqual(run(1,16),[1.75])
+  assert.equal(run(900,32).at(-1),.8)
+})
+
+test('站内仿真只响应告警中明确的单路标识', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { circuitOf } = require('../src/gridAtlas/network.js')
+  assert.equal(circuitOf(null),0)
+  assert.equal(circuitOf({alertType:'主变压器 01'}),0)
+  assert.equal(circuitOf({alertType:'Ⅰ路过流'}),1)
+  assert.equal(circuitOf({alertType:'Ⅱ路过流'}),2)
+  assert.equal(circuitOf({alertType:'Ⅰ路与Ⅱ路告警'}),0)
+})

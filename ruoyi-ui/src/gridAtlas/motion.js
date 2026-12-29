@@ -1,3 +1,4 @@
+import { quality } from './resolution'
 import * as T from 'three'
 
 export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -5,6 +6,7 @@ export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)
 // All view changes and inertia share a single draw per browser frame.
 export function navigation(view) {
   const { controls, camera, renderer, scene } = view
+  const adapt = quality(renderer.getPixelRatio())
   let queued = 0
   let visible = true
   const invalidate = () => {
@@ -17,6 +19,8 @@ export function navigation(view) {
     if (view.tween) advance(view, time)
     const moving = controls.update(view.turn(time))
     if (view.animate) view.animate(time)
+    const ratio = adapt(time)
+    if (ratio) renderer.setPixelRatio(ratio)
     renderer.render(scene, camera)
     queued = 0
     if (view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
@@ -32,6 +36,14 @@ export function navigation(view) {
     if (visible) invalidate()
   })
   observer.observe(view.canvas)
+  view.arrive = () => {
+    view.arriving = false
+    if (reduced()) return
+    const goal = target(view, true)
+    apply(view, goal.center, new T.Vector3(0.09, 1, 0.48).normalize(), goal.distance * 1.29)
+    view.tween = { goal, start: startPose(view, goal), groups: [], autoCamera: true, time: performance.now() }
+    invalidate()
+  }
   view.invalidate = invalidate
   view.stop = () => {
     observer.disconnect()
@@ -114,7 +126,12 @@ function advance(view, time) {
   if (autoCamera) {
     const turn = new T.Quaternion().slerp(start.rotation, weight)
     const center = start.center.clone().lerp(goal.center, weight)
-    apply(view, center, start.dir.clone().applyQuaternion(turn), T.MathUtils.lerp(start.distance, goal.distance, weight))
+    apply(
+      view,
+      center,
+      start.dir.clone().applyQuaternion(turn),
+      T.MathUtils.lerp(start.distance, goal.distance, weight)
+    )
   }
   if (t >= 1) view.tween = null
 }

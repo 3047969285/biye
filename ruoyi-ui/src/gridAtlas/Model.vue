@@ -11,6 +11,13 @@
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
       <p v-else-if="!parts.length">正在装配模型…</p>
+      <button
+        v-if="expanded && yard && stationAlert"
+        class="station-alert"
+        @click="$emit('trace-station', stationAlert)"
+      >
+        ● {{ stationAlert.alertType || '设备告警' }} ↗
+      </button>
       <div v-if="expanded && yard && parts.length" class="sim">
         <button :aria-pressed="playing" @click="run">{{ playing ? '停止仿真' : '运行仿真' }}</button>
         <template v-if="playing">
@@ -92,6 +99,7 @@
   </section>
 </template>
 <script>
+import { circuitOf } from './network'
 import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
@@ -101,6 +109,7 @@ export default {
     presenting: Boolean,
     identity: String,
     alert: Object,
+    stationAlert: Object,
     kind: String,
     expanded: Boolean,
     title: String
@@ -151,6 +160,9 @@ export default {
     }
   },
   watch: {
+    stationAlert(alert) {
+      this.viewer?.warn(circuitOf(alert))
+    },
     operating() {
       this.present()
     },
@@ -296,6 +308,7 @@ export default {
       if (this.kind && this.viewer) {
         this.parts = this.viewer.load(this.kind)
         if (this.yard) {
+          this.viewer.warn(circuitOf(this.stationAlert))
           this.run()
           this.$emit(
             'yard-types',
@@ -522,6 +535,17 @@ button[aria-pressed='true'] {
 }
 summary {
   cursor: pointer;
+}
+.station-alert {
+  position: absolute;
+  top: 6px;
+  right: 4%;
+  max-width: 92%;
+  padding: 9px 15px;
+  border-radius: 20px;
+  color: #ffbd77;
+  background: #301e18eb;
+  font-size: 18px;
 }
 .sim,
 .slice {

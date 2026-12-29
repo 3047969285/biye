@@ -59,3 +59,9 @@ npm run dev
 ```
 
 先检查登录和设备列表请求，再分别验证 AI 与预测功能。AI 对话依赖模型配置，风电预测还需要 Java 端能访问对应的 Python 服务。前端生产构建命令为 `npm run build:prod`。
+
+### 三维大屏地形与仿真
+
+地形使用 [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) 的 Terrarium 第 5 级瓦片（x 22–28，y 10–15）。离线高程图每级 32 米，负高程归零，显示时夸张垂直比例。城市层级为同源概览，不能用于测绘或工程计算。[数据来源及署名](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)包括 USGS 的 GMTED2010、SRTM 和 NOAA 的 ETOPO1。
+
+跨区线路按有设备的区域生成演示连接，流向为动画示意。告警颜色跟随当前设备未关闭的告警，仅用于追踪关联区域，不能据此判断实际输电方向或线路故障。站内场景沿用双路仿真，未绑定实际间隔与现场控制。

@@ -86,6 +86,7 @@
       <GridMap
         v-if="!expanded"
         :counts="counts"
+        :incident="incident"
         :orientations="mapViews"
         @orientation="rememberView"
         :selected="selectedRegion"
@@ -97,6 +98,12 @@
         @station="openStation"
       />
       <Model
+        :station-alert="
+          kind === 'yard' && incident && site && incident.site === site && regional.includes(device)
+            ? incident.alert
+            : null
+        "
+        @trace-station="trace"
         @yard-types="yardTypes = $event"
         v-show="expanded || !!visible.length || !ready"
         ref="model"
@@ -253,6 +260,15 @@ export default {
     },
     records() {
       return this.devices.map((d) => ({ d, ...locate(d.location) }))
+    },
+    incident() {
+      const device = this.device
+      if (!device || device.deviceId == null || !this.alerts) return null
+      const alert = this.alerts.find(
+        (a) => String(a.deviceId) === String(device.deviceId) && [1, 3].includes(Number(a.status))
+      )
+      if (!alert) return null
+      return { ...locate(device.location), alert }
     },
     selectedRegion() {
       return this.device ? province(this.device.location) : ''

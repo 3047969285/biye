@@ -54,24 +54,39 @@ function overlay(view) {
     const offset = selected ? selected.position.z * m[9] * z : 0
     lifted.setAttribute('transform', 'matrix(' + [a, b, c, d, tx, ty - offset].join(' ') + ')')
   }
+  const arcs = svg.querySelectorAll('g[data-route]')
+  const projected = []
   const labels = svg.querySelectorAll('g[role="button"]')
   for (const pin of labels) {
     const mesh = group.children[pin.dataset.index]
     if (!mesh) continue
     const [x, y] = mesh.userData.point
-    const lift = mesh.position.z * z
+    const lift = (mesh.position.z + (mesh.userData.altitude || 0)) * z
     const px = a * x + c * y + tx + m[8] * lift
     const py = b * x + d * y + ty - m[9] * lift
+    projected[pin.dataset.index] = [px, py]
     const tag = pin.lastElementChild
     if (tag?.classList.contains('tag')) positionTag(tag, px, py)
     pin.setAttribute('transform', 'translate(' + px + ' ' + py + ')')
+  }
+  for (const arc of arcs) {
+    const source = projected[arc.dataset.route],
+      end = projected[arc.dataset.end]
+    if (!source || !end) continue
+    const [x, y] = source,
+      [u, v] = end
+    const altitude = Math.min(140, Math.hypot(x - u, y - v) * 0.64)
+    const bend = T.MathUtils.clamp((y - v) * 0.38, -75, 75)
+    const path =
+      'M' + x + ' ' + y + ' Q' + ((x + u) / 2 + bend) + ' ' + ((y + v) / 2 - altitude * m[9]) + ' ' + u + ' ' + v
+    for (const stroke of arc.children) stroke.setAttribute('d', path)
   }
 }
 
 function update(view, now) {
   const still = reduced()
   const t = still || !view.duration ? 1 : T.MathUtils.clamp((now - view.start) / view.duration, 0, 1)
-  const k = t * t * (3 - 2 * t)
+  const k = T.MathUtils.smootherstep(t, 0, 1)
   const { group, camera, from, goal } = view
   group.rotation.set(-T.MathUtils.lerp(from.pitch, goal.pitch, k), 0, T.MathUtils.lerp(from.yaw, goal.yaw, k))
   group.position.set(goal.x * k, T.MathUtils.lerp(11, goal.y, k), 0)
@@ -134,7 +149,7 @@ export function mapCamera(view) {
       const yaw = group.rotation.z,
         pitch = -group.rotation.x
       const target = new T.Vector3(x - 380, (318 - y) / cosine, 0).applyEuler(group.rotation)
-      aim(yaw, pitch, 255, -target.x, -target.y, camera.zoom * 1.68)
+      aim(yaw, pitch, 420, -target.x, -target.y, camera.zoom * 1.68)
     }
   }
 }

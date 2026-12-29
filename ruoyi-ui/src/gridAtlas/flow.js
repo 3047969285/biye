@@ -26,9 +26,9 @@ function conductor(x) {
 
 export function flow(view) {
   const time = { value: 0 }
-  const circuits = bays.map((x) => {
+  const circuits = bays.map((x, i) => {
     const material = new T.ShaderMaterial({
-      uniforms: { time, energized: { value: 1 } },
+      uniforms: { time, warning: { value: view.warning === i + 1 ? 1 : 0 }, energized: { value: 1 } },
       vertexShader: `
         varying float distanceAlong;
         void main(){
@@ -36,12 +36,12 @@ export function flow(view) {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
         }`,
       fragmentShader: `
-        uniform float time,energized;
+        uniform float time,energized,warning;
         varying float distanceAlong;
         void main(){
           float wave = fract((distanceAlong - time*1.9)/2.65);
           float peak = smoothstep(.42,.94,wave)*(1.-smoothstep(.94,1.,wave));
-          vec3 live = mix(vec3(.015,.59,.68),vec3(.95,1.,1.),peak);
+          vec3 live = mix(mix(vec3(.015,.59,.68),vec3(1.,.34,.035),warning),vec3(.95,1.,1.),peak);
           gl_FragColor=vec4(mix(vec3(.33,.39,.48),live,energized),1.);
         }`
     })
@@ -51,6 +51,12 @@ export function flow(view) {
   })
   const fixed = reduced()
   const devices = yardMotion(view.root, circuits, fixed)
+  view.indicate = (branch) => {
+    circuits.forEach((mesh, i) => {
+      mesh.material.uniforms.warning.value = branch === i + 1 ? 1 : 0
+    })
+    view.invalidate()
+  }
   view.feed = (mode) => {
     devices.select(mode)
     view.invalidate()
@@ -63,6 +69,7 @@ export function flow(view) {
       mesh.material.dispose()
     }
     devices.restore()
+    view.indicate = null
     view.feed = null
   }
   return fixed
