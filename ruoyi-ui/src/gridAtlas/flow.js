@@ -1,7 +1,7 @@
-import { fans } from './fans'
+import { yardMotion } from './yardMotion'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { bays, phases, span } from './routes'
+import { bays, phases, wires } from './routes'
 import { reduced } from './motion'
 
 // Distance coordinates keep the pulses continuous across successive spans.
@@ -9,9 +9,9 @@ function conductor(x) {
   const tubes = []
   for (const p of phases) {
     let distance = 0
-    for (const points of span(x, p)) {
+    for (const points of wires(x, p)) {
       const path = new T.CatmullRomCurve3(points.map((v) => new T.Vector3(...v)))
-      const tube = new T.TubeGeometry(path, 24, 0.061, 6)
+      const tube = new T.TubeGeometry(path, points.length * 2, 0.039, 6)
       const uv = tube.attributes.uv
       const length = path.getLength()
       for (let i = 0; i < uv.count; i++) uv.setX(i, distance + uv.getX(i) * length)
@@ -19,7 +19,9 @@ function conductor(x) {
       tubes.push(tube)
     }
   }
-  return mergeGeometries(tubes)
+  const merged = mergeGeometries(tubes)
+  tubes.forEach((tube) => tube.dispose())
+  return merged
 }
 
 export function flow(view) {
@@ -39,7 +41,7 @@ export function flow(view) {
         void main(){
           float wave = fract((distanceAlong - time*1.9)/2.65);
           float peak = smoothstep(.42,.94,wave)*(1.-smoothstep(.94,1.,wave));
-          vec3 live = mix(vec3(.02,.79,.8),vec3(.95,1.,1.),peak);
+          vec3 live = mix(vec3(.015,.59,.68),vec3(.95,1.,1.),peak);
           gl_FragColor=vec4(mix(vec3(.33,.39,.48),live,energized),1.);
         }`
     })
@@ -47,28 +49,25 @@ export function flow(view) {
     view.scene.add(mesh)
     return mesh
   })
-  const spin = fans(view.root)
-  let selected = 0
+  const fixed = reduced()
+  const devices = yardMotion(view.root, circuits, fixed)
   view.feed = (mode) => {
-    selected = mode
-    circuits.forEach((mesh, i) => {
-      mesh.material.uniforms.energized.value = Number(mode === 0 || mode === i + 1)
-    })
+    devices.select(mode)
     view.invalidate()
   }
+  view.feed(0)
   view.restore = () => {
     for (const mesh of circuits) {
       view.scene.remove(mesh)
       mesh.geometry.dispose()
       mesh.material.dispose()
     }
-    spin(0)
+    devices.restore()
     view.feed = null
   }
-  return reduced()
+  return fixed
     ? null
     : (elapsed) => {
-        time.value = elapsed
-        spin(elapsed * 3.1, selected)
+        time.value = devices.advance(elapsed)
       }
 }

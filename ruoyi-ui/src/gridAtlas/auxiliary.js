@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // 保留装配姿态，动画只写实例矩阵，不改动共享几何体。
-function movingInstances(mesh, type) {
+function movingInstances(mesh, type, supply) {
   const tower = type === 'tower'
   const original = []
   const position = new T.Vector3()
@@ -23,6 +23,10 @@ function movingInstances(mesh, type) {
       if (tower) {
         rotation.setPosition(x * (1 - cos) + pivot * sin, pivot * (1 - cos) - x * sin, 0)
         temp.multiplyMatrices(rotation, pose)
+      } else if (supply && mesh.userData.branches?.[i]) {
+        const level = supply[mesh.userData.branches[i] - 1].value
+        rotation.makeRotationZ(level * angle + (1 - level) * 0.95)
+        temp.multiplyMatrices(pose, rotation)
       } else temp.multiplyMatrices(pose, rotation)
       mesh.setMatrixAt(i, time ? temp : pose)
     })
@@ -81,7 +85,7 @@ export function auxiliary(view, type) {
   view.root.traverse((mesh) => {
     if (!mesh.isInstancedMesh) return
     if ((mesh.name === '表针' && type !== 'gis') || mesh.name === '悬垂绝缘子串') {
-      const move = movingInstances(mesh, type)
+      const move = movingInstances(mesh, type, view.supply)
       steps.push(move)
       restore.push(() => move(0))
     }

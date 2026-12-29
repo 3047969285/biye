@@ -1,0 +1,69 @@
+import * as T from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+
+const animated = new Set(['表针', '通信指示灯', '轴流风扇叶片', '悬垂绝缘子串', '光伏电池串'])
+
+// 地坪碎石使用世界尺度的程序纹理，无外部贴图和逐帧上传。
+function gravel(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec2 yardUv;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nyardUv = position.xz;')
+    shader.fragmentShader =
+      'varying vec2 yardUv;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+       vec2 p = floor(yardUv * 24.);
+       float grain = fract(52.982 * fract(dot(p, vec2(.06711,.00584))));
+       float amount = 1. - smoothstep(.027,.09,length(fwidth(yardUv)));
+       diffuseColor.rgb *= .88 + (grain - .5) * .56 * amount;`
+      )
+  }
+}
+
+function collect(mesh, batches) {
+  const { material, geometry } = mesh
+  if (material.color.getHex() === 0x767d79) {
+    gravel(material)
+    return
+  }
+  if (animated.has(mesh.name) || mesh.count > 30) return
+  const key = material.metalness + '/' + material.roughness
+  if (!batches.has(key)) batches.set(key, [])
+  const transform = new T.Matrix4()
+  const colors = new Float32Array(geometry.attributes.position.count * 3)
+  for (let i = 0; i < colors.length; i += 3) material.color.toArray(colors, i)
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, transform)
+    const copy = geometry.clone().applyMatrix4(transform)
+    copy.setAttribute('color', new T.BufferAttribute(colors, 3))
+    batches.get(key).push(copy)
+  }
+  mesh.removeFromParent()
+  mesh.dispose()
+}
+
+// 在单个设备内合批，点击仍能定位到原来的设备。高重复数的构件保留实例化。
+export function batchYard(root) {
+  for (const group of root.children) {
+    const type = group.userData.type
+    const batches = new Map()
+    for (const child of [...group.children]) {
+      if (child.isInstancedMesh) collect(child, batches)
+      else if (!['操动机构与连杆', '隔离刀闸', '动静触头与喷口'].includes(child.name)) {
+        for (const mesh of [...child.children]) collect(mesh, batches)
+      }
+    }
+    for (const [key, copies] of batches) {
+      const [metalness, roughness] = key.split('/').map(Number)
+      const material = new T.MeshStandardMaterial({ vertexColors: true, metalness, roughness })
+      const merged = mergeGeometries(copies)
+      copies.forEach((copy) => copy.dispose())
+      const mesh = new T.Mesh(merged, material)
+      mesh.name = type || group.name
+      group.add(mesh)
+    }
+  }
+  return root
+}

@@ -295,11 +295,13 @@ export default {
       this.explode = false
       if (this.kind && this.viewer) {
         this.parts = this.viewer.load(this.kind)
-        if (this.yard)
+        if (this.yard) {
+          this.run()
           this.$emit(
             'yard-types',
             this.yardTypes.map((p) => [p.type, this.label(p.type)])
           )
+        }
         this.enterModel()
       } else if (this.viewer) this.viewer.run(null)
       this.present()
@@ -603,7 +605,7 @@ summary {
 }
 .stationView {
   display: block;
-  margin-right: 12%;
+  margin-right: 2%;
 }
 .stationView .frame {
   height: 100%;

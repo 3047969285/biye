@@ -26,7 +26,7 @@ function checkHub(root) {
   }
 }
 
-test('各设备预览可重复运行并精确复位，叶片旋转不偏心', { skip: !registerHooks }, (t) => {
+function resolveScene(t) {
   // Node 原生加载 Vue 工程中省略扩展名的局部依赖。
   const hooks = registerHooks({
     resolve(name, context, next) {
@@ -37,6 +37,10 @@ test('各设备预览可重复运行并精确复位，叶片旋转不偏心', { 
     }
   })
   t.after(() => hooks.deregister())
+}
+
+test('各设备预览可重复运行并精确复位，叶片旋转不偏心', { skip: !registerHooks }, (t) => {
+  resolveScene(t)
   const { builders } = require('../src/gridAtlas/yard.js')
   const { assembly } = require('../src/gridAtlas/kit.js')
   const { preview, stopPreview } = require('../src/gridAtlas/dynamics.js')
@@ -55,4 +59,46 @@ test('各设备预览可重复运行并精确复位，叶片旋转不偏心', { 
       assert.ok(result.every((v, j) => Math.abs(v - initial[j]) < 1e-6), previewKind)
     }
   }
+})
+
+test('整站分路切换保持独立，半程反选可恢复，静态模式直接到指定位置', { skip: !registerHooks }, (t) => {
+  resolveScene(t)
+  const { yard } = require('../src/gridAtlas/yard.js')
+  const { yardMotion } = require('../src/gridAtlas/yardMotion.js')
+  const root = yard()
+  const initial = state(root)
+  const supply = [{ value: 1 }, { value: 1 }]
+  const circuits = supply.map((energized) => ({ material: { uniforms: { energized } } }))
+  const motion = yardMotion(root, circuits, false)
+  const blades = root.children.filter((g) => g.userData.type === 'disconnect')
+  const arm = blades.map((g) => g.getObjectByName('隔离刀闸').children[1])
+  const pose = (i) => Array.from(arm[i].instanceMatrix.array)
+  const closed = pose(0)
+  let elapsed = 0
+  function advance(count) {
+    for (let i = 0; i < count; i++) {
+      elapsed += 0.05
+      motion.advance(elapsed)
+    }
+  }
+  motion.select(1)
+  advance(12)
+  assert.deepEqual(supply.map((s) => s.value), [1, 0])
+  assert.deepEqual(pose(1), closed)
+  advance(11)
+  assert.notDeepEqual(pose(1), closed)
+  assert.deepEqual(pose(0), closed)
+  motion.select(2)
+  advance(46)
+  assert.deepEqual(supply.map((s) => s.value), [0, 1])
+  assert.deepEqual(pose(1), closed)
+  assert.notDeepEqual(pose(0), closed)
+  motion.restore()
+  assert.ok(state(root).every((value, i) => value === initial[i]))
+  const still = yardMotion(root, circuits, true)
+  still.select(1)
+  assert.deepEqual(supply.map((s) => s.value), [1, 0])
+  assert.notDeepEqual(pose(1), closed)
+  still.restore()
+  assert.ok(state(root).every((value, i) => value === initial[i]))
 })

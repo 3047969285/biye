@@ -1,13 +1,14 @@
+import { details } from './siteDetails'
 import { silver, iron, ice, dark, teal, blue, X } from './kit'
 
 const concrete = 0x96a0aa
 const steel = 0x839aaa
 const zinc = 0xc1c9c9
-import { bays, phases, span } from './routes'
+import { bays, phases, wires } from './routes'
 
 function perimeter({ box }) {
   box(iron, [0, -0.35, 0], [18.2, 0.55, 12.8], 0.12)
-  box(0x59656c, [0, -0.08, 0], [18, 0.16, 12.6], 0)
+  box(0x767d79, [0, -0.08, 0], [18, 0.16, 12.6], 0)
   for (const s of [-1, 1]) {
     for (let i = 0; i <= 30; i++) {
       const x = -8.85 + i * 0.59
@@ -16,6 +17,7 @@ function perimeter({ box }) {
     for (let i = -10; i <= 10; i++) box(steel, [s * 8.85, 0.26, i * 0.59], [0.039, 0.54, 0.039], 0)
     for (const y of [0.1, 0.3, 0.49]) {
       box(zinc, [s * 8.85, y, 0], [0.028, 0.028, 12.36], 0)
+      if (s < 0) continue
       box(zinc, [-2.52, y, 6.18], [12.66, 0.028, 0.028], 0)
       box(zinc, [7.23, y, 6.18], [3.24, 0.028, 0.028], 0)
       box(zinc, [0, y, -6.18], [17.7, 0.028, 0.028], 0)
@@ -23,11 +25,11 @@ function perimeter({ box }) {
   }
   for (const x of [3.76, 5.63]) box(concrete, [x, 0.43, 6.17], [0.17, 0.86, 0.17])
   for (const x of [4.66, -6.25]) {
-    box(0x45525e, [x, 0.013, 0], [1.49, 0.026, 12.26], 0)
+    box(0x303a40, [x, 0.013, 0], [1.49, 0.026, 12.26], 0)
     for (const d of [-0.67, 0.67]) box(ice, [x + d, 0.031, 0], [0.025, 0.008, 12.26], 0)
   }
   for (const z of [4.91, -5.48]) {
-    box(0x45525e, [-0.82, 0.04, z], [12.42, 0.018, 1.32], 0)
+    box(0x303a40, [-0.82, 0.04, z], [12.42, 0.018, 1.32], 0)
     for (let i = 0; i < 16; i++) box(ice, [-6.27 + 0.73 * i, 0.054, z], [0.35, 0.01, 0.029], 0)
   }
 }
@@ -84,49 +86,19 @@ function rails(kit, z) {
 
 function conductors({ tube, cyl, box }, x, p) {
   const a = x + p
-  const [feed, line, drop] = span(x, p)
-  tube(silver, feed, x < 0 ? 0.019 : 0.018)
-  tube(zinc, line, 0.022)
-  tube(silver, drop, 0.019)
-  tube(
-    silver,
-    [
-      [a, 2.58, -3.16],
-      [a, 1.91, -3.47],
-      [a, 1.635, -3.46]
-    ],
-    0.017
-  )
-  tube(
-    silver,
-    [
-      [a, 2.54, -1.87],
-      [a + 0.18, 2.16, -1.52],
-      [a, 2.372, -1.19]
-    ],
-    0.018
-  )
+  for (const points of wires(x, p)) tube(silver, points, 0.023)
   tube(
     zinc,
     [
-      [a, 2.68, 1.44],
-      [a, 2, 1.31],
-      [a, 1.21, 1.03]
+      [a, 2.82, 0.28],
+      [a, 2, 0.98],
+      [a, 1.277, 1.03]
     ],
-    0.014
+    0.016
   )
   box(concrete, [a, 0.115, -0.14], [0.6, 0.23, 0.65])
   cyl(steel, [a, 0.49, -0.14], 0.084, 0.56)
   box(steel, [a, 0.8, -0.14], [0.56, 0.07, 0.53])
-  tube(
-    silver,
-    [
-      [a, 2.82, 0.28],
-      [a, 2.17, 0.21],
-      [a, 1.562, -0.14]
-    ],
-    0.016
-  )
 }
 
 function bay(kit, x) {
@@ -146,6 +118,7 @@ export function grounds(kit) {
   kit.part('场地与母线', '教学场景', [0, 0, 0])
   perimeter(kit)
   building(kit)
+  details(kit)
   for (const z of [-4.19, 0.28]) rails(kit, z)
   for (const x of bays) bay(kit, x)
   kit.box(0xadaca9, [-1, 1.58, 2.59], [0.16, 3.16, 3.29])

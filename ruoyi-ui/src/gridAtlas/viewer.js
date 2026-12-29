@@ -204,7 +204,8 @@ function bindPick(view) {
           (!view.shell || h.object.parent.userData.internal)
       )
     if (!hit || view.piece) return
-    const group = hit.object.parent
+    let group = hit.object.parent
+    while (view.yard && group.parent !== view.root) group = group.parent
     const index = view.root.children.indexOf(group)
     if (index !== view.active) return choose(index)
     const before = group.children.slice(0, group.children.indexOf(hit.object))

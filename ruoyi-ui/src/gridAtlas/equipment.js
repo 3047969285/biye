@@ -129,7 +129,8 @@ export function gis(kit) {
         )
     }
     for (const x of [-1.56, -0.68, 0.68, 1.56]) {
-      put('gisFlange', () => flange(0.427, 0.21, 0.09, 12), blue, [x, -0.31, z], X, '气室法兰')
+      if (kit.compact) cyl(blue, [x, -0.31, z], 0.427, 0.09, X)
+      else put('gisFlange', () => flange(0.427, 0.21, 0.09, 12), blue, [x, -0.31, z], X, '气室法兰')
       for (let i = 0; i < 12; i++)
         cyl(
           iron,
@@ -147,14 +148,10 @@ export function gis(kit) {
   for (const z of [-0.85, 0, 0.85]) for (const x of [-1.15, 1.15]) post(kit, x, z, 0.62, 9)
   part('操作机构箱', '集中安装驱动和控制元件。', [1.5, 0, 1.25])
   box(blue, [0, 0.13, 1.36], [1.05, 1.52, 0.42])
-  if (kit.compact) {
-    for (let i = 0; i < 3; i++) cyl([teal, gold, ice][i], [i * 0.24 - 0.24, 0.49, 1.59], 0.06, 0.09, Z)
-  } else {
-    dial(kit, 0, 0.415, 1.59, 0.235)
-    box(dark, [0, -0.127, 1.59], [0.76, 0.27, 0.05])
-    lamp(put, [-0.237, -0.127, 1.622], 0.058)
-    for (const x of [0, 0.237]) cyl(x ? gold : ice, [x, -0.127, 1.62], 0.053, 0.027, Z)
-  }
+  dial(kit, 0, 0.415, 1.59, 0.235)
+  box(dark, [0, -0.127, 1.59], [0.76, 0.27, 0.05])
+  lamp(put, [-0.237, -0.127, 1.622], 0.058)
+  for (const x of [0, 0.237]) cyl(x ? gold : ice, [x, -0.127, 1.62], 0.053, 0.027, Z)
 }
 
 export function instrument(kit) {
@@ -162,10 +159,8 @@ export function instrument(kit) {
   part('底座与二次端子箱', '二次侧信号由端子箱引出。', [0, -1, 0])
   box(iron, [0, -1.36, 0], [1.44, 0.19, 1.15])
   box(blue, [0, -1.12, 0.49], [0.73, 0.48, 0.32])
-  if (!kit.compact) {
-    dial(kit, 0, -1.115, 0.672, 0.197)
-    for (const x of [-0.27, 0.27]) cyl(gold, [x, -1.09, 0.68], 0.052, 0.08, Z)
-  }
+  dial(kit, 0, -1.115, 0.672, 0.197)
+  for (const x of [-0.27, 0.27]) cyl(gold, [x, -1.09, 0.68], 0.052, 0.08, Z)
   part('绝缘支柱', '在一次导体与底座之间提供绝缘。', [-1, 0, 0])
   post(kit, 0, 0, -1.22, 17)
   part('顶部金属罩', '包覆电流互感器的测量组件。', [0, 1.25, 0])
@@ -179,6 +174,7 @@ export function instrument(kit) {
   part('一次导杆', '一次电流经导杆穿过环形铁芯。', [1, 0, 0])
   cyl(copper, [0, 0.98, 0], 0.11, 2.08, X)
   for (const x of [-0.9, 0.9]) box(gold, [x, 1.12, 0], [0.3, 0.27, 0.22])
+  if (kit.compact) return
   part('测量铁芯与绕组', '环形测量组件耦合一次电流。', [0, 0, 1.22])
   put('core', () => new T.TorusGeometry(0.27, 0.083, 16, 56), iron, [0, 0.98, 0], [0, Math.PI / 2, 0])
   for (let j = 0; j < 28; j++) {
@@ -196,13 +192,11 @@ export function instrument(kit) {
 export function arrester({ part, box, put, cyl, compact }) {
   part('安装底座', '支撑避雷器本体。', [0, -1, 0])
   box(iron, [0, -1.37, 0], [0.91, 0.14, 0.91])
-  if (!compact) {
-    for (const x of [-0.35, 0.35])
-      for (const z of [-0.35, 0.35]) cyl(silver, [x, -1.277, z], 0.04, 0.062, undefined, 0.04, 6)
-    part('泄漏电流监测器', '表针示意正常运行时的微小泄漏电流变化，不代表实测值。', [0.72, 0, 0.64])
-    box(iron, [0, -1.09, 0.353], [0.39, 0.43, 0.118])
-    dial({ box, cyl, put }, 0, -1.09, 0.428, 0.182)
-  }
+  for (const x of [-0.35, 0.35])
+    for (const z of [-0.35, 0.35]) cyl(silver, [x, -1.277, z], 0.04, 0.062, undefined, 0.04, 6)
+  part('泄漏电流监测器', '表针示意正常运行时的微小泄漏电流变化，不代表实测值。', [0.72, 0, 0.64])
+  box(iron, [0, -1.09, 0.353], [0.39, 0.43, 0.118])
+  dial({ box, cyl, put }, 0, -1.09, 0.428, 0.182)
   part('复合外套', '伞裙增加表面绝缘路径。', [-0.8, 0, 0])
   if (compact) {
     cyl(iron, [0, 0, 0], 0.104, 2.5)
@@ -265,9 +259,8 @@ export function storage({ part, box, cyl, put, compact }) {
       box(iron, [s * 0.59, y, 0], [1.1, 0.306, 1.07])
       box(blue, [s * 0.59, y, 0.55], [1.06, 0.28, 0.048])
       for (let j = 0; j < 8; j++) box(dark, [s * 0.59 - 0.28 + j * 0.06, y, 0.58], [0.029, 0.14, 0.01], 0)
-      if (compact) cyl(teal, [s * 0.59 + 0.38, y, 0.59], 0.04, 0.04, Z)
-      else {
-        lamp(put, [s * 0.59 + 0.38, y, 0.59], 0.04)
+      lamp(put, [s * 0.59 + 0.38, y, 0.59], 0.04)
+      if (!compact) {
         for (const dx of [-0.43, 0.255]) box(silver, [s * 0.59 + dx, y, 0.616], [0.045, 0.197, 0.088])
       }
     }

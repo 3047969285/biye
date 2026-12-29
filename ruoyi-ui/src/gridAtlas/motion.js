@@ -46,18 +46,23 @@ function target(view, reset) {
   const bounds = new T.Box3()
   for (const g of root.children) if (g.visible) bounds.expandByObject(g)
   const size = bounds.getSize(new T.Vector3())
-  const home = view.yard ? new T.Vector3(2.9, 7, 8) : new T.Vector3(4, 2.6, 7)
+  const home = view.yard ? new T.Vector3(2.15, 7.7, 8) : new T.Vector3(4, 2.6, 7)
   const dir = reset ? home : camera.position.clone().sub(controls.target)
-  const width = (size.x + 0.36 * size.z) / camera.aspect
-  const height = size.y + (view.yard ? 0.55 : 0.34) * size.z
-  const distance = Math.max(width, height) * (view.yard ? 1.79 : 1.96) + size.z * 0.18
+  const width = (size.x + (view.yard ? 0.43 : 0.36) * size.z) / camera.aspect
+  const height = size.y + (view.yard ? 0.88 : 0.34) * size.z
+  const distance = Math.max(width, height) * (view.yard ? 1.61 : 1.96) + size.z * 0.18
   if (!view.yard && view.active === null && !view.inside) {
     // 用默认俯视角下的投影高度定位底座，避免高柜穿过光圈。
     const projected = (0.95 * size.y + 0.28 * size.z) / (2 * distance * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
     const offset = T.MathUtils.clamp(42 - projected * 50, 3, 23)
     view.canvas.parentElement.style.setProperty('--base-offset', offset + '%')
   }
-  return { center: bounds.getCenter(new T.Vector3()), dir: dir.normalize(), distance }
+  const center = bounds.getCenter(new T.Vector3())
+  if (view.yard) {
+    center.y -= 2.22
+    center.z += 0.45
+  }
+  return { center, dir: dir.normalize(), distance }
 }
 
 function apply(view, center, dir, distance) {
