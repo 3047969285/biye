@@ -72,7 +72,7 @@
             :data-index="areas.indexOf(a)"
             :key="'pin' + a.code"
             :transform="'translate(' + a.point + ')'"
-            :class="{ alarm: a.name === destination }"
+            :class="{ alarm: destinations.has(a.name) }"
             role="button"
             tabindex="0"
             :aria-label="a.name + ' ' + (totals[a.name] || 0) + ' 台'"
@@ -91,7 +91,7 @@
               <ellipse rx="11" ry="5" class="ring" fill="none" stroke="#8affee" />
               <path d="M-3 0L-9 -28H9L3 0Z" fill="url(#beam)" />
               <path d="M0 0V-18" stroke="#deffff" stroke-width="1.5" />
-              <circle v-if="a.name === destination" r="15" fill="none" stroke="#ffac56" stroke-width="2" />
+              <circle v-if="destinations.has(a.name)" r="15" fill="none" stroke="#ffac56" stroke-width="2" />
               <circle cy="-18" r="3" fill="#efffff" />
               <circle r="4.6" fill="#4affa9" stroke="#fff" stroke-width="2" />
             </g>
@@ -125,7 +125,7 @@
         v-for="name in stations"
         :key="'site' + name"
         class="station"
-        :class="{ fault: incident && incident.region === region && incident.city === city && incident.site === name }"
+        :class="{ fault: faultSites.has(name) }"
         @click="enter(name)"
       >
         <i class="el-icon-office-building" />{{ name }} <i class="el-icon-right" />
@@ -152,7 +152,7 @@ async function districts(code) {
 
 export default {
   props: {
-    incident: Object,
+    events: Array,
     orientations: Map,
     counts: Object,
     selected: String,
@@ -173,13 +173,19 @@ export default {
     single: false
   }),
   computed: {
-    destination() {
-      if (!this.incident) return ''
-      if (!this.region) return this.incident.region
-      return this.incident.region === this.region ? this.incident.city : ''
+    destinations() {
+      const set = new Set()
+      for (const e of this.events) {
+        if (!this.region && e.region) set.add(e.region)
+        else if (this.region && e.region === this.region && e.city) set.add(e.city)
+      }
+      return set
+    },
+    faultSites() {
+      return new Set(this.events.filter((e) => e.region === this.region && e.city === this.city).map((e) => e.site))
     },
     links() {
-      return this.single ? [] : corridors(this.areas, this.totals, this.destination)
+      return this.single ? [] : corridors(this.areas, this.totals, this.destinations)
     },
     towns() {
       return [...new Set(this.records.map((r) => r.city).filter(Boolean))]

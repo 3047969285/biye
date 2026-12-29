@@ -1,6 +1,7 @@
 package com.ruoyi.system.service.impl;
 
 import com.ruoyi.system.mapper.EqDeviceMapper;
+import com.ruoyi.system.mapper.EqAlertRecordMapper;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.io.Resources;
 import org.apache.ibatis.mapping.Environment;
@@ -140,5 +141,25 @@ public class DeviceDashboardTest {
         assertEquals(1, ((Number) device.get("totalCount")).intValue());
         assertEquals(0, ((Number) ((Map<?, ?>) device.get("tableCounts")).get("eq_prediction")).intValue());
         assertEquals(List.of("eq_prediction"), result.get("unavailableTables"));
+    }
+
+    /** 全网查询仅含在册设备的未关闭告警 */
+    @Test
+    public void activeAlertsAcrossDevices() throws Exception {
+        Configuration config = session.getConfiguration();
+        String resource = "mapper/system/EqAlertRecordMapper.xml";
+        try (InputStream xml = Resources.getResourceAsStream(resource)) {
+            new XMLMapperBuilder(xml, config, resource, config.getSqlFragments()).parse();
+        }
+        jdbc.execute("alter table eq_alert_record add (alert_id bigint, alert_type varchar, alert_message varchar,"
+            + " alert_level int, triggered_time timestamp, status int)");
+        jdbc.execute("insert into eq_device(device_id) values ('A'),('B')");
+        jdbc.execute("insert into eq_alert_record(device_id, alert_id, status, alert_level) values "
+            + "('a',1,1,1),('A',2,2,1),('B',3,3,2),('C',4,1,1),('A',5,1,1)");
+        int before = reads();
+        var rows = session.getMapper(EqAlertRecordMapper.class).selectActiveAlerts();
+        assertEquals(before + 1, reads());
+        assertEquals(List.of(5L, 1L, 3L), rows.stream().map(row -> row.getAlertId()).toList());
+        assertEquals("A", rows.get(0).getDeviceId());
     }
 }

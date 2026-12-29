@@ -1,9 +1,10 @@
 // 没有物理线路台账，仅用最短连通树表达演示路径；告警只标记目标的入线。
 export function corridors(areas, totals, target) {
+  const targets = target instanceof Set ? target : new Set([target])
   const points = areas.map((a, index) => ({ ...a, index })).filter((a) => a.name && totals[a.name])
   if (points.length < 2) return []
   const remaining = new Set(points)
-  const start = points.find((p) => p.name !== target)
+  const start = points.find((p) => !targets.has(p.name)) || points[0]
   remaining.delete(start)
   const tree = [start]
   const lines = []
@@ -20,7 +21,7 @@ export function corridors(areas, totals, target) {
           to = b
         }
       }
-    lines.push({ from: from.index, to: to.index, alarm: to.name === target })
+    lines.push({ from: from.index, to: to.index, alarm: targets.has(to.name) })
     remaining.delete(to)
     tree.push(to)
   }

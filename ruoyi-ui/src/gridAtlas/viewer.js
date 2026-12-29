@@ -88,6 +88,13 @@ export function createViewer(canvas, choose) {
     section(mode, percent) {
       section(view, mode, percent)
     },
+    approachPart() {
+      if (view.yard || !view.root) return
+      view.arriving = true
+      requestAnimationFrame(() => {
+        if (!view.stopped && view.arriving && !view.yard) view.arrive()
+      })
+    },
     warn(branch) {
       view.warning = branch
       view.indicate?.(branch)
@@ -99,6 +106,7 @@ export function createViewer(canvas, choose) {
       play(view, type)
     },
     show(explode, index, reset, sub, inside = false) {
+      view.arriving = false
       clearSection(view)
       play(view, null)
       arrange(view, explode, index, reset, sub, inside)
@@ -110,6 +118,7 @@ export function createViewer(canvas, choose) {
       resize.disconnect()
       unbind()
       tour.dispose()
+      view.stopped = true
       view.stop()
       key.shadow.dispose()
       controls.dispose()

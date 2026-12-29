@@ -1,6 +1,6 @@
 <template>
   <main class="ops">
-    <Atlas ref="atlas" :reading="sources.reading" :alerts="openAlerts" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
+    <Atlas ref="atlas" :reading="sources.reading" :alerts="openAlerts" :fleet="fleet" :delayed="delayed" :monitor="monitor" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
            @pick="pick" @refresh="reload" @analysis="analysis" />
     <div ref="analysis" class="section-title">
       <h2>运维分析</h2>
@@ -82,7 +82,9 @@ import {listDeviceStatus} from '@/api/equipment/deviceStatus'
 import {reading} from '@/gridAtlas/links'
 import Atlas from '@/gridAtlas/Atlas'
 import { getDeviceDashboardData } from '@/api/equipment/device'
-import { listAlertRecordByDeviceId } from '@/api/equipment/alertRecord'
+import socket from '@/utils/websocket'
+import { subscribeAlerts } from '@/gridAtlas/live'
+import { activeAlerts, listAlertRecordByDeviceId } from '@/api/equipment/alertRecord'
 import { listFaultRecordByDeviceId } from '@/api/equipment/faultRecord'
 import { listMaintenanceRecordByDeviceId } from '@/api/equipment/maintenanceRecord'
 import { getWindForecastLatest } from '@/api/windForecast'
@@ -99,12 +101,13 @@ export default {
   data() {
     const today = now().slice(0, 10)
     return {
-      states, routes, devices: [], id: '', sources: {}, point: null, mode: 'date',
+      fleet: null, delayed: false, states, routes, devices: [], id: '', sources: {}, point: null, mode: 'date',
       dates: { date: today, month: today.slice(0, 7) }, notice: '', updated: '',
       preview: false, busy: false, ready: false, version: 0
     }
   },
   computed: {
+    monitor() { return this.can('equipment:device:list') && this.permitted('alert') },
     normal() { return this.devices.filter(d => Number(d.status) === 1).length },
     device() { return this.devices.find(d => String(d.deviceId) === this.id) },
     period() { return this.dates[this.mode] },
@@ -112,6 +115,8 @@ export default {
     hasData() { return this.report.totals.some(t => t.available) },
     text() { return this.device && this.preview ? reportText(this.device, this.period, this.report, states, this.updated) : '' },
     openAlerts() {
+      if (this.fleet) return this.fleet.filter(a => String(a.deviceId) === this.id)
+      if (this.monitor) return null
       return this.sources.alert && this.sources.alert.filter(a => [1,3].includes(Number(a.status)))
         .sort((a,b) => (businessTime(b.triggeredTime) || '').localeCompare(businessTime(a.triggeredTime) || ''))
     }
@@ -125,6 +130,7 @@ export default {
   beforeDestroy() {
     this.version++
     clearInterval(this.timer)
+    this.stopAlerts?.()
   },
   methods: {
     can(permission) { return checkPermi([permission]) },
@@ -134,9 +140,25 @@ export default {
       return bin.label + (this.mode === 'date' ? ' 时　' : ' 日　') +
         this.report.totals.map((t,i) => t.title + (t.available ? bin.counts[i] : '不可用')).join(' / ')
     },
+    async fetchFleet() {
+      const devices = this.devices
+      const snapshot = await activeAlerts()
+      if (this.devices !== devices || !Array.isArray(snapshot.data)) return snapshot
+      const known = new Set(devices.map(d => String(d.deviceId)))
+      if (snapshot.data.some(a => !known.has(String(a.deviceId)))) {
+        // 新投运设备首次告警时批量补齐台账，保留当前选中设备。
+        const result = await getDeviceDashboardData(true)
+        if (result.code !== 200 || !Array.isArray(result.data?.devices)) throw Error()
+        if (this.devices === devices) this.devices = result.data.devices
+      }
+      return snapshot
+    },
     async reload() {
       const version = ++this.version
       this.busy = true
+      this.stopAlerts?.()
+      this.fleet = null
+      this.delayed = false
       this.devices = []
       this.sources = {}
       this.ready = false
@@ -146,6 +168,12 @@ export default {
         if (version !== this.version) return
         if (code !== 200 || !data || data.error || !Array.isArray(data.devices)) throw Error()
         this.devices = data.devices
+        if (this.monitor) {
+          this.stopAlerts = subscribeAlerts(socket, this.fetchFleet, (rows, delayed) => {
+            this.fleet = rows
+            this.delayed = delayed
+          })
+        }
         this.ready = true
         this.id = String(this.$route.query.deviceId || (this.devices[0] || {}).deviceId || '')
         if (this.device) return this.readDevice()

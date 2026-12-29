@@ -50,3 +50,8 @@ export function delAlertRecord(alertIds) {
     method: 'delete'
   })
 }
+
+// 只请求在册设备的未关闭告警，大屏可独立重试。
+export function activeAlerts() {
+  return request({ url: '/equipment/alertRecord/active', method: 'get', timeout: 9000 })
+}

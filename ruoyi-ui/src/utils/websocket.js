@@ -23,6 +23,7 @@ class WebSocketClient {
     this.ws.onopen = () => {
       this.reconnectCount = 0
       Message.success('WebSocket 已连接')
+      this.dispatch({ type: 'socket_ready' })
     }
     this.ws.onmessage = event => {
       console.log('WebSocket message:', event.data)
@@ -33,13 +34,7 @@ class WebSocketClient {
           Message.warning(data.message || '有设备需要生成智能运维表单，请及时处理。')
         }
         // 分发给额外的业务处理函数
-        this.handlers.forEach(fn => {
-          try {
-            fn(data)
-          } catch (e) {
-            console.error('WebSocket handler error', e)
-          }
-        })
+        this.dispatch(data)
       } catch (e) {
         // 不是 JSON 就忽略
       }
@@ -52,6 +47,20 @@ class WebSocketClient {
     this.ws.onerror = error => {
       console.error('WebSocket error', error)
     }
+  }
+
+  dispatch(data) {
+    this.handlers.forEach(fn => {
+      try {
+        fn(data)
+      } catch (e) {
+        console.error('WebSocket handler error', e)
+      }
+    })
+  }
+
+  removeHandler(fn) {
+    this.handlers = this.handlers.filter(handler => handler !== fn)
   }
 
   addHandler(fn) {

@@ -65,3 +65,11 @@ npm run dev
 地形使用 [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) 的 Terrarium 第 5 级瓦片（x 22–28，y 10–15）。离线高程图每级 32 米，负高程归零，显示时夸张垂直比例。城市层级为同源概览，不能用于测绘或工程计算。[数据来源及署名](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)包括 USGS 的 GMTED2010、SRTM 和 NOAA 的 ETOPO1。
 
 跨区线路按有设备的区域生成演示连接，流向为动画示意。告警颜色跟随当前设备未关闭的告警，仅用于追踪关联区域，不能据此判断实际输电方向或线路故障。站内场景沿用双路仿真，未绑定实际间隔与现场控制。
+
+### 全网告警
+
+运维大屏 `/operations` 通过 `GET /equipment/alertRecord/active` 一次读取在册设备已触发、已确认的告警。接口同时校验 `equipment:device:list` 和 `equipment:alertRecord:list`。上线时应同时更新前后端，并为 `/websocket/ws` 开启 WebSocket 代理。
+
+服务端在写入成功后合并刷新通知，事务回滚不通知。公共消息仅携带 `alerts_changed` 类型。页面可见时每 15 秒补查，重连或切回前台时重新同步。广播范围限当前服务实例，跨实例写入和外部直接写库依赖补查。同步失败显示重连状态。
+
+告警列表按设备编号关联台账，同名站按省、市和站名区分。站内仿真仅识别告警类型中唯一的「Ⅰ路」或「Ⅱ路」标识。仅在告警类型或内容唯一匹配部件名称时进入零件视图，其余显示整机或提示缺少模型。清单中的已确认告警保留至解决或删除。

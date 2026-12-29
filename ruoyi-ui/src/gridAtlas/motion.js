@@ -40,7 +40,8 @@ export function navigation(view) {
     view.arriving = false
     if (reduced()) return
     const goal = target(view, true)
-    apply(view, goal.center, new T.Vector3(0.09, 1, 0.48).normalize(), goal.distance * 1.29)
+    const start = view.yard ? new T.Vector3(0.09, 1, 0.48) : new T.Vector3(2, 2, 7)
+    apply(view, goal.center, start.normalize(), goal.distance * (view.yard ? 1.29 : 1.44))
     view.tween = { goal, start: startPose(view, goal), groups: [], autoCamera: true, time: performance.now() }
     invalidate()
   }

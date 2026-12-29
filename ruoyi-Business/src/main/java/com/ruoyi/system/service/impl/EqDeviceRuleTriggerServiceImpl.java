@@ -9,6 +9,7 @@ import com.ruoyi.system.mapper.EqAlertRecordMapper;
 import com.ruoyi.system.mapper.EqDeviceRuleMapper;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.system.service.IEqDeviceRuleTriggerService;
+import com.ruoyi.system.service.IEqAlertRecordService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,6 +71,9 @@ public class EqDeviceRuleTriggerServiceImpl implements IEqDeviceRuleTriggerServi
     /** 告警记录数据访问层 */
     @Autowired
     private EqAlertRecordMapper eqAlertRecordMapper;
+
+    @Autowired
+    private IEqAlertRecordService alertService;
 
     /**
      * 根据设备状态快照匹配规则，计算目标运行状态并产生告警等副作用
@@ -226,7 +230,7 @@ public class EqDeviceRuleTriggerServiceImpl implements IEqDeviceRuleTriggerServi
             formatThreshold(rule)));
         rec.setRemark("规则引擎");
         try {
-            eqAlertRecordMapper.insertEqAlertRecord(rec);
+            alertService.insertEqAlertRecord(rec);
             return true;
         } catch (Exception e) {
             log.warn("写入告警失败 deviceId={} ruleId={}: {}", status.getDeviceId(), rule.getRuleId(), e.getMessage());

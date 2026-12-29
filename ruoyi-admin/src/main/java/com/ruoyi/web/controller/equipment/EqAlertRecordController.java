@@ -1,6 +1,7 @@
 package com.ruoyi.web.controller.equipment;
 
 import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,18 @@ public class EqAlertRecordController extends BaseController
 {
     @Autowired
     private IEqAlertRecordService eqAlertRecordService;
+
+    /**
+     * 获取运维大屏的全网在册告警快照
+     *
+     * @return 当前未关闭的告警
+     */
+    @PreAuthorize("@ss.hasPermi('equipment:device:list') and @ss.hasPermi('equipment:alertRecord:list')")
+    @GetMapping("/active")
+    public AjaxResult active()
+    {
+        return success(eqAlertRecordService.selectActiveAlerts());
+    }
 
     /** startPage 后分页查询。 */
     @GetMapping("/list")

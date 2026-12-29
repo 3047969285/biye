@@ -16,6 +16,13 @@ import java.util.List;
 public interface EqAlertRecordMapper 
 {
     /**
+     * 查询在册设备尚未关闭的告警
+     *
+     * @return 按状态和严重度排序的告警
+     */
+    List<EqAlertRecord> selectActiveAlerts();
+
+    /**
      * 查询告警记录列表
      * 
      * @param eqAlertRecord 告警记录

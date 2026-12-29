@@ -6,6 +6,7 @@ import com.ruoyi.common.utils.uuid.IdUtils;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.EqDevice;
 import com.ruoyi.system.mapper.*;
+import com.ruoyi.system.service.IEqAlertRecordService;
 import com.ruoyi.system.service.IEqDeviceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,7 +48,7 @@ public class EqDeviceServiceImpl implements IEqDeviceService {
     @Autowired
     private EqMaintenanceRecordMapper eqMaintenanceRecordMapper;
     @Autowired
-    private EqAlertRecordMapper eqAlertRecordMapper;
+    private IEqAlertRecordService alertService;
     @Autowired
     private EqEnvironmentDataMapper eqEnvironmentDataMapper;
     @Autowired
@@ -221,7 +222,7 @@ public class EqDeviceServiceImpl implements IEqDeviceService {
         eqDeviceStatusMapper.deleteEqDeviceStatusByDeviceIds(deviceIds);
         eqDeviceParamMapper.deleteEqDeviceParamByDeviceIds(deviceIds);
         eqMaintenanceRecordMapper.deleteEqMaintenanceRecordByDeviceIds(deviceIds);
-        eqAlertRecordMapper.deleteEqAlertRecordByDeviceIds(deviceIds);
+        alertService.deleteEqAlertRecordByDeviceIds(deviceIds);
         eqEnvironmentDataMapper.deleteEqEnvironmentDataByDeviceIds(deviceIds);
         eqEconomicDataMapper.deleteEqEconomicDataByDeviceIds(deviceIds);
         eqElectricalDataMapper.deleteEqElectricalDataByDeviceIds(deviceIds);
@@ -257,7 +258,7 @@ public class EqDeviceServiceImpl implements IEqDeviceService {
         eqDeviceStatusMapper.deleteEqDeviceStatusByDeviceId(deviceId);
         eqDeviceParamMapper.deleteEqDeviceParamByDeviceId(deviceId);
         eqMaintenanceRecordMapper.deleteEqMaintenanceRecordByDeviceId(deviceId);
-        eqAlertRecordMapper.deleteEqAlertRecordByDeviceId(deviceId);
+        alertService.deleteEqAlertRecordByDeviceId(deviceId);
         eqEnvironmentDataMapper.deleteEqEnvironmentDataByDeviceId(deviceId);
         eqEconomicDataMapper.deleteEqEconomicDataByDeviceId(deviceId);
         eqElectricalDataMapper.deleteEqElectricalDataByDeviceId(deviceId);

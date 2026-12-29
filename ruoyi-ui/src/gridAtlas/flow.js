@@ -28,7 +28,7 @@ export function flow(view) {
   const time = { value: 0 }
   const circuits = bays.map((x, i) => {
     const material = new T.ShaderMaterial({
-      uniforms: { time, warning: { value: view.warning === i + 1 ? 1 : 0 }, energized: { value: 1 } },
+      uniforms: { time, warning: { value: (view.warning & (i + 1)) !== 0 ? 1 : 0 }, energized: { value: 1 } },
       vertexShader: `
         varying float distanceAlong;
         void main(){
@@ -53,7 +53,7 @@ export function flow(view) {
   const devices = yardMotion(view.root, circuits, fixed)
   view.indicate = (branch) => {
     circuits.forEach((mesh, i) => {
-      mesh.material.uniforms.warning.value = branch === i + 1 ? 1 : 0
+      mesh.material.uniforms.warning.value = (branch & (i + 1)) !== 0 ? 1 : 0
     })
     view.invalidate()
   }

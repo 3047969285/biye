@@ -99,7 +99,7 @@
   </section>
 </template>
 <script>
-import { circuitOf } from './network'
+import Message from 'element-ui/lib/message'
 import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
@@ -110,6 +110,7 @@ export default {
     identity: String,
     alert: Object,
     stationAlert: Object,
+    circuits: Number,
     kind: String,
     expanded: Boolean,
     title: String
@@ -160,8 +161,8 @@ export default {
     }
   },
   watch: {
-    stationAlert(alert) {
-      this.viewer?.warn(circuitOf(alert))
+    circuits(mask) {
+      this.viewer?.warn(mask)
     },
     operating() {
       this.present()
@@ -174,9 +175,6 @@ export default {
     },
     identity(next, prev) {
       if (next !== prev && this.parts.length) this.display(2)
-    },
-    alert(next, prev) {
-      if (next && prev && next.alertId !== prev.alertId && this.expanded && !this.yard) this.trace(next)
     },
     kind() {
       this.load()
@@ -279,8 +277,12 @@ export default {
       }
       if (String(alert.deviceId) !== String(this.identity)) return
       const match = namedPart(alert, this.parts)
-      if (match < 0) this.display(2)
-      else this.focus(match)
+      if (match < 0) {
+        this.display(2)
+        Message.info('未匹配到唯一零件，已定位整机')
+      } else this.focus(match)
+      this.viewer.approachPart()
+      this.enterModel()
     },
     async init() {
       this.failed = false
@@ -308,7 +310,7 @@ export default {
       if (this.kind && this.viewer) {
         this.parts = this.viewer.load(this.kind)
         if (this.yard) {
-          this.viewer.warn(circuitOf(this.stationAlert))
+          this.viewer.warn(this.circuits)
           this.run()
           this.$emit(
             'yard-types',

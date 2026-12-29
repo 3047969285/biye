@@ -18,6 +18,14 @@
         </button>
         <button @click="$emit('analysis')"><i class="el-icon-data-line" aria-hidden="true" /> 运维分析</button>
       </div>
+      <AlarmList
+        v-if="monitor"
+        :events="events"
+        :loading="!fleet"
+        :delayed="delayed"
+        @hold="holding = $event"
+        @locate="trace"
+      />
       <button class="refresh" aria-label="刷新" title="刷新" :disabled="busy" @click="$emit('refresh')">
         <i :class="busy ? 'el-icon-loading' : 'el-icon-refresh'" />
       </button>
@@ -61,7 +69,9 @@
             kind === 'yard'
               ? site || '变电站'
               : expanded
-              ? '设备解构'
+              ? bound && device
+                ? device.deviceName || device.deviceNo || '设备解构'
+                : '设备解构'
               : city || (filterKey === 'unknown' ? '待定位' : filterKey) || '电网全景'
           }}
         </h1>
@@ -86,7 +96,7 @@
       <GridMap
         v-if="!expanded"
         :counts="counts"
-        :incident="incident"
+        :events="events"
         :orientations="mapViews"
         @orientation="rememberView"
         :selected="selectedRegion"
@@ -98,11 +108,8 @@
         @station="openStation"
       />
       <Model
-        :station-alert="
-          kind === 'yard' && incident && site && incident.site === site && regional.includes(device)
-            ? incident.alert
-            : null
-        "
+        :station-alert="stationEvents[0] && stationEvents[0].alert"
+        :circuits="circuits"
         @trace-station="trace"
         @yard-types="yardTypes = $event"
         v-show="expanded || !!visible.length || !ready"
@@ -114,7 +121,7 @@
         :operating="!expanded && !!shown && Number(shown.status) === 1"
         :cycling="!expanded && lineup.length > 1"
         @advance="advance"
-        :alert="(shown === device && bound && alerts && alerts[0]) || null"
+        :alert="shown === device && bound ? focusedAlert : null"
         :identity="bound && shown ? shown.deviceId : null"
         @visit="visit"
         @expand="expand"
@@ -218,8 +225,12 @@
   </div>
 </template>
 <script>
+import Message from 'element-ui/lib/message'
 import { inspect } from './inspection'
 import Circuit from './Circuit'
+import AlarmList from './AlarmList'
+import { joinAlerts } from './live'
+import { circuitOf } from './network'
 import { locate } from './links'
 import GridMap from './GridMap'
 import Model from './Model'
@@ -227,10 +238,13 @@ import { catalogue, modelOf } from './catalogue'
 import { province } from './region'
 
 export default {
-  components: { GridMap, Model, Circuit },
+  components: { GridMap, Model, Circuit, AlarmList },
   props: {
     reading: Object,
     alerts: Array,
+    fleet: Array,
+    monitor: Boolean,
+    delayed: Boolean,
     diagnose: Boolean,
     devices: Array,
     device: Object,
@@ -239,6 +253,7 @@ export default {
     busy: Boolean
   },
   data: () => ({
+    focusedId: null,
     mapViews: new Map(),
     yardTypes: [],
     catalogue,
@@ -261,14 +276,20 @@ export default {
     records() {
       return this.devices.map((d) => ({ d, ...locate(d.location) }))
     },
-    incident() {
-      const device = this.device
-      if (!device || device.deviceId == null || !this.alerts) return null
-      const alert = this.alerts.find(
-        (a) => String(a.deviceId) === String(device.deviceId) && [1, 3].includes(Number(a.status))
-      )
-      if (!alert) return null
-      return { ...locate(device.location), alert }
+    events() {
+      return joinAlerts(this.monitor ? this.fleet : this.alerts, this.records)
+    },
+    stationEvents() {
+      if (this.kind !== 'yard' || !this.site) return []
+      return this.events.filter((e) => e.region === this.filterKey && e.city === this.city && e.site === this.site)
+    },
+    circuits() {
+      return this.stationEvents.reduce((mask, e) => mask | circuitOf(e.alert), 0)
+    },
+    focusedAlert() {
+      if (!this.alerts) return null
+      if (this.focusedId != null && this.expanded) return this.alerts.find((a) => a.alertId === this.focusedId) || null
+      return this.alerts[0] || null
     },
     selectedRegion() {
       return this.device ? province(this.device.location) : ''
@@ -343,7 +364,8 @@ export default {
     }
   },
   watch: {
-    expanded() {
+    expanded(value) {
+      if (!value) this.focusedId = null
       this.holding = false
       this.preview = null
     },
@@ -416,20 +438,39 @@ export default {
       }
     },
     visit(kind) {
+      this.focusedId = null
       this.$refs.panel.close()
       this.linked = false
       this.sample = kind
       this.expanded = true
     },
     trace(alert) {
-      if (!modelOf(this.device)) return this.$message.info('该设备暂无模型')
-      this.expand()
+      const row = this.events.find(
+        (e) => e.alert.alertId === alert.alertId && String(e.d.deviceId) === String(alert.deviceId)
+      )
+      if (!row) return Message.info('告警已更新')
+      const { d, region, city, site } = row
+      this.preview = null
+      this.type = ''
+      this.filterKey = region || 'unknown'
+      this.city = city
+      this.site = site
+      this.focusedId = alert.alertId
+      this.$emit('pick', d)
+      this.linked = true
+      this.sample = modelOf(d)
+      this.expanded = !!this.sample
+      if (!this.sample) return Message.info('已选中设备，暂无对应模型')
       this.$nextTick(() => {
-        this.$refs.model.trace(alert)
-        this.$el.scrollIntoView()
+        if (this.device !== d || this.focusedId !== alert.alertId || !this.expanded) return
+        this.$refs.model.trace(row.alert)
+        this.$el.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+        })
       })
     },
     expand() {
+      this.focusedId = null
       const selected = this.shown
       if (selected && selected !== this.device) this.$emit('pick', selected)
       this.linked = true
@@ -451,7 +492,7 @@ export default {
         if (document.fullscreenElement) await document.exitFullscreen()
         else await document.documentElement.requestFullscreen()
       } catch {
-        this.$message.warning('当前浏览器不支持全屏')
+        Message.warning('当前浏览器不支持全屏')
       }
     }
   }
@@ -824,7 +865,7 @@ select {
     min-height: 100svh;
   }
   .mast {
-    gap: 14px;
+    gap: 10px;
     flex-wrap: wrap;
     padding: 12px 0;
   }

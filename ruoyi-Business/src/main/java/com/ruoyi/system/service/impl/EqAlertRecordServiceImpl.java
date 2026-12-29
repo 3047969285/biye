@@ -1,6 +1,8 @@
 package com.ruoyi.system.service.impl;
 
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
+import com.ruoyi.system.domain.AlertChanged;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,6 +28,28 @@ public class EqAlertRecordServiceImpl implements IEqAlertRecordService
 
     @Autowired
     private EqAlertRecordMapper eqAlertRecordMapper;
+
+    @Autowired
+    private ApplicationEventPublisher events;
+
+    /** 查询并补齐在册设备告警类型 */
+    @Override
+    public List<EqAlertRecord> selectActiveAlerts()
+    {
+        List<EqAlertRecord> rows = eqAlertRecordMapper.selectActiveAlerts();
+        fillAlertTypeIfBlank(rows);
+        return rows;
+    }
+
+    /** 仅在实际写入后通知订阅方 */
+    private int changed(int count)
+    {
+        if (count > 0)
+        {
+            events.publishEvent(new AlertChanged());
+        }
+        return count;
+    }
 
     /**
      * 查询告警记录列表
@@ -131,7 +155,7 @@ public class EqAlertRecordServiceImpl implements IEqAlertRecordService
     @Override
     public int insertEqAlertRecord(EqAlertRecord eqAlertRecord)
     {
-        return eqAlertRecordMapper.insertEqAlertRecord(eqAlertRecord);
+        return changed(eqAlertRecordMapper.insertEqAlertRecord(eqAlertRecord));
     }
 
     /**
@@ -143,7 +167,7 @@ public class EqAlertRecordServiceImpl implements IEqAlertRecordService
     @Override
     public int updateEqAlertRecord(EqAlertRecord eqAlertRecord)
     {
-        return eqAlertRecordMapper.updateEqAlertRecord(eqAlertRecord);
+        return changed(eqAlertRecordMapper.updateEqAlertRecord(eqAlertRecord));
     }
 
     /**
@@ -155,7 +179,7 @@ public class EqAlertRecordServiceImpl implements IEqAlertRecordService
     @Override
     public int deleteEqAlertRecordByAlertIds(Long[] alertIds)
     {
-        return eqAlertRecordMapper.deleteEqAlertRecordByAlertIds(alertIds);
+        return changed(eqAlertRecordMapper.deleteEqAlertRecordByAlertIds(alertIds));
     }
 
     /**
@@ -167,7 +191,7 @@ public class EqAlertRecordServiceImpl implements IEqAlertRecordService
     @Override
     public int deleteEqAlertRecordByAlertId(Long alertId)
     {
-        return eqAlertRecordMapper.deleteEqAlertRecordByAlertId(alertId);
+        return changed(eqAlertRecordMapper.deleteEqAlertRecordByAlertId(alertId));
     }
 
     /**
@@ -179,7 +203,7 @@ public class EqAlertRecordServiceImpl implements IEqAlertRecordService
     @Override
     public int deleteEqAlertRecordByDeviceId(String deviceId)
     {
-        return eqAlertRecordMapper.deleteEqAlertRecordByDeviceId(deviceId);
+        return changed(eqAlertRecordMapper.deleteEqAlertRecordByDeviceId(deviceId));
     }
 
     /**
@@ -191,6 +215,6 @@ public class EqAlertRecordServiceImpl implements IEqAlertRecordService
     @Override
     public int deleteEqAlertRecordByDeviceIds(String[] deviceIds)
     {
-        return eqAlertRecordMapper.deleteEqAlertRecordByDeviceIds(deviceIds);
+        return changed(eqAlertRecordMapper.deleteEqAlertRecordByDeviceIds(deviceIds));
     }
 }
