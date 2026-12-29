@@ -86,6 +86,8 @@
       <GridMap
         v-if="!expanded"
         :counts="counts"
+        :orientations="mapViews"
+        @orientation="rememberView"
         :selected="selectedRegion"
         :region="filterKey === 'unknown' ? '' : filterKey"
         :records="locations"
@@ -230,6 +232,7 @@ export default {
     busy: Boolean
   },
   data: () => ({
+    mapViews: new Map(),
     yardTypes: [],
     catalogue,
     city: '',
@@ -342,6 +345,10 @@ export default {
     }
   },
   methods: {
+    rememberView(level, pose) {
+      if (pose) this.mapViews.set(level, pose)
+      else this.mapViews.delete(level)
+    },
     advance() {
       if (this.lineup.length < 2 || this.expanded) return
       const index = this.lineup.findIndex((d) => modelOf(d) === this.kind)

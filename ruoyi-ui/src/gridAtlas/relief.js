@@ -106,17 +106,19 @@ export function relief(canvas, svg) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     const width = Math.min(canvas.clientWidth, (canvas.clientHeight * 760) / 650)
     renderer.setSize(width, (width * 650) / 760, false)
-    view.draw()
+    if (view.goal) motion.schedule()
   })
   observer.observe(canvas)
   return {
     approach: motion.approach,
     rotate: motion.rotate,
+    refresh: motion.schedule,
     reset: motion.reset,
-    show(areas) {
+    orientation: motion.orientation,
+    show(areas, pose) {
       release(group)
       for (const area of areas) group.add(plate(area))
-      motion.enter(areas)
+      motion.enter(areas, pose)
     },
     mark(counts, selected) {
       for (const m of group.children) {

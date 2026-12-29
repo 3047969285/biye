@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { tilt } from './geography'
 import { reduced } from './motion'
+import { outline } from './mapBounds'
 
 const home = tilt + 0.105
 const cosine = Math.cos(tilt)
@@ -20,6 +21,17 @@ function fit(points, angle, pitch) {
   }
   const rotation = T.MathUtils.smoothstep(1 - c, 0, 0.085)
   return Math.min(1, (352 - 32 * rotation) / width, 274 / (height * Math.cos(pitch)))
+}
+
+// 保持标注可读，并将超出画布的标注移回可见范围。
+function positionTag(tag, x, y) {
+  const scale = window.matchMedia('(max-width: 620px)').matches ? 1.65 : 1
+  const margin = (Number(tag.dataset.width) * scale) / 2 + 7
+  const dx = T.MathUtils.clamp(x, margin, 760 - margin) - x
+  const below = y < 64 * scale + 8
+  const dy = below ? 86 * scale : 0
+  tag.lastElementChild.setAttribute('transform', 'translate(' + dx + ' ' + dy + ') scale(' + scale + ')')
+  tag.firstElementChild.setAttribute('d', 'M0 0L' + dx + ' ' + (below ? 23 : -23) * scale)
 }
 
 // 使用与 WebGL 正面相同的正交投影，文字保持直立，基础命中面不随悬浮高度跳动。
@@ -50,6 +62,8 @@ function overlay(view) {
     const lift = mesh.position.z * z
     const px = a * x + c * y + tx + m[8] * lift
     const py = b * x + d * y + ty - m[9] * lift
+    const tag = pin.lastElementChild
+    if (tag?.classList.contains('tag')) positionTag(tag, px, py)
     pin.setAttribute('transform', 'translate(' + px + ' ' + py + ')')
   }
 }
@@ -98,14 +112,16 @@ export function mapCamera(view) {
   }
   return {
     schedule,
-    enter(areas) {
-      points = []
-      for (const area of areas)
-        for (const polygon of area.rings) for (const [x, y] of polygon[0]) points.push(x - 380, (318 - y) / cosine)
-      group.rotation.set(-home - 0.31, 0, 0)
-      camera.zoom = 0.7
+    orientation() {
+      return { yaw: view.goal.yaw % tau, pitch: view.goal.pitch }
+    },
+    enter(areas, pose) {
+      points = outline(areas, cosine)
+      const { yaw, pitch } = pose || { yaw: 0, pitch: home }
+      group.rotation.set(-Math.min(1.25, pitch + 0.31), 0, yaw)
+      camera.zoom = 0.7 * fit(points, yaw, pitch)
       view.last = performance.now()
-      aim(0, home, 610)
+      aim(yaw, pitch, 610)
     },
     rotate(dx, dy) {
       aim(view.goal.yaw - dx * tau, T.MathUtils.clamp(view.goal.pitch + dy * 2, 0.31, 1.12), 0)

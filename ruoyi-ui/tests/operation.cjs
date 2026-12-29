@@ -150,7 +150,41 @@ test('三维地图转动、俯仰和复位后标记仍对齐抬升的省份', { 
     motion.rotate(0.072, i < 6 ? 0.08 : -0.076)
     check()
   }
+  const before = marker
+  const pose = motion.orientation()
+  motion.enter(national, pose)
+  check()
+  assert.ok(Math.hypot(marker[0] - before[0], marker[1] - before[1]) < 1e-6)
   motion.reset()
   check()
   assert.ok(Math.hypot(marker[0] - initial[0], marker[1] - initial[1]) < 1e-6)
+})
+
+test('三维地图缓存的取景轮廓与全国完整边界在各方向的极值一致', { skip: !registerHooks }, (t) => {
+  resolveScene(t)
+  const { outline } = require('../src/gridAtlas/mapBounds.js')
+  const { national, tilt } = require('../src/gridAtlas/geography')
+  const cosine = Math.cos(tilt)
+  const hull = outline(national, cosine)
+  const full = []
+  for (const area of national) {
+    for (const [ring] of area.rings) {
+      for (const [x, y] of ring) full.push(x - 380, (318 - y) / cosine)
+    }
+  }
+  assert.strictEqual(outline(national, cosine), hull)
+  assert.ok(hull.length > 0 && hull.length < full.length)
+  function extreme(points, angle) {
+    const dx = Math.cos(angle)
+    const dy = Math.sin(angle)
+    let max = -Infinity
+    for (let i = 0; i < points.length; i += 2) {
+      max = Math.max(max, points[i] * dx + points[i + 1] * dy)
+    }
+    return max
+  }
+  for (let degree = 0; degree < 360; degree += 10) {
+    const angle = degree * Math.PI / 180
+    assert.ok(Math.abs(extreme(hull, angle) - extreme(full, angle)) < 1e-6)
+  }
 })

@@ -19,6 +19,10 @@
         :aria-label="(city || region || '全国') + '设备分布'"
       >
         <defs>
+          <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#76fff4" stop-opacity="0" />
+            <stop offset="1" stop-color="#48efd7" stop-opacity=".83" />
+          </linearGradient>
           <radialGradient id="pulse-halo">
             <stop stop-color="#6dffea" />
             <stop offset="1" stop-color="#4ffff0" stop-opacity="0" />
@@ -66,23 +70,29 @@
             @keydown.enter="pick(a)"
             @keydown.space.prevent="pick(a)"
           >
-            <circle r="10" fill="transparent" />
+            <circle :r="totals[a.name] ? 11 : 4" fill="transparent" />
             <g v-if="totals[a.name]" pointer-events="none">
               <circle r="23" fill="url(#pulse-halo)" opacity=".67" />
-              <circle r="9" class="ring" fill="none" stroke="#8affee" />
+              <ellipse rx="11" ry="5" fill="#11a8b8" stroke="#bffff8" stroke-width="1.2" />
+              <ellipse rx="11" ry="5" class="ring" fill="none" stroke="#8affee" />
+              <path d="M-3 0L-9 -28H9L3 0Z" fill="url(#beam)" />
+              <path d="M0 0V-18" stroke="#deffff" stroke-width="1.5" />
+              <circle cy="-18" r="3" fill="#efffff" />
               <circle r="4.6" fill="#4affa9" stroke="#fff" stroke-width="2" />
             </g>
-            <g v-if="active === a.name" class="tag">
+            <g v-if="active === a.name" class="tag" :data-width="width(a)">
               <path d="M0 -6V-23" stroke="#a4fff9" />
-              <rect
-                :x="-width(a) / 2"
-                y="-63"
-                :width="width(a)"
-                height="40"
-                rx="7"
-                :class="{ chosen: a.name === active }"
-              />
-              <text y="-35">{{ caption(a) }}</text>
+              <g>
+                <rect
+                  :x="-width(a) / 2"
+                  y="-63"
+                  :width="width(a)"
+                  height="40"
+                  rx="7"
+                  :class="{ chosen: a.name === active }"
+                />
+                <text y="-35">{{ caption(a) }}</text>
+              </g>
             </g>
           </g>
         </g>
@@ -106,7 +116,7 @@ import { national, layers, division, standalone } from './geography'
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export default {
-  props: { counts: Object, selected: String, region: String, city: String, records: Array },
+  props: { orientations: Map, counts: Object, selected: String, region: String, city: String, records: Array },
   data: () => ({
     rotated: false,
     pending: null,
@@ -157,6 +167,9 @@ export default {
   watch: {
     route: { immediate: true, handler: 'load' },
     active: 'highlight',
+    hover() {
+      this.map?.refresh()
+    },
     totals: 'highlight'
   },
   async mounted() {
@@ -194,7 +207,9 @@ export default {
       drag.y = e.clientY
     },
     end(e) {
-      if (this.drag && e.pointerId === this.drag.id) this.drag = null
+      if (!this.drag || e.pointerId !== this.drag.id) return
+      if (this.suppress) this.$emit('orientation', this.level, this.map.orientation())
+      this.drag = null
     },
     guardClick(e) {
       if (this.suppress && e.detail) e.stopPropagation()
@@ -202,6 +217,7 @@ export default {
     },
     resetMap() {
       this.rotated = false
+      this.$emit('orientation', this.level, null)
       this.map.reset()
     },
     async load() {
@@ -242,7 +258,9 @@ export default {
     renderMap() {
       if (!this.map) return
       try {
-        this.map.show(this.areas)
+        const pose = this.orientations?.get(this.level)
+        this.rotated = !!pose
+        this.map.show(this.areas, pose)
         this.highlight()
         this.ready = true
       } catch (e) {
@@ -471,9 +489,6 @@ button:disabled {
   }
 }
 @media (max-width: 620px) {
-  .tag {
-    transform: scale(1.65);
-  }
   .trail {
     top: 0;
     font-size: 18px;
