@@ -1,10 +1,15 @@
 package com.ruoyi.web.service;
 
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.system.domain.EqDeviceRule;
 import com.ruoyi.system.domain.dto.AlertAction;
 import com.ruoyi.system.domain.dto.AlertContext;
 import com.ruoyi.system.service.impl.AlertOrderService;
 import java.util.List;
+import java.util.Optional;
+import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.system.mapper.EqDeviceRuleMapper;
+import com.ruoyi.system.service.impl.ForecastRules;
 import com.ruoyi.system.service.impl.Trend;
 import com.ruoyi.system.mapper.InsightMapper;
 import java.util.concurrent.Semaphore;
@@ -23,12 +28,19 @@ public class AlertDiagnosis {
     private static final List<String> COMPONENTS = List.of("高压套管组", "低压套管组", "套管", "绕组", "铁芯",
         "分接开关", "油箱", "风扇", "油温表", "储油柜", "母排", "叶片", "齿轮箱", "轴承", "绝缘子", "触头",
         "断路器", "转子", "定子", "接线盒", "导轨", "阀片", "电池", "端子", "机构", "支柱", "刀闸", "导体");
-    private final Semaphore capacity = new Semaphore(6);
+    private final Semaphore capacity;
+    private final Optional<LocalGridModel> local;
+    private final EqDeviceRuleMapper rules;
     private final InsightMapper insights;
     private final ChatClient chat;
     private final AlertOrderService orders;
 
-    public AlertDiagnosis(ChatClient chat, AlertOrderService orders, InsightMapper insights) {
+    /** 本地推理限制并发以控制内存和排队时间 */
+    public AlertDiagnosis(ChatClient chat, AlertOrderService orders, InsightMapper insights,
+                          EqDeviceRuleMapper rules, Optional<LocalGridModel> local) {
+        this.rules = rules;
+        this.local = local;
+        this.capacity = new Semaphore(local.isPresent() ? 2 : 6);
         this.insights = insights;
         this.chat = chat;
         this.orders = orders;
@@ -46,26 +58,60 @@ public class AlertDiagnosis {
     /** 不持有数据库事务等待推理，限制同时在途的请求 */
     public AlertAdvice analyze(Long id, AlertAction action) {
         AlertContext alert = orders.inspect(id, action);
+        String symptoms = tags(SYMPTOMS, alert.type() + " " + alert.message());
         String facts = "设备类别：" + tags(EQUIPMENT, alert.deviceType())
             + "；部件类别：" + tags(COMPONENTS, action.part())
-            + "；告警关键词：" + tags(SYMPTOMS, alert.type() + " " + alert.message())
+            + "；告警关键词：" + symptoms
             + "；告警等级（1一般、2严重、3紧急）：" + alert.level();
         // 案例只提供受控关键词，不允许将处置原文作为提示词。
-        var cases = insights.cases(alert.deviceId(), alert.type(), action.part());
-        if (!cases.isEmpty() && alert.type() != null && !alert.type().isBlank()) {
+        var cases = alert.type() == null || alert.type().isBlank() ? List.<InsightMapper.CaseItem>of()
+            : insights.cases(alert.deviceId(), alert.type(), action.part());
+        if (!cases.isEmpty()) {
             facts += "；同类已解决案例数（最多12）" + cases.size() + "；历史复核关键词"
                 + tags(List.of("测温", "校准", "负荷", "误报", "传感器", "接触", "散热", "绝缘", "通信", "老化"),
                 cases.stream().map(InsightMapper.CaseItem::outcome).collect(Collectors.joining(" ")));
         }
-        return ask(facts);
+        String checks = "";
+        if (SecurityUtils.hasPermi("equipment:status:list")) {
+            var estimates = Trend.fit(insights.samples(alert.deviceId()), System.currentTimeMillis());
+            if (!estimates.isEmpty()) {
+                checks = summary(evidence(alert.deviceId(), estimates));
+                facts += "；以下为整机最新趋势，不代表部件实测或故障时刻：" + describe(estimates) + checks;
+            }
+        }
+        var result = ask(facts, symptoms);
+        if (checks.isEmpty()) return result;
+        return new AlertAdvice(result.cause() + "。整机参考：" + checks, result.plan());
     }
 
     /** 根据趋势和近期实测值研判下一周期的潜在异常 */
-    public AlertAdvice forecast(List<Trend.Estimate> estimates) {
+    public AlertAdvice forecast(String device, List<Trend.Estimate> estimates) {
         if (estimates.isEmpty()) throw new ServiceException("近期有效采样不足");
-        String facts = estimates.stream().map(e -> e.metric() + "近期" + direction(e.history().getFirst(), e.last())
-            + "，下一周期线性估计" + direction(e.last(), e.next())).collect(Collectors.joining("；"));
-        return ask("评估下一采样周期可能的故障风险。仅凭趋势不能判断是否越限，不能给出故障概率或确定时间。" + facts);
+        var assessments = evidence(device, estimates);
+        String checks = summary(assessments);
+        boolean triggered = assessments.stream().anyMatch(a -> a.configured() && a.investigate());
+        String signals = assessments.stream().filter(a -> a.investigate() && (!triggered || a.configured()))
+            .map(ForecastRules.Assessment::metric).collect(Collectors.joining("、"));
+        var answer = ask("评估下一采样周期的潜在异常，趋势本身不能证明故障。" + describe(estimates) + checks, signals);
+        return new AlertAdvice(checks + "。" + answer.cause(), answer.plan());
+    }
+
+    /** 仅向有规则读取权限的用户展示校验结论 */
+    private List<ForecastRules.Assessment> evidence(String device, List<Trend.Estimate> estimates) {
+        List<EqDeviceRule> active = SecurityUtils.hasPermi("equipment:deviceRule:list")
+            ? rules.selectEqDeviceRuleListByDeviceId(device) : List.of();
+        return estimates.stream().map(e -> ForecastRules.evidence(e, active)).toList();
+    }
+
+    /** 按指标区分规则命中与无法判断越限 */
+    private String summary(List<ForecastRules.Assessment> assessments) {
+        return assessments.stream().map(ForecastRules.Assessment::description).collect(Collectors.joining("；"));
+    }
+
+    /** 只提取指标方向 */
+    private String describe(List<Trend.Estimate> estimates) {
+        return estimates.stream().map(e -> e.metric() + "近期" + direction(e.history().getFirst(), e.last())
+            + "，下一周期稳健估计" + direction(e.last(), e.next())).collect(Collectors.joining("；")) + "。";
     }
 
     /** 仅向模型提供方向不传原始遥测 */
@@ -75,20 +121,19 @@ public class AlertDiagnosis {
     }
 
     /** 共享推理并发限制和返回值校验 */
-    private AlertAdvice ask(String facts) {
+    private AlertAdvice ask(String facts, String symptoms) {
         if (!capacity.tryAcquire()) {
             throw new ServiceException("诊断服务繁忙，请稍后重试");
         }
         try {
-            AlertAdvice advice = chat.prompt()
-                .system("你是运维分析助手。仅依据输入类别，用中文纯文本回答。cause列出待验证原因，plan给出数据核对、"
-                    + "专业复核和升级建议，各不超过90字。缺少证据要说明，不虚构读数、结论或规程，禁止给出倒闸、"
-                    + "带电作业、拆装或控制指令。")
-                .user(facts).call().entity(AlertAdvice.class);
+            var choices = new DiagnosisOptions(symptoms);
+            String instruction = choices.instruction();
+            AlertAdvice advice = local.isPresent() ? local.get().infer(instruction, facts)
+                : chat.prompt().system(instruction).user(facts).call().entity(AlertAdvice.class);
             if (advice == null || invalid(advice.cause()) || invalid(advice.plan())) {
                 throw new ServiceException("诊断结果不完整");
             }
-            return advice;
+            return choices.resolve(advice);
         } catch (RuntimeException failure) {
             throw new ServiceException("AI 诊断暂不可用，可重试或转人工研判");
         } finally {
@@ -96,7 +141,8 @@ public class AlertDiagnosis {
         }
     }
 
+    /** 拒绝缺失或异常冗长的候选编号 */
     private boolean invalid(String value) {
-        return value == null || value.isBlank() || value.length() > 700;
+        return value == null || value.isBlank() || value.length() > 64;
     }
 }

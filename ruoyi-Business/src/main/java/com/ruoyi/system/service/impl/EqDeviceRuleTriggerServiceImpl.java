@@ -288,7 +288,7 @@ public class EqDeviceRuleTriggerServiceImpl implements IEqDeviceRuleTriggerServi
      * @param value 实际值
      * @return true表示命中
      */
-    private boolean matches(EqDeviceRule rule, BigDecimal value) {
+    static boolean matches(EqDeviceRule rule, BigDecimal value) {
         Integer ct = rule.getConditionType();
         BigDecimal th = rule.getThresholdValue();
         if (ct == null || th == null) {
@@ -337,7 +337,7 @@ public class EqDeviceRuleTriggerServiceImpl implements IEqDeviceRuleTriggerServi
      * @param parameterName 原始参数名
      * @return 标准参数键
      */
-    private static String normalizeParameterKey(String parameterName) {
+    static String normalizeParameterKey(String parameterName) {
         if (parameterName == null) {
             return "";
         }

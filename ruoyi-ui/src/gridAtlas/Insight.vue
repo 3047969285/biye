@@ -20,7 +20,7 @@
         </template>
       </template>
       <template v-else-if="rows.length">
-        <p>下一周期 · {{ rows[0].horizonSeconds }} 秒后</p>
+        <p>下一周期 · {{ nextTime }}</p>
         <div class="metric" v-for="r in rows" :key="r.metric">
           <span>{{ r.metric }}</span>
           <svg viewBox="0 0 80 26" aria-hidden="true"><polyline :points="line(r.history)" /></svg>
@@ -60,6 +60,11 @@ export default {
     version: 0
   }),
   computed: {
+    nextTime() {
+      const point = this.rows[0]
+      const time = new Date(point.sampledAt + point.horizonSeconds * 1000)
+      return time.toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
+    },
     matches() {
       return this.rows.filter((r) => [r.title, r.outcome].some((v) => v?.includes(this.query)))
     }

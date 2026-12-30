@@ -48,7 +48,7 @@ public class InsightController extends BaseController {
         if (!estimates.isEmpty() && estimates.getFirst().sampledAt() != sampledAt) {
             return error("采样已更新，请重新打开预测");
         }
-        return success(ai.forecast(estimates));
+        return success(ai.forecast(device, estimates));
     }
 
     /** 依据服务端告警匹配历史处置记录 */

@@ -28,3 +28,7 @@
 - **站内消息**：待维护设备按 `(user_id, msg_type, biz_id)` 去重；`biz_id` 须为 **varchar（UUID）**，已在 `biye.sql` 末尾 `ALTER` 纠偏。
 - **定时任务**：job **100** 默认每 **5** 分钟执行「检查报警」；job **101** 默认 **暂停**，可按需在「定时任务」监控中启用。
 - **WebSocket**：检查报警成功后若有在线客户端，会广播 `type=maintenance_notice`（与前端 `main.js` 一致）。
+
+### 大屏设备权限
+
+在首次导入或现有库升级后执行 [migration_atlas_read_permissions.sql](migration_atlas_read_permissions.sql)。它给设备管理菜单补齐设备列表和设备详情的可选权限，重复执行不增加重复项。由管理员按角色分配权限并重新登录。已有库不要重新导入主脚本。
