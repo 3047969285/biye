@@ -343,10 +343,54 @@ test('尺寸变化只在绘制帧清空缓冲，下一帧不重复清空', {skip
   resolveScene(t)
   const {draw}=require('../src/gridAtlas/motion.js')
   const calls=[]
-  const view={resize:{w:1040,h:733},renderer:{
-    setSize:(...args)=>calls.push(args),render:()=>calls.push('paint')
+  const view={ratio:1,resize:{w:1040,h:733},renderer:{
+    setDrawingBufferSize:(...args)=>calls.push(args),render:()=>calls.push('paint')
   }}
   draw(view)
   draw(view)
-  assert.deepEqual(calls,[[1040,733,false],'paint','paint'])
+  assert.deepEqual(calls,[[1040,733,1],'paint','paint'])
+})
+
+test('4K 场站限制像素量，小窗口保留原始密度，降档后继续减负', () => {
+  const { bufferRatio } = require('../src/gridAtlas/resolution.js')
+  assert.equal(bufferRatio(1040, 733, 2), 2)
+  const max = bufferRatio(2765, 1971, 1)
+  assert.ok(Math.floor(2765*max)*Math.floor(1971*max) <= 4000000)
+  assert.ok(bufferRatio(2765, 1971, .8) < max)
+  assert.equal(bufferRatio(922, 573, .8), .8)
+})
+
+test('开场隐藏和显示通知同批送达时，画布继续绘制', {skip: !registerHooks}, t => {
+  resolveScene(t)
+  const { navigation } = require('../src/gridAtlas/motion.js')
+  const saved = {}
+  let notify, frames = 0
+  const target = { addEventListener() {}, removeEventListener() {} }
+  const mocks = {
+    window: {matchMedia: () => ({matches:false})},
+    document: target,
+    requestAnimationFrame() { return ++frames },
+    cancelAnimationFrame() {},
+    IntersectionObserver: class {
+      constructor(fn) { notify = fn }
+      observe() {}
+      disconnect() {}
+    }
+  }
+  for (const name of Object.keys(mocks)) {
+    saved[name] = global[name]
+    global[name] = mocks[name]
+  }
+  t.after(() => {
+    for (const name of Object.keys(saved)) {
+      if (saved[name] === undefined) delete global[name]
+      else global[name] = saved[name]
+    }
+  })
+  const view = {canvas:target, controls:{...target}, renderer:{getPixelRatio:()=>1}}
+  navigation(view)
+  notify([{isIntersecting:false},{isIntersecting:true}])
+  view.invalidate()
+  assert.equal(frames,1)
+  view.stop()
 })

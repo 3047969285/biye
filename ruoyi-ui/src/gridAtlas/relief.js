@@ -1,3 +1,4 @@
+import { bufferRatio } from './resolution'
 import { terrain, heights } from './terrain'
 import * as T from 'three'
 import { tilt } from './geography'
@@ -179,9 +180,9 @@ export function relief(canvas, svg) {
     })
   const observer = new ResizeObserver(() => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     const width = Math.min(canvas.clientWidth, (canvas.clientHeight * 760) / 650)
-    renderer.setSize(width, (width * 650) / 760, false)
+    const height = width * 650 / 760
+    renderer.setDrawingBufferSize(width, height, bufferRatio(width, height, Math.min(devicePixelRatio, 2)))
     if (view.goal) motion.schedule()
   })
   observer.observe(canvas)

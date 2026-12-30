@@ -40,9 +40,9 @@ function lighting(renderer, scene) {
   pm.dispose()
   scene.environment = env.texture
   scene.environmentIntensity = 0.59
-  const key = new T.DirectionalLight(0xffe6c5, 2.16)
+  const key = new T.DirectionalLight(0xffe2bc, 2.16)
   const fill = new T.HemisphereLight(0xcbeaff, 0x18273b, 0.47)
-  const rim = new T.DirectionalLight(0x6bcaff, 2.55)
+  const rim = new T.DirectionalLight(0x9cd6ff, 1.91)
   rim.position.set(-4, 3, -4)
   key.position.set(-5, 10, 6)
   key.shadow.mapSize.set(1536, 1536)
@@ -62,7 +62,7 @@ function createSurface(canvas, choose) {
   const scene = new T.Scene()
   const { env, key } = lighting(renderer, scene)
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.type = T.PCFSoftShadowMap
   const camera = new T.PerspectiveCamera(32, 1, 0.01, 200)
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
@@ -80,7 +80,7 @@ function createSurface(canvas, choose) {
       resize.disconnect()
       unbind()
       tour.dispose()
-      clearTimeout(view.preload)
+      view.enter = null
       view.warm?.cancel()
       view.next?.cancel()
       view.cancelUpload?.()
@@ -99,17 +99,30 @@ function createSurface(canvas, choose) {
   }
 }
 
-export function createViewer(canvas, choose) {
-  const { view, key, tour, dispose } = createSurface(canvas, choose)
-  view.preload = setTimeout(() => prepare(view), 950)
+function preloading(view) {
+  prepare(view)
   return {
-    redraw: view.invalidate,
     prefetch(type) {
       if (!type || !builders[type] || view.type === type || view.next?.type === type) return
       view.next?.cancel()
       view.next = {type,...prepareAssembly(builders[type])}
     },
     prepare: () => prepare(view),
+    waitForYard(enter) {
+      view.enter = null
+      if (!enter || view.prepared || view.yard) return false
+      view.enter = enter
+      prepare(view)
+      return true
+    },
+  }
+}
+
+export function createViewer(canvas, choose) {
+  const { view, key, tour, dispose } = createSurface(canvas, choose)
+  return {
+    redraw: view.invalidate,
+    ...preloading(view),
     present(enabled, next, kind) {
       if (kind !== view.previewKind) stopPreview(view)
       view.previewKind = kind
@@ -173,16 +186,17 @@ function replaceModel(view, type, key) {
         group.position.set(0,0,0)
       }
       view.saved = {type:view.type, root:view.root}
-    } else release(view.root)
+    } else if (view.yard) view.prepared = view.root
+    else release(view.root)
   }
   if (view.garden) {
     scene.remove(view.garden)
-    release(view.garden)
+    view.ground = view.garden
     view.garden = null
   }
   view.yard = type === 'yard'
   view.type = type
-  if (view.yard) view.root = view.warm?.take() || yard()
+  if (view.yard) view.root = view.prepared || view.warm?.take() || yard()
   else {
     if (view.saved?.type === type) view.root = view.saved.root
     else if (view.next?.type === type) view.root = view.next.take()
@@ -196,7 +210,7 @@ function replaceModel(view, type, key) {
     view.cancelUpload?.()
     view.warm = view.prepared = null
   }
-  key.castShadow = view.renderer.getPixelRatio() >= 1
+  key.castShadow = view.ratio >= 1
   detail(view.root, !key.castShadow)
   const span = view.yard ? 12 : 5.6
   Object.assign(key.shadow.camera, { left:-span, right:span, bottom:-span, top:span })
@@ -210,7 +224,7 @@ function replaceModel(view, type, key) {
     view.ground = null
     scene.add(view.garden)
   }
-  key.position.set(...(view.yard ? [-8, 9, 4] : [-5, 10, 6]))
+  key.position.set(...(view.yard ? [-8, 10, 5] : [-5, 10, 6]))
   scene.environmentIntensity = view.yard ? .43 : .59
   key.intensity = view.yard ? 2.75 : 2.16
   scene.add(view.root)

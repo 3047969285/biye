@@ -1,5 +1,5 @@
 import { detail } from './detail'
-import { quality } from './resolution'
+import { quality, bufferRatio } from './resolution'
 import * as T from 'three'
 
 export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -10,15 +10,19 @@ export function draw(view) {
   if (view.resize) {
     const {w,h} = view.resize
     view.resize = null
-    view.renderer.setSize(w,h,false)
+    view.size = {w,h}
+    view.renderer.setDrawingBufferSize(w,h,bufferRatio(w,h,view.ratio))
   }
   view.renderer.render(view.scene,view.camera)
 }
 
-// All view changes and inertia share a single draw per browser frame.
+// Share a single draw per browser frame. Intro dismissal may deliver hidden and
+// visible together, so use the latest observation. Assembly may also finish
+// after the last resize. Start the fly-in once the canvas matches its viewport.
 export function navigation(view) {
   const { controls, renderer } = view
-  const adapt = quality(renderer.getPixelRatio())
+  view.ratio = renderer.getPixelRatio()
+  const adapt = quality(view.ratio)
   let queued = 0
   let visible = true
   const invalidate = () => {
@@ -28,6 +32,8 @@ export function navigation(view) {
     if (view.tween) view.tween.autoCamera = false
   }
   function tick(time) {
+    if (view.arriving && view.yard && !view.resize && view.size &&
+        view.size.w === view.canvas.clientWidth && view.size.h === view.canvas.clientHeight) view.arrive()
     if (view.tween) advance(view, time)
     const moving = controls.update(view.turn(time))
     if (view.animate) view.animate(time)
@@ -40,7 +46,8 @@ export function navigation(view) {
   controls.rotateSpeed = 0.76
   controls.addEventListener('change', invalidate)
   controls.addEventListener('start', interrupt)
-  const observer = new IntersectionObserver(([entry]) => {
+  const observer = new IntersectionObserver(entries => {
+    const entry = entries[entries.length - 1]
     if (visible === entry.isIntersecting) return
     visible = entry.isIntersecting
     if (visible) invalidate()
@@ -75,9 +82,10 @@ export function navigation(view) {
 
 // Sample the moving parts' shadows at 10 Hz while the camera keeps its full cadence.
 function balance(view, time, ratio) {
-  const { renderer, controls, lastShadow = -Infinity } = view
+  const { controls, lastShadow = -Infinity } = view
   if (ratio) {
-    renderer.setPixelRatio(ratio)
+    view.ratio = ratio
+    view.resize = view.resize || view.size
     if (!view.piece) detail(view.root, ratio < 1)
     view.key.castShadow = ratio >= 1
     view.key.shadow.needsUpdate = true

@@ -48,6 +48,15 @@ function building({ box, cyl }) {
     box(ice, [x + dx, 0.99, -1.37], [0.66, 0.7, 0.035], 0)
     for (const offset of [-0.14, 0.14]) box(0x214560, [x + dx + offset, 0.99, -1.34], [0.25, 0.6, 0.03], 0)
   }
+  // Entrance canopy, galvanized braces, gutter and rainwater downpipes.
+  box(zinc, [x,1.42,-1.07], [1.24,.046,.68], 0)
+  for (const s of [-1,1]) {
+    box(steel,[x+s*.51,1.28,-1.16],[.034,.034,.5],0,[-.56,0,0])
+    cyl(zinc,[x+s*1.41,.93,-1.29],.039,1.79)
+    box(steel,[x+s*1.45,1.794,-3.45],[.096,.088,4.38],0)
+    for (const y of [.32,1.36]) cyl(iron,[x+s*1.41,y,-1.29],.049,.033)
+    box(silver,[x+s*.066,.65,-1.308],[.019,.19,.029],0)
+  }
   box(iron, [x, 0.6, -1.35], [0.78, 1.2, 0.05], 0)
   for (let i = 0; i < 3; i++) box(concrete, [x, 0.06 + i * 0.115, -0.76 - i * 0.22], [1.29, 0.12, 0.22], 0)
   for (const z of [-5.71, 5.75]) {

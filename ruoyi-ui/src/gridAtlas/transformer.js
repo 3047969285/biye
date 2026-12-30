@@ -3,7 +3,7 @@ import { activePart } from './activePart'
 import { flange, sleeve } from './fittings'
 import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z } from './kit'
 
-function tank({ part, box, cyl, tube }) {
+function tank({ part, box, cyl }) {
   part('油箱与底架', '容纳器身和绝缘油。两侧加强筋与底部承重梁构成外壳支撑。', [0, -2.65, 0])
   box(0x81949e, [0, -0.986, 0], [3.56, 0.062, 1.76])
   for (const s of [-1, 1]) {
@@ -38,6 +38,9 @@ function tank({ part, box, cyl, tube }) {
       cyl(dark, [i * 0.22, 1.17, z], 0.049, 0.012, undefined, 0.049, 16)
       cyl(iron, [i * 0.22, 1.2, z], 0.037, 0.05, undefined, 0.037, 6)
     }
+}
+
+function conservator({ part, box, cyl, tube }) {
   part('储油柜与连管', '横置圆筒为油体积变化预留空间，端面设油位指示。', [1.7, 1.9, -1.5])
   cyl(silver, [1.38, 1.99, -0.99], 0.36, 1.9, X)
   for (const x of [0.67, 2.08]) {
@@ -45,8 +48,15 @@ function tank({ part, box, cyl, tube }) {
     box(blue, [x, 1.48, -0.99], [0.09, 0.85, 0.15])
   }
   cyl(iron, [2.35, 1.99, -0.99], 0.19, 0.065, X)
-  cyl(teal, [2.39, 1.99, -0.99], 0.13, 0.03, X)
-  box(ice, [2.42, 1.99, -0.99], [0.025, 0.18, 0.018], 0.006, [-0.64, 0, 0])
+  cyl(silver, [2.39, 1.99, -0.99], 0.162, 0.025, X)
+  cyl(ice, [2.405, 1.99, -0.99], 0.142, 0.014, X)
+  for (let i = -5; i <= 5; i++) {
+    const a = i * Math.PI / 7
+    box(Math.abs(i) === 5 ? 0xb23926 : dark,
+      [2.415, 1.99 + .114*Math.cos(a), -.99 + .114*Math.sin(a)], [.009,.032,.009], 0, [a,0,0])
+  }
+  box(dark, [2.425, 2.033, -1.02], [.01,.118,.012], 0, [-.61,0,0])
+  cyl(copper, [2.435,1.99,-.99], .019,.018,X)
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI) / 6
     cyl(blue, [2.34, 1.99 + 0.3 * Math.cos(a), -0.99 + 0.3 * Math.sin(a)], 0.023, 0.038, X, 0.023, 6)
@@ -233,6 +243,7 @@ export function transformer(kit) {
     kit.internals(false)
   }
   tank(kit)
+  conservator(kit)
   cooling(kit)
   bushings(kit)
   fittings(kit)

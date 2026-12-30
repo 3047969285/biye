@@ -111,9 +111,13 @@ export function prepareYard(ready) {
   const parts = buildYard()
   let result, task
   function step(deadline) {
-    if (deadline.didTimeout || deadline.timeRemaining() > 5) result = parts.next()
+    const end = performance.now() + 5
+    if (deadline.didTimeout || deadline.timeRemaining() > 3) {
+      do { result = parts.next() }
+      while (!result.done && performance.now() < end && (deadline.didTimeout || deadline.timeRemaining() > 3))
+    }
     if (result?.done) ready?.(result.value)
-    else task = idle(step)
+    else task = idle(step, 24)
   }
   task = idle(step)
   return {

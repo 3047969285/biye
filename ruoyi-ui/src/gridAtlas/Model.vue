@@ -4,11 +4,12 @@
       <Orbit v-if="!yard" class="pedestal" />
       <canvas
         v-show="!failed && kind"
+        key="webgl"
         ref="canvas"
         :title="operating ? animation + '演示' : null"
         :aria-label="title + ' 三维结构'"
       />
-      <canvas ref="previous" class="previous" aria-hidden="true" />
+      <canvas key="snapshot" ref="previous" class="previous" aria-hidden="true" />
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
       <p v-else-if="!parts.length">正在装配模型…</p>
@@ -329,6 +330,10 @@ export default {
       this.index = null
       this.explode = false
       if (this.kind && this.viewer) {
+        if (this.viewer.waitForYard(this.yard ? () => this.load() : null)) {
+          this.viewer.present(false, null, null)
+          return
+        }
         this.parts = this.viewer.load(this.kind)
         if (this.yard) {
           this.viewer.warn(this.circuits)
@@ -339,7 +344,10 @@ export default {
           )
         }
         this.enterModel()
-      } else if (this.viewer) this.viewer.run(null)
+      } else if (this.viewer) {
+        this.viewer.waitForYard(null)
+        this.viewer.run(null)
+      }
       this.present()
       if (this.requested && this.parts.length) {
         this.openName(this.requested)

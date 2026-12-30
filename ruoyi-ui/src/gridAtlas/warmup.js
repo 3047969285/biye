@@ -32,7 +32,7 @@ function upload(view) {
 }
 
 export function prepare(view) {
-  if (view.stopped || view.yard || view.warm) return
+  if (view.stopped || view.yard || view.prepared || view.warm) return
   view.warm = prepareYard(root => {
     view.prepared = root
     view.ground = landscape()
@@ -42,6 +42,10 @@ export function prepare(view) {
       if (m.isInstancedMesh) m.computeBoundingBox()
       else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
     })
+    if (view.enter) {
+      view.cancelUpload = idle(() => view.enter?.(), 24)
+      return
+    }
     const { renderer, camera, scene } = view
     renderer.compile(root,camera,scene)
     renderer.compile(view.ground,camera,scene)

@@ -18,7 +18,11 @@ function gravel(material) {
        float grain = fract(52.982 * fract(dot(p, vec2(.06711,.00584))));
        float amount = 1. - smoothstep(.027,.09,length(fwidth(yardUv)));
        float variation=sin(yardUv.x*3.+sin(yardUv.y*7.))*sin(yardUv.y*2.+yardUv.x);
-       diffuseColor.rgb *= .85 + variation*.062 + (grain - .5) * .72 * amount;`
+       vec2 bay = vec2(abs(abs(yardUv.x+1.)-2.3),yardUv.y);
+       vec2 pad = max(abs(bay-vec2(0.,2.55))-vec2(1.845,1.38),0.);
+       vec2 wall = max(abs(yardUv-vec2(7.01,-3.45))-vec2(1.4,2.065),0.);
+       float occlusion = smoothstep(0.,.32,min(length(pad),length(wall)));
+       diffuseColor.rgb *= (.85 + variation*.062 + (grain - .5) * .72 * amount) * mix(.51,1.,occlusion);`
       )
   }
 }

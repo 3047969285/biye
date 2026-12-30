@@ -25,3 +25,8 @@ export function quality(maximum) {
     return ratio
   }
 }
+
+// Bound the WebGL layer only. UI labels keep the screen's native resolution.
+export function bufferRatio(width, height, ratio) {
+  return Math.min(ratio, Math.sqrt(4000000 / (width * height)) * Math.min(1, ratio))
+}
