@@ -140,7 +140,7 @@
         </el-card>
 
         <!-- 知识库管理 -->
-        <el-card class="side-card" v-if="chatMode === 'rag'">
+        <el-card class="side-card" v-if="chatMode === 'rag' || manualBusy" v-show="chatMode === 'rag'">
           <div slot="header">
             <span>知识库管理</span>
           </div>

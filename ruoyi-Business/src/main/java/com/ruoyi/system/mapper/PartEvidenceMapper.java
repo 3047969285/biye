@@ -7,8 +7,10 @@ import org.apache.ibatis.annotations.Select;
 /** 按设备和时间索引读取有限的证据，不向推理服务提供数据库连接 */
 @Mapper
 public interface PartEvidenceMapper {
-    @Select("select device_name from eq_device where device_id=#{id}")
-    String name(String id);
+    /** 型号和设备类型以台账为准 */
+    @Select("select device_name as name, coalesce(model,'') as model, coalesce(device_type,'') as family "
+        + "from eq_device where device_id=#{id}")
+    java.util.Map<String, String> identity(String id);
 
     @Select("""
         select concat('整机采样 #',status_id,if(remark='atlas_test','（联调样本）',''),' ',timestamp,

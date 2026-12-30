@@ -36,6 +36,51 @@ class ManualTests(unittest.TestCase):
                                       cwd=self.cwd, input=payload, timeout=40)
         return json.loads(out)
 
+    def test_cover_model_with_standards(self):
+        book = Workbook()
+        sheet = book.active
+        sheet.append(["说明书", "备注"])
+        sheet.append(["型号 SFZ10-31500/110", "IEC60076-1 ISO9001 GB/T1094.1 DL/T572 IP65"])
+        sheet.append(["高压套管", "档案编号为青岚三号"])
+        buf = BytesIO()
+        book.save(buf)
+        self.assertFalse(self.upload(buf.getvalue())["duplicate"])
+        scope = dict(model="SFZ10-31500/110", family="变压器", part="高压套管组")
+        items = self.call("related", scope=scope)["items"]
+        self.assertEqual(["SFZ10-31500/110"], [item["model"] for item in items])
+        self.assertIn("第3行", items[0]["label"])
+        query = "SFZ10-31500/110 高压套管档案编号"
+        hits = self.call("search", query=query, limit=3)["hits"]
+        self.assertIn("青岚三号", hits[0]["body"])
+        different = dict(scope, model="SFZ10-31500/1100")
+        self.assertFalse(self.call("related", scope=different)["items"])
+
+    def test_association(self):
+        book = Workbook()
+        sheet = book.active
+        sheet.append(["设备型号", "零件", "联调编号"])
+        sheet.append(["SFZ10-31500/110", "高压侧套管", "蓝鲸六号"])
+        sheet.append(["SFZ10-31500/1100", "高压套管", "控制组"])
+        sheet.append(["SFZ10-31500/110", "低压套管", "金桂三号"])
+        sheet.append(["SFZ10-31500/110", "伞裙", "其他部件"])
+        buf = BytesIO()
+        book.save(buf)
+        self.assertFalse(self.upload(buf.getvalue())["duplicate"])
+        scope = dict(model="sfz10－31500/110", family="变压器", part="高压套管组")
+        items = self.call("related", scope=scope)["items"]
+        self.assertEqual(1, len(items))
+        self.assertIn("第2行", items[0]["label"])
+        piece = dict(scope,part="高压套管组 · 绝缘套与伞裙")
+        self.assertEqual(items, self.call("related", scope=piece)["items"])
+        self.assertEqual([], self.call("related", scope=scope, owner=2)["items"])
+        self.assertEqual([], self.call("related", scope=dict(scope,model="SFZ10-31500/11"))["items"])
+        low = self.call("related", scope=dict(scope,part="低压套管组"))["items"]
+        self.assertIn("第4行", low[0]["label"])
+        result = self.call("search", scope=scope, query="高压侧套管联调编号", limit=5)
+        self.assertEqual(["Sheet · 第2行"], [r["location"] for r in result["hits"]])
+        self.call("clear")
+        self.assertFalse(self.call("related", scope=scope)["items"])
+
     def test_locations(self):
         book = Workbook()
         book.active.sheet_state = "hidden"

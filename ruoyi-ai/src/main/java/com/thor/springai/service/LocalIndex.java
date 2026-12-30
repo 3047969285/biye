@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 @Service
 @Profile("local-qwen")
 public class LocalIndex {
-    public record Hit(String title, String body, double score, String id, int seq, String location) {
+    public record Hit(String title, String body, double score, String id, int seq, String location, int start, int end) {
         /** 页码来自解析结果，模型不生成文件定位符 */
         public String label() {
             return "《" + title + "》" + (location.isBlank() ? "第" + seq + "段" : location);
@@ -28,7 +28,7 @@ public class LocalIndex {
 
         public String citation() {
             if (location.isBlank()) return label();
-            return "【原文|" + id + "|" + seq + "|" + label().replaceAll("[|【】\\r\\n*]", " ") + "】";
+            return "【原文|" + id + "|" + seq + ":" + start + ":" + end + "|" + label().replaceAll("[|【】\\r\\n*]", " ") + "】";
         }
     }
 
@@ -142,7 +142,13 @@ public class LocalIndex {
 
     /** 获取经过相似度筛选的资料片段 */
     public List<Hit> search(String text, int limit) {
-        var result = execute(Map.of("action", "search", "query", text.strip(), "limit", Math.clamp(limit, 1, 5)));
+        return search(text, limit, Map.of());
+    }
+
+    /** 在计算相似度前按设备型号与零件排除不适用的手册 */
+    public List<Hit> search(String text, int limit, Map<String, String> scope) {
+        var result = execute(Map.of("action", "search", "query", text.strip(),
+            "limit", Math.clamp(limit, 1, 5), "scope", scope));
         return List.of(json.convertValue(result.get("hits"), Hit[].class));
     }
 

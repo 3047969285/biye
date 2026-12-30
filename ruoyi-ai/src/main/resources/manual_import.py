@@ -76,24 +76,21 @@ def convert_word(path):
     return output
 
 
-def ocr(image):
-    if sys.platform != "darwin":
-        return ""
-    try:
-        import Vision
-        from Foundation import NSData, NSDictionary
-        request = Vision.VNRecognizeTextRequest.alloc().init()
-        request.setRecognitionLanguages_(["zh-Hans", "en-US"])
-        request.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
-        data = NSData.dataWithBytes_length_(image, len(image))
-        handler = Vision.VNImageRequestHandler.alloc().initWithData_options_(data, NSDictionary.dictionary())
-        ok, _ = handler.performRequests_error_([request], None)
-        if ok:
-            return "\n".join(str(r.topCandidates_(1)[0].string()) for r in request.results()
-                             if r.topCandidates_(1))
-    except (ImportError, AttributeError, ValueError, RuntimeError, TypeError):
-        pass
-    return ""
+def rectangles(page, text_page):
+    # PDFium rectangles use bottom-left coordinates. Convert to normalized image coordinates.
+    left, bottom, right, top = page.get_bbox()
+    width, height = right-left, top-bottom
+    boxes = []
+    for i in range(min(text_page.count_rects(), 1200)):
+        x1, y1, x2, y2 = text_page.get_rect(i)
+        text = text_page.get_text_bounded(x1,y1,x2,y2).strip()
+        if not text or x2 <= x1 or y2 <= y1:
+            continue
+        x,y,w,h = (x1-left)/width, (top-y2)/height, (x2-x1)/width, (y2-y1)/height
+        for _ in range(page.get_rotation() // 90):
+            x,y,w,h = 1-y-h,x,h,w
+        boxes.append([text[:1000],x,y,w,h])
+    return boxes
 
 
 def pdf_pages(path):
@@ -104,7 +101,9 @@ def pdf_pages(path):
             raise ValueError("文件超过 300 页，请分册上传")
         for i in range(len(document)):
             page = document[i]
-            text = page.get_textpage().get_text_bounded().strip().replace("\r\n", "\n")
+            text_page = page.get_textpage()
+            boxes = rectangles(page, text_page)
+            text = text_page.get_text_bounded().strip().replace("\r\n", "\n")
             width, height = page.get_size()
             scanned = any(abs((x2-x1)*(y2-y1)) > width*height*0.45 for x1,y1,x2,y2 in
                           (item.get_bounds() for item in page.get_objects(filter=[pdf.raw.FPDF_PAGEOBJ_IMAGE])))
@@ -116,13 +115,13 @@ def pdf_pages(path):
             page.close()
             label = ("Word 预览" if word else "") + f"第{i+1}页"
             if not text or scanned:
-                recognized = ocr(image)
+                recognized = ocr(image, boxes)
                 if recognized:
                     text = "\n".join(dict.fromkeys((text + "\n" + recognized).strip().splitlines()))
                     label += " · OCR"
                 elif scanned and text:
                     label += " · 图片未识别"
-            yield label, text, image
+            yield label, text, image, boxes
 
 
 def sheets(path):
@@ -172,7 +171,8 @@ def collect(path):
     pages = excel_pages(path) if is_sheet else pdf_pages(path)
     chunks, snapshots = [], []
     size = skipped = 0
-    for label, text, preview in pages:
+    geometry = []
+    for label, text, preview, *coords in pages:
         if not text.strip():
             skipped += 1
             continue
@@ -182,6 +182,8 @@ def collect(path):
         if size > 64000000 or len(text) > 100000:
             raise ValueError("预览或单页内容过大，请分册上传")
         content, image = (preview, None) if is_sheet else (text, preview)
+        if coords:
+            geometry.append((len(chunks),json.dumps(coords[0],ensure_ascii=False)))
         snapshots.append((len(chunks), label, content, image))
         for start in range(0, len(text), 320):
             chunks.append(text[start:start+380])
@@ -191,7 +193,7 @@ def collect(path):
                 break
     if not chunks:
         raise ValueError("没有识别出文字，请检查扫描质量或先进行 OCR")
-    return chunks, snapshots, skipped
+    return chunks, snapshots, skipped, geometry
 
 
 def ingest(req):
@@ -209,7 +211,7 @@ def ingest(req):
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder).resolve() / ("manual." + req["ext"])
         path.write_bytes(raw)
-        chunks, snapshots, skipped = collect(path)
+        chunks, snapshots, skipped, geometry = collect(path)
     vectors = []
     for start in range(0, len(chunks), 8):
         batch = chunks[start:start+8]
@@ -217,6 +219,8 @@ def ingest(req):
     with db:
         db.execute("insert into manuals values(?,?,?,?,?,?,?)",
                    (owner,doc,digest,title,len(snapshots),len(chunks),skipped))
+        bind(owner, doc, title, chunks)
+        db.executemany("insert into regions values(?,?,?,?)", ((owner, doc, *row) for row in geometry))
         db.executemany("insert into pages values(?,?,?,?,?,?)",
                        ((owner,doc,*row) for row in snapshots))
         db.executemany("insert into chunks values(?,?,?,?,?,?)",

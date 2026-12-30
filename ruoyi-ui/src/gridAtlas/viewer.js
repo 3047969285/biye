@@ -53,7 +53,8 @@ function lighting(renderer, scene) {
 }
 
 function createSurface(canvas, choose) {
-  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
+  // Keep the final frame visible while the adjacent manual panel reflows and the camera is idle.
+  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   const scene = new T.Scene()
   const { env, key } = lighting(renderer, scene)

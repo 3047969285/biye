@@ -1,5 +1,8 @@
 <template>
   <section class="part-chat" @keydown.stop @wheel.stop>
+    <div v-if="manuals.length" class="part-library">
+      <SourceLinks :items="manuals" />
+    </div>
     <button class="trigger" :aria-expanded="open" @click="toggle">
       <i class="el-icon-cpu" /> {{ open ? '收起问答' : '追问 AI' }}
     </button>
@@ -8,7 +11,7 @@
         <div v-for="(turn,n) in turns" :key="n">
           <strong>{{ turn.question }}</strong>
           <div>{{ turn.answer }}</div>
-          <SourceLinks v-if="turn.citations" :text="turn.citations.join(' ')" />
+          <SourceLinks v-if="turn.citations" :answer="turn.answer" :text="turn.citations.join(' ')" />
           <details v-if="turn.evidence.length">
             <summary>查看依据 · {{ turn.evidence.length }}</summary>
             <div v-for="(item,i) in turn.evidence" :key="i" class="source">{{ item }}</div>
@@ -26,16 +29,27 @@
 </template>
 <script>
 import SourceLinks from '@/views/ai/chat/SourceLinks'
-import { askPart } from '@/api/equipment/insight'
+import { askPart, lookup } from '@/api/equipment/insight'
 export default {
   components: { SourceLinks },
   props: { deviceId: String, part: String },
-  data: () => ({ open: false, draft: '', busy: false, turns: [] }),
+  data: () => ({ manuals: [], open: false, draft: '', busy: false, turns: [] }),
   mounted() {
     this.resize = new ResizeObserver(() => this.$emit('layout'))
     this.resize.observe(this.$el)
+    this.timer = setTimeout(async () => {
+      try {
+        const { data } = await lookup('manuals', { deviceId: this.deviceId, part: this.part })
+        this.manuals = data.items.map(item => ({
+          ...item, label: (item.model || '通用参考') + ' · ' + item.label
+        }))
+      } catch {
+        this.manuals = []
+      }
+    }, 120)
   },
   beforeDestroy() {
+    clearTimeout(this.timer)
     this.resize.disconnect()
     if (this.controller) this.controller.abort()
   },
@@ -73,6 +87,9 @@ export default {
 }
 </script>
 <style scoped>
+.part-library { max-height: 24vh; overflow-y: auto; scrollbar-width: thin; }
+.part-chat ::v-deep .manual-link { color: #a9efff; border: 1px solid #235073; background: #092944; font-size: 14px; line-height: 1.45; }
+.part-chat ::v-deep .manual-link:hover { background: #0a4268; }
 .part-chat { margin: 10px 0; color: #e4f6ff; font-size: 15px; line-height: 1.6; }
 .part-chat button { cursor: pointer; background: #0a3456; border: 1px solid #35799a; color: #83f6ff; border-radius: 9px; padding: 7px 12px; font: inherit; }
 .part-chat button:hover { background: #15527a; }

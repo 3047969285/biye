@@ -35,6 +35,16 @@ public class PartQuestionController {
         return AjaxResult.success(index.isPresent());
     }
 
+    /** 读取当前账号下与所选设备零件匹配的手册 */
+    @GetMapping("/manuals")
+    public AjaxResult manuals(@RequestParam("deviceId") String deviceId, @RequestParam("part") String part) {
+        if (index.isEmpty() || invalid(deviceId, 64) || invalid(part, 100)) return AjaxResult.error("设备或部件无效");
+        var device = records.identity(deviceId);
+        if (device == null) return AjaxResult.error("设备不存在");
+        device.put("part", part);
+        return AjaxResult.success(index.get().execute(Map.of("action", "related", "scope", device)));
+    }
+
     @PostMapping("/ask")
     public AjaxResult ask(@RequestBody Question input) {
         if (index.isEmpty()) return AjaxResult.error("未启用本地推理");
@@ -42,8 +52,10 @@ public class PartQuestionController {
             || input.previous() == null || input.previous().size() > 2
             || input.previous().stream().anyMatch(q -> invalid(q, 500))) return AjaxResult.error("请检查设备和问题");
         String id = input.deviceId();
-        String name = records.name(id);
-        if (name == null) return AjaxResult.error("设备不存在");
+        var device = records.identity(id);
+        if (device == null) return AjaxResult.error("设备不存在");
+        device.put("part", input.part());
+        String name = device.get("name") + " " + device.get("model");
         var evidence = new ArrayList<String>();
         if (SecurityUtils.hasPermi("equipment:status:list")) {
             String sample = records.sample(id);
@@ -56,7 +68,7 @@ public class PartQuestionController {
         String topic = input.part() + " " + input.question();
         if (input.question().length() < 10 && !input.previous().isEmpty() && input.question().matches("^(那|这个|还有|它|如何|为什么|具体).*")) topic += " " + input.previous().getLast();
         try {
-            for (var hit : index.get().search(topic, 2)) {
+            for (var hit : index.get().search(topic, 2, device)) {
                 evidence.add("参考资料" + hit.label() + " " + hit.body());
                 if (!hit.location().isBlank()) citations.add(hit.citation());
             }
