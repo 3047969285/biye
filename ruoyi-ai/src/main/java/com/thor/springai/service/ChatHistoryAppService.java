@@ -7,11 +7,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 /**
  * 对话历史应用服务
  *
@@ -36,37 +31,12 @@ public class ChatHistoryAppService {
      */
     public AjaxResult getHistoryList(Long userId, String chatType) {
         try {
-            List<AiChatRecord> allRecords = new ArrayList<>();
-            if (userId != null) {
-                AiChatRecord query = new AiChatRecord();
-                query.setUserId(userId);
-                if (chatType != null && !chatType.trim().isEmpty()) {
-                    query.setChatType(chatType);
-                }
-                allRecords.addAll(aiChatRecordService.selectAiChatRecordList(query));
-            }
-
-            AiChatRecord anonymousQuery = new AiChatRecord();
-            anonymousQuery.setUserId(0L);
-            if (chatType != null && !chatType.trim().isEmpty()) {
-                anonymousQuery.setChatType(chatType);
-            }
-            allRecords.addAll(aiChatRecordService.selectAiChatRecordList(anonymousQuery));
-
-            Map<Long, AiChatRecord> recordMap = new LinkedHashMap<>();
-            for (AiChatRecord record : allRecords) {
-                recordMap.put(record.getRecordId(), record);
-            }
-            List<AiChatRecord> records = new ArrayList<>(recordMap.values());
-            records.sort((a, b) -> {
-                if (a.getCreateTime() == null && b.getCreateTime() == null) return 0;
-                if (a.getCreateTime() == null) return 1;
-                if (b.getCreateTime() == null) return -1;
-                return b.getCreateTime().compareTo(a.getCreateTime());
-            });
-            if (records.size() > 50) {
-                records = records.subList(0, 50);
-            }
+            if (userId == null) return AjaxResult.error("请登录");
+            AiChatRecord query = new AiChatRecord();
+            query.setUserId(userId);
+            if (chatType != null && !chatType.isBlank()) query.setChatType(chatType);
+            query.getParams().put("historyLimit", 50);
+            var records = aiChatRecordService.selectAiChatRecordList(query);
             AjaxResult result = new AjaxResult();
             result.put(AjaxResult.CODE_TAG, 200);
             result.put(AjaxResult.MSG_TAG, "操作成功");
@@ -87,7 +57,7 @@ public class ChatHistoryAppService {
     public AjaxResult getHistoryById(Long recordId) {
         try {
             AiChatRecord record = aiChatRecordService.selectAiChatRecordByRecordId(recordId);
-            if (record == null) {
+            if (record == null || !com.ruoyi.common.utils.SecurityUtils.getUserId().equals(record.getUserId())) {
                 return AjaxResult.error("记录不存在");
             }
             return AjaxResult.success(record);
@@ -110,6 +80,11 @@ public class ChatHistoryAppService {
                 return AjaxResult.error("请选择要删除的记录");
             }
             logger.info("用户 {} 请求删除 {} 条记录", userId, recordIds.length);
+            if (userId == null || recordIds.length > 100) return AjaxResult.error("请求无效");
+            for (Long id : recordIds) {
+                var item = aiChatRecordService.selectAiChatRecordByRecordId(id);
+                if (item == null || !userId.equals(item.getUserId())) return AjaxResult.error("记录不可用");
+            }
             int result = aiChatRecordService.deleteAiChatRecordByRecordIds(recordIds);
             return AjaxResult.success("删除成功，共删除 " + result + " 条记录");
         } catch (Exception e) {

@@ -16,7 +16,7 @@
             <el-button-group>
               <el-button size="mini" :type="chatMode === 'basic' ? 'primary' : ''" @click="chatMode = 'basic'">基础对话</el-button>
               <el-button size="mini" :type="chatMode === 'rag' ? 'primary' : ''" @click="chatMode = 'rag'">知识库问答</el-button>
-              <el-button size="mini" :type="chatMode === 'db' ? 'primary' : ''" @click="chatMode = 'db'">数据库查询</el-button>
+              <el-button v-if="$store.getters.roles.includes('admin')" size="mini" :type="chatMode === 'db' ? 'primary' : ''" @click="chatMode = 'db'">数据库查询</el-button>
             </el-button-group>
           </div>
 
@@ -188,6 +188,7 @@
 </template>
 
 <script>
+import { getToken } from '@/utils/auth'
 import {context,mention} from '@/gridAtlas/inspection'
 import DeviceDiagnosis from './DeviceDiagnosis'
 import { chat, askWithRag, addDocument, clearKnowledgeBase, askDatabase, getDatabaseStats, getChatHistory, getChatHistoryById, deleteChatRecords } from "@/api/ai/chat";
@@ -358,64 +359,44 @@ export default {
     },
 
     // 开始 SSE 流
-    startStream(url, params, selection) {
-      // 关闭已有连接
-      if (this.eventSource) {
-        this.eventSource.close();
-        this.eventSource = null;
-      }
-
-      const query = Object.keys(params)
-        .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(params[key])}`)
-        .join("&");
-      const fullUrl = `${process.env.VUE_APP_BASE_API}${url}?${query}`;
-
-      // 获取当前模式的消息数组
-      const currentMessages = this.getCurrentMessages();
-      
-      const aiMessage = {
-        role: "ai",
-        fromModel:selection,
-        content: "",
-        timestamp: new Date()
-      };
-      currentMessages.push(aiMessage);
-      this.scrollToBottom();
-
+    async startStream(url, params, selection) {
+      const controller = new AbortController()
+      const stream = { close: () => controller.abort() }
+      this.eventSource = stream
+      const message = { role: 'ai', fromModel: selection, content: '', timestamp: new Date() }
+      this.getCurrentMessages().push(message)
+      const timeout = setTimeout(stream.close, 90000)
       try {
-        const es = new EventSource(fullUrl);
-        this.eventSource = es;
-
-        es.onmessage = (event) => {
-          if (event.data) {
-            aiMessage.content += event.data;
-            this.$forceUpdate();
-            this.scrollToBottom();
+        const response = await fetch(process.env.VUE_APP_BASE_API + url, {
+          method: 'POST', body: new URLSearchParams(params), signal: controller.signal,
+          headers: { Authorization: 'Bearer ' + getToken(), Accept: 'text/event-stream' }
+        })
+        if (!response.ok || !(response.headers.get('content-type') || '').includes('text/event-stream')) throw new Error()
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        while (this.eventSource === stream) {
+          const { value, done } = await reader.read()
+          buffer += decoder.decode(value, { stream: !done })
+          const events = buffer.split(/\r?\n\r?\n/)
+          buffer = events.pop()
+          for (const event of events) {
+            message.content += event.split(/\r?\n/).filter(line => line.startsWith('data:'))
+              .map(line => line.slice(5)).join('\n')
           }
-        };
-
-        es.onerror = (error) => {
-          console.log("SSE流结束或出错:", error);
-          if (this.loading) {
-            aiMessage.content = aiMessage.content || "流已结束";
-          }
-          es.close();
-          this.eventSource = null;
-          this.loading = false;
-          // 流式响应结束后刷新会话列表
-          setTimeout(() => {
-            this.loadConversations();
-          }, 500); // 延迟500ms确保后端已保存
-        };
-
-        es.onopen = () => {
-          this.loading = true;
-        };
-      } catch (error) {
-        aiMessage.content = "流式连接失败：" + error.message;
-        this.loading = false;
+          this.scrollToBottom()
+          if (done) break
+        }
+        if (!message.content) message.content = '没有收到回答，请重试。'
+      } catch {
+        if (this.eventSource === stream) message.content += '（问答中断，请重试）'
       } finally {
-        // 当 SSE 自然结束时会触发 onerror，loading 已在 onerror 中关闭
+        clearTimeout(timeout)
+        if (this.eventSource === stream) {
+          this.eventSource = null
+          this.loading = false
+          this.loadConversations()
+        }
       }
     },
 

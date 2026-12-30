@@ -20,7 +20,8 @@ export function addDocument(content, title, category) {
   return request({
     url: '/springai/rag/document',
     method: 'post',
-    params: { content, title, category }
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', repeatSubmit: false },
+    data: new URLSearchParams({ content, title: title || '', category: category || '' }).toString()
   })
 }
 

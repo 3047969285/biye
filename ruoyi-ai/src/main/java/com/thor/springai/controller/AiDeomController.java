@@ -1,6 +1,7 @@
 package com.thor.springai.controller;
 
 import com.ruoyi.common.core.controller.BaseController;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.thor.springai.service.AiChatAppService;
 import org.springframework.http.MediaType;
@@ -19,6 +20,7 @@ import org.slf4j.LoggerFactory;
  */
 @RestController
 @RequestMapping("/springai")
+@PreAuthorize("@ss.hasPermi('ai:chat:list')")
 public class AiDeomController extends BaseController {
 
     private static final Logger logger = LoggerFactory.getLogger(AiDeomController.class);
@@ -65,7 +67,7 @@ public class AiDeomController extends BaseController {
      * @param input 用户输入
      * @return SSE 推送器
      */
-    @GetMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @RequestMapping(method = {org.springframework.web.bind.annotation.RequestMethod.GET, org.springframework.web.bind.annotation.RequestMethod.POST}, value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chatStream(@RequestParam(name = "input") String input,
                                  @RequestParam(name = "conversationId", required = false) String conversationId) {
         return aiChatAppService.chatStream(input, getUserIdSafely(), getUsernameSafely(), conversationId);

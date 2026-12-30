@@ -5,7 +5,6 @@ import com.ruoyi.system.domain.AiChatRecord;
 import com.ruoyi.system.service.IAiChatRecordService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -29,14 +28,14 @@ public class DatabaseQueryAppService {
 
     private final DatabaseQueryService databaseQueryService;
     private final IAiChatRecordService aiChatRecordService;
-    private final ChatClient chatClient;
+    private final AnswerClient chatClient;
     private final int memoryTurns;
 
     public DatabaseQueryAppService(DatabaseQueryService databaseQueryService, IAiChatRecordService aiChatRecordService,
-        ChatClient.Builder builder, @Value("${app.chat.memory-turns:6}") int memoryTurns) {
+        AnswerClient client, @Value("${app.chat.memory-turns:6}") int memoryTurns) {
         this.databaseQueryService = databaseQueryService;
         this.aiChatRecordService = aiChatRecordService;
-        this.chatClient = builder.build();
+        this.chatClient = client;
         this.memoryTurns = memoryTurns;
     }
 
@@ -69,7 +68,7 @@ public class DatabaseQueryAppService {
                 "你是一个数据库查询专家。基于以下数据库结构，将用户的问题转换为 SQL 查询语句。\n\n%s\n\n用户问题：%s\n\n请生成对应的 SQL 查询语句（只返回 SQL，不要其他解释，不要使用Markdown格式）：",
                 dbContext, questionWithHistory
             );
-            String sql = chatClient.prompt().user(prompt).call().content();
+            String sql = chatClient.answer("只生成只读查询", prompt);
             if (sql == null || sql.trim().isEmpty()) {
                 return AjaxResult.error("AI 未能生成 SQL，请重试或检查提示词。");
             }

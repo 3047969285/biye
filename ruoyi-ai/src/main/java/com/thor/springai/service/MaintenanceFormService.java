@@ -13,7 +13,6 @@ import com.ruoyi.system.service.ISysUserMessageService;
 import com.ruoyi.system.task.MaintenanceFormNotifyTask;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -67,7 +66,7 @@ public class MaintenanceFormService {
     private MaintenanceFormNotifyTask maintenanceFormNotifyTask;
 
     @Autowired(required = false)
-    private ChatClient chatClient;
+    private AnswerClient chatClient;
 
     @Autowired(required = false)
     private BaseWebSocketHandler baseWebSocketHandler;
@@ -612,17 +611,13 @@ public class MaintenanceFormService {
             return shortenProfessional(compactFacts, 500);
         }
         try {
-            String reply = chatClient.prompt()
-                .system("你是电力运维技术专家。根据下列与设备相关的异常要点，用中文写一段故障描述（可作运维单字段）。\n"
+            String reply = chatClient.answer("你是电力运维技术专家。根据下列与设备相关的异常要点，用中文写一段故障描述（可作运维单字段）。\n"
                     + "要求：\n"
                     + "1）3～6 句，可适度换行，每句简明；\n"
                     + "2）仅描述现象、影响与处置关注点；\n"
                     + "3）禁止使用【】、星号、Markdown、括号列举统计；\n"
                     + "4）不要写「几条数据」「有数据」等与条数统计相关的表述；\n"
-                    + "5）不要使用过多分号或特殊符号，语句专业、通顺。")
-                .user(compactFacts)
-                .call()
-                .content();
+                    + "5）不要使用过多分号或特殊符号，语句专业、通顺。", compactFacts);
             if (reply != null) {
                 String t = reply.trim();
                 if (t.startsWith("```")) {
@@ -1001,11 +996,7 @@ public class MaintenanceFormService {
         }
         try {
             String payload = buildDeviceContextPayloadForAi(need);
-            String reply = chatClient.prompt()
-                .system(ISSUE_AI_SYS)
-                .user(payload)
-                .call()
-                .content();
+            String reply = chatClient.answer(ISSUE_AI_SYS, payload);
             Map<String, String> byId = parseIssueAiBatchReply(reply);
             for (Map<String, Object> d : need) {
                 Object rawDid = d.get("deviceId");

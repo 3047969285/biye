@@ -52,7 +52,7 @@ function lighting(renderer, scene) {
   return { env, key }
 }
 
-export function createViewer(canvas, choose) {
+function createSurface(canvas, choose) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   const scene = new T.Scene()
@@ -68,7 +68,31 @@ export function createViewer(canvas, choose) {
   const tour = showcase(view, (dt) => preview(view, dt))
   const resize = observeSize(view)
   const unbind = bindPick(view)
+  return { view, key, tour,
+    dispose() {
+      clearSection(view)
+      play(view, null)
+      view.tween = null
+      resize.disconnect()
+      unbind()
+      tour.dispose()
+      view.stopped = true
+      view.stop()
+      key.shadow.dispose()
+      controls.dispose()
+      if (view.garden) release(view.garden)
+      if (view.root) release(view.root)
+      env.dispose()
+      renderer.dispose()
+    }
+  }
+}
+
+export function createViewer(canvas, choose) {
+  const { view, key, tour, dispose } = createSurface(canvas, choose)
+  const { renderer, camera, scene } = view
   return {
+    redraw: view.invalidate,
     present(enabled, next, kind) {
       if (kind !== view.previewKind) stopPreview(view)
       view.previewKind = kind
@@ -111,22 +135,7 @@ export function createViewer(canvas, choose) {
       play(view, null)
       arrange(view, explode, index, reset, sub, inside)
     },
-    dispose() {
-      clearSection(view)
-      play(view, null)
-      view.tween = null
-      resize.disconnect()
-      unbind()
-      tour.dispose()
-      view.stopped = true
-      view.stop()
-      key.shadow.dispose()
-      controls.dispose()
-      if (view.garden) release(view.garden)
-      if (view.root) release(view.root)
-      env.dispose()
-      renderer.dispose()
-    }
+    dispose
   }
 }
 

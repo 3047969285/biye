@@ -1,6 +1,7 @@
 package com.thor.springai.controller;
 
 import com.ruoyi.common.core.controller.BaseController;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.system.domain.AiMaintenanceForm;
 import com.thor.springai.service.MaintenanceFormService;
@@ -31,6 +32,7 @@ public class MaintenanceFormController extends BaseController {
      * @param aiSummary 是否启用AI问题摘要
      * @return 设备列表
      */
+    @PreAuthorize("@ss.hasPermi('ai:maintenance:form:query')")
     @GetMapping("/devices")
     public AjaxResult getDevicesRequiringMaintenance(
         @RequestParam(value = "aiSummary", defaultValue = "true") boolean aiSummary) {
@@ -45,6 +47,7 @@ public class MaintenanceFormController extends BaseController {
      * @param saveToDb 是否保存到数据库
      * @return 生成结果
      */
+    @PreAuthorize("@ss.hasPermi('ai:maintenance:form:generate') and (!#p1 or @ss.hasPermi('ai:maintenance:form:save'))")
     @PostMapping("/generate")
     public AjaxResult generateForm(@RequestParam("deviceId") String deviceId,
                                    @RequestParam(value = "saveToDb", defaultValue = "false") boolean saveToDb) {
@@ -59,6 +62,7 @@ public class MaintenanceFormController extends BaseController {
      * @param saveToDb 是否保存到数据库
      * @return 生成结果
      */
+    @PreAuthorize("@ss.hasPermi('ai:maintenance:form:generate') and (!#p1 or @ss.hasPermi('ai:maintenance:form:save'))")
     @PostMapping("/batch-generate")
     public AjaxResult batchGenerateForms(@RequestParam("deviceIds") String deviceIdsStr,
                                         @RequestParam(value = "saveToDb", defaultValue = "false") boolean saveToDb) {
@@ -73,6 +77,7 @@ public class MaintenanceFormController extends BaseController {
      * @param form 查询条件
      * @return 表单列表
      */
+    @PreAuthorize("@ss.hasPermi('ai:maintenance:form:query')")
     @GetMapping("/forms")
     public AjaxResult listForms(AiMaintenanceForm form) {
         logger.info("查询运维表单列表，条件: {}", form);
@@ -87,6 +92,7 @@ public class MaintenanceFormController extends BaseController {
      * @param formId 表单ID
      * @return 表单详情
      */
+    @PreAuthorize("@ss.hasPermi('ai:maintenance:form:query')")
     @GetMapping("/forms/{formId}")
     public AjaxResult getFormById(@PathVariable("formId") Long formId) {
         logger.info("查询运维表单详情，表单ID: {}", formId);
@@ -99,6 +105,7 @@ public class MaintenanceFormController extends BaseController {
      * @param form 表单信息
      * @return 更新结果
      */
+    @PreAuthorize("@ss.hasPermi('ai:maintenance:form:save')")
     @PutMapping("/forms")
     public AjaxResult updateForm(@RequestBody AiMaintenanceForm form) {
         logger.info("更新运维表单，表单ID: {}", form.getFormId());
@@ -111,6 +118,7 @@ public class MaintenanceFormController extends BaseController {
      * @param formId 表单ID
      * @return 删除结果
      */
+    @PreAuthorize("@ss.hasPermi('ai:maintenance:form:save')")
     @DeleteMapping("/forms/{formId}")
     public AjaxResult deleteForm(@PathVariable("formId") Long formId) {
         logger.info("删除运维表单，表单ID: {}", formId);
@@ -123,6 +131,7 @@ public class MaintenanceFormController extends BaseController {
      * @param formIds 表单ID数组
      * @return 删除结果
      */
+    @PreAuthorize("@ss.hasPermi('ai:maintenance:form:save')")
     @DeleteMapping("/forms")
     public AjaxResult batchDeleteForms(@RequestBody Long[] formIds) {
         logger.info("批量删除运维表单，数量: {}", formIds == null ? 0 : formIds.length);

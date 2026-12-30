@@ -22,3 +22,10 @@ export function assign(alert, recordId, username) {
     data: { deviceId: alert.deviceId, recordId, username }
   })
 }
+
+export function askPart(data, signal) {
+  return request({
+    url: base + 'ask', method: 'post', data, signal,
+    timeout: 60000, headers: { repeatSubmit: false }
+  })
+}

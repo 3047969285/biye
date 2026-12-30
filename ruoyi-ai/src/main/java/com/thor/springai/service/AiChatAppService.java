@@ -5,7 +5,6 @@ import com.ruoyi.system.domain.AiChatRecord;
 import com.ruoyi.system.service.IAiChatRecordService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -28,13 +27,13 @@ public class AiChatAppService {
     private static final String SYSTEM_PROMPT =
         "你是智能电网运维专家，回答时简洁、专业，可给出步骤和风险提示。回答时不要使用Markdown格式，不要使用#、*、**等符号，直接使用纯文本。";
 
-    private final ChatClient chatClient;
+    private final AnswerClient chatClient;
     private final IAiChatRecordService aiChatRecordService;
     private final int memoryTurns;
 
-    public AiChatAppService(ChatClient.Builder builder, IAiChatRecordService aiChatRecordService,
+    public AiChatAppService(AnswerClient client, IAiChatRecordService aiChatRecordService,
                             @Value("${app.chat.memory-turns:6}") int memoryTurns) {
-        this.chatClient = builder.build();
+        this.chatClient = client;
         this.aiChatRecordService = aiChatRecordService;
         this.memoryTurns = memoryTurns;
     }
@@ -63,11 +62,7 @@ public class AiChatAppService {
             }
 
             String promptWithHistory = buildPromptWithHistory(userId, "basic", normalizedConversationId, record.getRecordId(), input);
-            String reply = chatClient.prompt()
-                .system(SYSTEM_PROMPT)
-                .user(promptWithHistory)
-                .call()
-                .content();
+            String reply = chatClient.answer(SYSTEM_PROMPT, promptWithHistory);
 
             String cleanedReply = cleanMarkdown(reply);
             if (record.getRecordId() != null) {
@@ -93,7 +88,7 @@ public class AiChatAppService {
      * @return SSE 推送器
      */
     public SseEmitter chatStream(String input, Long userId, String userName, String conversationId) {
-        SseEmitter emitter = new SseEmitter(0L);
+        SseEmitter emitter = new SseEmitter(90000L);
         Long safeUserId = userId == null ? 0L : userId;
         String safeUserName = userName == null ? "匿名用户" : userName;
         String normalizedConversationId = normalizeConversationId(conversationId, safeUserId, "basic");
@@ -115,15 +110,11 @@ public class AiChatAppService {
         final Long finalRecordId = recordId;
         final AtomicReference<String> fullResponse = new AtomicReference<>("");
         String promptWithHistory = buildPromptWithHistory(safeUserId, "basic", normalizedConversationId, finalRecordId, input);
-        chatClient.prompt()
-            .system(SYSTEM_PROMPT)
-            .user(promptWithHistory)
-            .stream()
-            .content()
+        var subscription = chatClient.stream(SYSTEM_PROMPT, promptWithHistory)
             .subscribe(
                 chunk -> {
                     try {
-                        String cleanedChunk = cleanMarkdown(chunk == null ? "" : chunk);
+                        String cleanedChunk = chunk;
                         fullResponse.updateAndGet(v -> v + cleanedChunk);
                         emitter.send(SseEmitter.event().data(cleanedChunk));
                     } catch (Exception ex) {
@@ -143,6 +134,8 @@ public class AiChatAppService {
                     emitter.complete();
                 }
             );
+        emitter.onCompletion(subscription::dispose);
+        emitter.onTimeout(subscription::dispose);
         return emitter;
     }
 
@@ -182,6 +175,7 @@ public class AiChatAppService {
         query.setUserId(userId == null ? 0L : userId);
         query.setChatType(chatType);
         query.setConversationId(conversationId);
+        query.getParams().put("historyLimit", maxTurns + 1);
         List<AiChatRecord> all = aiChatRecordService.selectAiChatRecordList(query);
         if (all == null || all.isEmpty()) {
             return Collections.emptyList();

@@ -49,6 +49,8 @@
     </div>
     <div class="inspector" v-if="expanded && !yard && kind">
       <h2>{{ current ? current.labels[sub] || current.name : title }}</h2>
+      <PartChat v-if="canAsk && identity && current" :key="JSON.stringify([identity,current.name,sub])"
+        @layout="refreshCanvas" :device-id="identity" :part="[current.name,current.labels[sub]].filter(Boolean).join(' · ')" />
       <details v-if="current" :key="current.name">
         <summary>部件说明</summary>
         {{ current.info }}
@@ -103,7 +105,9 @@ import Message from 'element-ui/lib/message'
 import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
+  components: { PartChat: () => import('./PartChat') },
   props: {
+    canAsk: Boolean,
     operating: Boolean,
     cycling: Boolean,
     presenting: Boolean,
@@ -197,6 +201,9 @@ export default {
     if (this.viewer) this.viewer.dispose()
   },
   methods: {
+    refreshCanvas() {
+      this.viewer?.redraw()
+    },
     present() {
       if (this.viewer)
         this.viewer.present(
@@ -606,6 +613,10 @@ summary {
   }
   .inspector {
     align-self: center;
+    max-height: calc(100svh - 120px);
+    overflow-y: auto;
+    overflow-anchor: none;
+    scrollbar-width: thin;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

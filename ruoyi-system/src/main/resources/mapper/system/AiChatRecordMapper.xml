@@ -28,7 +28,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="conversationId != null and conversationId != ''"> and conversation_id = #{conversationId}</if>
             <if test="userName != null and userName != ''"> and user_name like concat('%', #{userName}, '%')</if>
         </where>
-        order by create_time desc
+        order by create_time desc, record_id desc
+        <if test="params.historyLimit != null">limit #{params.historyLimit}</if>
     </select>
     
     <select id="selectAiChatRecordByRecordId" parameterType="Long" resultMap="AiChatRecordResult">

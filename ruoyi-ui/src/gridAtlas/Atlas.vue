@@ -144,6 +144,7 @@
         :cycling="!expanded && lineup.length > 1"
         @advance="advance"
         :alert="shown === device && bound ? focusedAlert : null"
+        :can-ask="localAssistant && diagnose"
         :identity="bound && shown ? shown.deviceId : null"
         @visit="visit"
         @expand="expand"
@@ -282,7 +283,13 @@ export default {
     normal: Number,
     busy: Boolean
   },
+  mounted() {
+    if (this.diagnose) import('@/api/equipment/insight').then(({ lookup }) =>
+      lookup('assistant').then(res => { this.localAssistant = res.data === true })
+    ).catch(() => {})
+  },
   data: () => ({
+    localAssistant: false,
     previousScores: null,
     located: null,
     focusedId: null,

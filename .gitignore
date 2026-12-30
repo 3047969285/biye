@@ -52,3 +52,7 @@ nbdist/
 !*/build/*.java
 !*/build/*.html
 !*/build/*.xml
+
+# Local embedding weights and private index
+**/bge/
+**/data/bge-zh-v15.sqlite*

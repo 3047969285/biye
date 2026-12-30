@@ -1,6 +1,7 @@
 package com.thor.springai.controller;
 
 import com.ruoyi.common.core.controller.BaseController;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.thor.springai.service.DatabaseQueryAppService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import org.slf4j.LoggerFactory;
  */
 @RestController
 @RequestMapping("/springai/db")
+@PreAuthorize("@ss.hasRole('admin')")
 public class DatabaseQueryController extends BaseController {
 
     private static final Logger logger = LoggerFactory.getLogger(DatabaseQueryController.class);
