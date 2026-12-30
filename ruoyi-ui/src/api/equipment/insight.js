@@ -1,0 +1,24 @@
+import request from '@/utils/request'
+
+const base = '/equipment/insight/'
+export function lookup(path, params) {
+  return request({ url: base + path, method: 'get', params, timeout: 9000 })
+}
+
+export function forecast(deviceId, sampledAt) {
+  return request({
+    url: base + 'forecast',
+    method: 'post',
+    params: { deviceId, sampledAt },
+    timeout: 30000,
+    headers: { repeatSubmit: false }
+  })
+}
+
+export function assign(alert, recordId, username) {
+  return request({
+    url: base + encodeURIComponent(alert.alertId) + '/assign',
+    method: 'post',
+    data: { deviceId: alert.deviceId, recordId, username }
+  })
+}

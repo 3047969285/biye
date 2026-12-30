@@ -36,7 +36,7 @@ public class AlertOrderService {
         return alert;
     }
 
-    private String marker(Long id) {
+    static String marker(Long id) {
         return "[运维来源:告警#" + id + "]";
     }
 

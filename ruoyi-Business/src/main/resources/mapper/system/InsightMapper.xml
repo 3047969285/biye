@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.InsightMapper">
+    <select id="samples" resultType="com.ruoyi.system.service.impl.Trend$Sample">
+        select unix_timestamp(s.`timestamp`) * 1000.0, s.temperature, s.vibration, s.`current`
+        from eq_device_status s where s.device_id = #{device}
+        order by s.`timestamp` desc, s.status_id desc limit 24
+    </select>
+    <select id="cases" resultType="com.ruoyi.system.mapper.InsightMapper$CaseItem">
+        select a.alert_id, a.alert_type, left(a.resolution_notes, 1000), cast(a.resolved_time as char(19)),
+               case when a.device_id = t.device_id then 1 else 0 end as local_match
+        from eq_device t join eq_device d on (d.device_id = t.device_id or
+            (t.device_type != '' and d.device_type = t.device_type))
+        join eq_alert_record a on a.device_id = d.device_id
+        where t.device_id = #{device} and a.status = 2 and a.resolved_by is not null
+          and a.resolved_time between a.triggered_time and current_timestamp
+          and trim(a.resolution_notes) != ''
+        <if test="(type != null and type != '') or (part != null and part != '')">
+          and (a.alert_type = #{type}
+            <if test="part != null and part != ''">
+              or locate(#{part}, a.alert_type) > 0 or locate(#{part}, a.alert_message) > 0
+            </if>)
+        </if>
+        order by local_match desc, a.resolved_time desc, a.alert_id desc limit 12
+    </select>
+    <select id="crew" resultType="com.ruoyi.system.mapper.InsightMapper$Candidate">
+        select u.user_name, u.nick_name, coalesce(h.pending, 0) as workload,
+               coalesce(h.experience, 0) as skills,
+               case when d.dept_name = t.department then 1 else 0 end as team
+        from sys_user u join sys_dept d on d.dept_id = u.dept_id
+        join eq_device t on t.device_id = #{device}
+        left join (
+            select m.performed_by,
+                sum(case when m.status in (2,3) then 1 else 0 end) as pending,
+                sum(case when m.status = 1 and e.device_type = target.device_type then 1 else 0 end) as experience
+            from (
+                select performed_by, device_id, status from eq_maintenance_record where status in (2,3)
+                union all
+                select recent.performed_by, recent.device_id, recent.status from (
+                    select performed_by, device_id, status from eq_maintenance_record
+                    where status = 1 order by record_id desc limit 1000
+                ) recent
+            ) m join eq_device e on e.device_id = m.device_id
+            join eq_device target on target.device_id = #{device}
+            where m.performed_by != ''
+            group by m.performed_by
+        ) h on h.performed_by = u.user_name
+        where u.status = '0' and u.del_flag = '0' and d.status = '0' and d.del_flag = '0'
+          and exists (
+            select 1 from sys_user_role ur join sys_role r on r.role_id = ur.role_id
+            join sys_role_menu rm on rm.role_id = r.role_id join sys_menu p on p.menu_id = rm.menu_id
+            where ur.user_id = u.user_id and r.status = '0' and r.del_flag = '0'
+              and p.status = '0' and p.perms = 'equipment:maintenanceRecord:edit'
+          )
+        ${scope.params.dataScope}
+        order by (case when d.dept_name = t.department then 3 else 0 end
+            + least(5, coalesce(h.experience, 0)) - 2 * coalesce(h.pending, 0)) desc, workload, u.user_id
+        limit 5
+    </select>
+    <update id="assign">
+        update eq_maintenance_record set performed_by = #{username}, update_by = #{actor}
+        where record_id = #{record} and status = 2 and (performed_by is null or trim(performed_by) = '')
+    </update>
+</mapper>

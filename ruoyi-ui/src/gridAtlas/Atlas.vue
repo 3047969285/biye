@@ -65,7 +65,7 @@
       </svg>
       <div
         class="directory"
-        :class="{ working: care }"
+        :class="{ working: expanded && bound && monitor }"
         :key="expanded ? (kind === 'yard' ? 'station' : 'equipment') : 'map'"
       >
         <h1 :class="{ stationTitle: kind === 'yard' && site }">
@@ -91,6 +91,9 @@
             </div>
           </div>
         </template>
+        <div v-if="expanded && bound && monitor" class="score" title="按未解决告警计分，一般扣10分、严重扣25分、紧急扣40分">
+          告警健康分 · {{ score(device) }} {{ change(device) }}
+        </div>
         <AlertCare
           v-if="care"
           :key="care.key"
@@ -100,6 +103,9 @@
           :revision="revision"
           @changed="$emit('changed')"
         />
+        <Insight v-if="expanded && bound && monitor" :key="care ? care.key : device.deviceId"
+          :device-id="String(device.deviceId)" :alert="care ? focusedAlert : null"
+          :part="care && care.part" :diagnose="diagnose" />
         <button class="browse" aria-haspopup="dialog" @click="openPanel">
           <i class="el-icon-menu" /> {{ expanded && kind !== 'yard' ? '模型库' : '设备' }}
         </button>
@@ -152,6 +158,9 @@
       >
         <button v-if="shown === device && device && alerts && alerts.length" class="warning" @click="trace(alerts[0])">
           {{ alerts.length }} 条告警 ↗
+        </button>
+        <button v-if="monitor && shown && scores.has(String(shown.deviceId))" class="score" @click="expand">
+          告警健康分 · {{ score(shown) }}
         </button>
         <button
           class="explore"
@@ -232,6 +241,7 @@
                 d.deviceName || d.deviceNo || d.deviceId
               }}</span
             >
+            <span v-if="monitor" class="score">{{ score(d) }}</span>
             <i class="el-icon-right" />
           </button>
           <p v-if="!visible.length">{{ ready ? '本区域暂无设备' : '暂无台账数据' }}</p>
@@ -246,6 +256,8 @@ import { inspect } from './inspection'
 import Circuit from './Circuit'
 const AlertCare = () => import(/* webpackChunkName: "grid-alert-care" */ './AlertCare')
 import AlarmList from './AlarmList'
+import { healthIndex } from './health'
+const Insight = () => import('./Insight')
 import { joinAlerts } from './live'
 import { circuitOf } from './network'
 import { locate } from './links'
@@ -255,7 +267,7 @@ import { catalogue, modelOf } from './catalogue'
 import { province } from './region'
 
 export default {
-  components: { GridMap, Model, Circuit, AlarmList, AlertCare },
+  components: { GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
     alerts: Array,
@@ -271,6 +283,7 @@ export default {
     busy: Boolean
   },
   data: () => ({
+    previousScores: null,
     located: null,
     focusedId: null,
     mapViews: new Map(),
@@ -304,6 +317,9 @@ export default {
     },
     circuits() {
       return this.stationEvents.reduce((mask, e) => mask | circuitOf(e.alert), 0)
+    },
+    scores() {
+      return healthIndex(this.devices, this.fleet)
     },
     care() {
       const a = this.focusedAlert
@@ -399,6 +415,9 @@ export default {
     }
   },
   watch: {
+    fleet(next, before) {
+      this.previousScores = next && before ? healthIndex(this.devices, before) : null
+    },
     expanded(value) {
       if (!value) {
         this.focusedId = null
@@ -464,6 +483,15 @@ export default {
     },
     assistant() {
       this.$router.push(inspect(this.device.deviceId, this.$refs.model))
+    },
+    score(d) {
+      const value = this.scores.get(String(d.deviceId))
+      return value == null ? '—' : value + ' 分'
+    },
+    change(d) {
+      const key = String(d.deviceId)
+      const delta = this.scores.get(key) - this.previousScores?.get(key)
+      return delta ? (delta > 0 ? '↑ ' : '↓ ') + Math.abs(delta) : ''
     },
     choose(d) {
       this.$refs.panel.close()
@@ -725,6 +753,14 @@ h1 {
   padding-top: 1vh;
   font-size: var(--control);
 }
+.score {
+  color: var(--mint);
+  font-size: clamp(16px, 1.28vw, 24px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.working .score { margin-bottom: 10px; }
+.detail:has(.score) { gap: 8px; }
 .warning {
   font-size: var(--control);
   color: #ffc68a;
@@ -768,7 +804,7 @@ h1 {
   margin-bottom: 3vh;
 }
 .working {
-  max-height: 100%;
+  max-height: min(100%, max(552px, calc(100svh - 112px)));
   overflow: auto;
   padding: 10px 4px 10px 0;
   scrollbar-width: thin;
@@ -879,6 +915,7 @@ select {
   background: var(--mint);
 }
 @media (min-width: 1001px) {
+  .inspection { min-height: 0; }
   .stage:not(.inspection) {
     margin-inline: -2vw;
     grid-template-columns: 19% minmax(0, 1fr) 28%;
@@ -962,6 +999,7 @@ select {
   .field {
     display: none;
   }
+  .working { max-height: none; }
   .directory {
     grid-area: 1/1/2/-1;
     display: flex;

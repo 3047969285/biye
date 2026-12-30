@@ -5,6 +5,14 @@ function resolve(dir) {
   return path.join(__dirname, dir)
 }
 
+// 单独缓存省界，运维页面更新时无需重新下载地图数据。
+const atlasBoundary = {
+  name: 'grid-boundary',
+  test: resolve('src/gridAtlas/china.json'),
+  priority: 25,
+  enforce: true
+}
+
 const CompressionPlugin = require('compression-webpack-plugin')
 
 const name = process.env.VUE_APP_TITLE || '智能电网运维系统' // 网页标题
@@ -130,6 +138,7 @@ module.exports = {
           config.optimization.splitChunks({
             chunks: 'all',
             cacheGroups: {
+              atlasBoundary,
               libs: {
                 name: 'chunk-libs',
                 test: /[\\/]node_modules[\\/]/,

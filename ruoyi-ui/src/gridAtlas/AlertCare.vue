@@ -14,6 +14,15 @@
       <p v-else-if="!ready">正在核对工单…</p>
       <template v-else-if="order">
         <strong>工单 #{{ order.recordId }} · {{ states[order.status] }}</strong>
+        <p v-if="order.performedBy">执行人 · {{ order.performedBy }}</p>
+        <Dispatch
+          v-else-if="canDispatch && !editing"
+          :key="order.recordId"
+          :alert="alert"
+          :record-id="order.recordId"
+          @refresh="sync"
+          @changed="assigned"
+        />
         <button v-if="canFinish && !editing" class="primary" @click="editing = true">
           {{ order.status === 1 ? '复核并解决告警' : '提交处理结果' }}
         </button>
@@ -45,6 +54,7 @@ import { checkPermi } from '@/utils/permission'
 import { states } from '../views/equipment/workflow/rules'
 const can = (key) => checkPermi(['equipment:' + key])
 export default {
+  components: { Dispatch: () => import('./Dispatch') },
   props: { alert: Object, part: String, diagnose: Boolean, revision: Number },
   data: () => ({
     states: states.maintenance,
@@ -65,6 +75,14 @@ export default {
     canCreate() {
       return can('maintenanceRecord:add') && (Number(this.alert.status) === 3 || can('alertRecord:edit'))
     },
+    canDispatch() {
+      return (
+        this.order.status === 2 &&
+        Number(this.alert.status) === 3 &&
+        can('maintenanceRecord:edit') &&
+        checkPermi(['system:user:list'])
+      )
+    },
     canFinish() {
       return Number(this.alert.status) === 3 && can('maintenanceRecord:edit') && can('alertRecord:edit')
     }
@@ -78,6 +96,10 @@ export default {
   },
   watch: { revision: 'sync' },
   methods: {
+    assigned() {
+      this.sync()
+      this.$emit('changed')
+    },
     async analyze() {
       if (this.thinking) return
       this.thinking = true

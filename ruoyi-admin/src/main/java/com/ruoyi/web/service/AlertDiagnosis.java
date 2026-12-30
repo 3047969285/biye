@@ -5,6 +5,8 @@ import com.ruoyi.system.domain.dto.AlertAction;
 import com.ruoyi.system.domain.dto.AlertContext;
 import com.ruoyi.system.service.impl.AlertOrderService;
 import java.util.List;
+import com.ruoyi.system.service.impl.Trend;
+import com.ruoyi.system.mapper.InsightMapper;
 import java.util.concurrent.Semaphore;
 import java.util.stream.Collectors;
 import org.springframework.ai.chat.client.ChatClient;
@@ -22,10 +24,12 @@ public class AlertDiagnosis {
         "分接开关", "油箱", "风扇", "油温表", "储油柜", "母排", "叶片", "齿轮箱", "轴承", "绝缘子", "触头",
         "断路器", "转子", "定子", "接线盒", "导轨", "阀片", "电池", "端子", "机构", "支柱", "刀闸", "导体");
     private final Semaphore capacity = new Semaphore(6);
+    private final InsightMapper insights;
     private final ChatClient chat;
     private final AlertOrderService orders;
 
-    public AlertDiagnosis(ChatClient chat, AlertOrderService orders) {
+    public AlertDiagnosis(ChatClient chat, AlertOrderService orders, InsightMapper insights) {
+        this.insights = insights;
         this.chat = chat;
         this.orders = orders;
     }
@@ -46,6 +50,32 @@ public class AlertDiagnosis {
             + "；部件类别：" + tags(COMPONENTS, action.part())
             + "；告警关键词：" + tags(SYMPTOMS, alert.type() + " " + alert.message())
             + "；告警等级（1一般、2严重、3紧急）：" + alert.level();
+        // 案例只提供受控关键词，不允许将处置原文作为提示词。
+        var cases = insights.cases(alert.deviceId(), alert.type(), action.part());
+        if (!cases.isEmpty() && alert.type() != null && !alert.type().isBlank()) {
+            facts += "；同类已解决案例数（最多12）" + cases.size() + "；历史复核关键词"
+                + tags(List.of("测温", "校准", "负荷", "误报", "传感器", "接触", "散热", "绝缘", "通信", "老化"),
+                cases.stream().map(InsightMapper.CaseItem::outcome).collect(Collectors.joining(" ")));
+        }
+        return ask(facts);
+    }
+
+    /** 根据趋势和近期实测值研判下一周期的潜在异常 */
+    public AlertAdvice forecast(List<Trend.Estimate> estimates) {
+        if (estimates.isEmpty()) throw new ServiceException("近期有效采样不足");
+        String facts = estimates.stream().map(e -> e.metric() + "近期" + direction(e.history().getFirst(), e.last())
+            + "，下一周期线性估计" + direction(e.last(), e.next())).collect(Collectors.joining("；"));
+        return ask("评估下一采样周期可能的故障风险。仅凭趋势不能判断是否越限，不能给出故障概率或确定时间。" + facts);
+    }
+
+    /** 仅向模型提供方向不传原始遥测 */
+    private String direction(double from, double to) {
+        if (Math.abs(to - from) < 0.000001) return "持平";
+        return to > from ? "上升" : "下降";
+    }
+
+    /** 共享推理并发限制和返回值校验 */
+    private AlertAdvice ask(String facts) {
         if (!capacity.tryAcquire()) {
             throw new ServiceException("诊断服务繁忙，请稍后重试");
         }
