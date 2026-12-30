@@ -1,6 +1,7 @@
 <template>
   <section class="care" aria-label="告警诊断与工单">
     <header v-if="diagnose">AI 研判 · {{ part || '整机' }}</header>
+    <strong>{{ alert.alertType }} · #{{ alert.alertId }}</strong>
     <div v-if="advice" class="advice">
       <b>可能原因</b>
       <p>{{ advice.cause }}</p>
@@ -15,7 +16,7 @@
       <template v-else-if="order">
         <strong>工单 #{{ order.recordId }} · {{ states[order.status] }}</strong>
         <p v-if="order.performedBy">执行人 · {{ order.performedBy }}</p>
-        <Dispatch
+        <Dispatch ref="dispatch"
           v-else-if="canDispatch && !editing"
           :key="order.recordId"
           :alert="alert"

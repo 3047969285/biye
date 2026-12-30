@@ -1,7 +1,7 @@
 <template>
   <main class="ops">
     <Atlas ref="atlas" :revision="revision" @changed="orderChanged" :reading="sources.reading" :alerts="openAlerts" :fleet="fleet" :delayed="delayed" :monitor="monitor" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
-           @pick="pick" @refresh="reload" @analysis="analysis" />
+           @report="showReport" @pick="pick" @refresh="reload" @analysis="analysis" />
     <div ref="analysis" class="section-title">
       <h2>运维分析</h2>
       <small>{{ updated ? '更新于 ' + updated : '等待读取' }}</small>
@@ -15,15 +15,16 @@
         <span v-if="device">{{ device.location || '位置未登记' }} · {{ device.statusName || '状态未知' }}</span>
         <el-radio-group v-model="mode" size="small">
           <el-radio-button label="date">日报</el-radio-button>
+          <el-radio-button label="week">周报</el-radio-button>
           <el-radio-button label="month">月报</el-radio-button>
         </el-radio-group>
-        <el-date-picker :key="mode" v-model="dates[mode]" :type="mode" size="small" :editable="false" :clearable="false"
+        <el-date-picker :key="mode" v-model="dates[mode]" :type="mode === 'week' ? 'date' : mode" size="small" :editable="false" :clearable="false"
                         :value-format="mode === 'month' ? 'yyyy-MM' : 'yyyy-MM-dd'" />
         <el-button type="primary" size="small" :disabled="busy || !hasData" @click="preview=true">查看报告</el-button>
       </nav>
       <div v-if="device" v-loading="busy" class="panels">
         <article class="events">
-          <h2>运维事件趋势 <small>{{ period }} · 按{{ mode === 'month' ? '日' : '小时' }}</small></h2>
+          <h2>运维事件趋势 <small>{{ period }} · 按{{ mode !== 'date' ? '日' : '小时' }}</small></h2>
           <div class="totals">
             <div v-for="t in report.totals" :key="t.key">
               <span><i :class="t.key" />{{ t.title }}</span>
@@ -91,7 +92,7 @@ import { getWindForecastLatest } from '@/api/windForecast'
 import { checkPermi } from '@/utils/permission'
 import { states, routes } from '../equipment/workflow/rules'
 import { evaluateForecast } from '../powerForecast/metrics'
-import { businessTime, periodReport, reportText } from './report'
+import { weekOf, businessTime, periodReport, reportText } from './report'
 
 const readers = { alert: listAlertRecordByDeviceId, fault: listFaultRecordByDeviceId, maintenance: listMaintenanceRecordByDeviceId }
 const now = () => businessTime(Date.now())
@@ -102,7 +103,7 @@ export default {
     const today = now().slice(0, 10)
     return {
       revision: 0, fleet: null, delayed: false, states, routes, devices: [], id: '', sources: {}, point: null, mode: 'date',
-      dates: { date: today, month: today.slice(0, 7) }, notice: '', updated: '',
+      dates: { date: today, week: today, month: today.slice(0, 7) }, notice: '', updated: '',
       preview: false, busy: false, ready: false, version: 0
     }
   },
@@ -110,7 +111,7 @@ export default {
     monitor() { return this.can('equipment:device:list') && this.permitted('alert') },
     normal() { return this.devices.filter(d => Number(d.status) === 1).length },
     device() { return this.devices.find(d => String(d.deviceId) === this.id) },
-    period() { return this.dates[this.mode] },
+    period() { return this.mode === 'week' ? weekOf(this.dates.week) : this.dates[this.mode] },
     report() { return periodReport(this.sources, this.period) },
     hasData() { return this.report.totals.some(t => t.available) },
     text() { return this.device && this.preview ? reportText(this.device, this.period, this.report, states, this.updated) : '' },
@@ -188,6 +189,13 @@ export default {
         if (version === this.version) this.notice = '设备列表读取失败，请刷新重试'
       }
       if (version === this.version) this.busy = false
+    },
+    showReport({ mode, day, id, done }) {
+      if (this.busy || !this.hasData || this.id !== id) return done(false)
+      this.mode = mode
+      this.dates[mode] = mode === 'month' ? day.slice(0, 7) : day
+      this.preview = true
+      done(true)
     },
     analysis() {
       this.$refs.analysis.scrollIntoView({block:'start'})

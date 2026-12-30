@@ -76,6 +76,7 @@ export default {
       try {
         const { data } = await askPart({ deviceId: this.deviceId, part: this.part, question, previous }, this.controller.signal)
         this.turns = [...this.turns.slice(-9), { question, ...data }]
+        return true
       } catch {
         if (!this.draft) this.draft = question
       } finally {

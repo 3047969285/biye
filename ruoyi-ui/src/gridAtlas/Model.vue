@@ -49,8 +49,8 @@
     </div>
     <div class="inspector" v-if="expanded && !yard && kind">
       <h2>{{ current ? current.labels[sub] || current.name : title }}</h2>
-      <PartChat v-if="canAsk && identity && current" :key="JSON.stringify([identity,current.name,sub])"
-        @layout="refreshCanvas" :device-id="identity" :part="[current.name,current.labels[sub]].filter(Boolean).join(' · ')" />
+      <PartChat ref="chat" v-if="canAsk && identity && (current || wholeChat)" :key="JSON.stringify([identity,current && current.name,sub])"
+        @layout="refreshCanvas" :device-id="identity" :part="current ? [current.name,current.labels[sub]].filter(Boolean).join(' · ') : '整机'" />
       <details v-if="current" :key="current.name">
         <summary>部件说明</summary>
         {{ current.info }}
@@ -122,6 +122,8 @@ export default {
   data: () => ({
     mode: '',
     amount: 50,
+    wholeChat: false,
+    spinning: false,
     feed: 0,
     inside: false,
     playing: false,
@@ -165,6 +167,7 @@ export default {
     }
   },
   watch: {
+    spinning() { this.present() },
     circuits(mask) {
       this.viewer?.warn(mask)
     },
@@ -207,7 +210,7 @@ export default {
     present() {
       if (this.viewer)
         this.viewer.present(
-          this.presenting && !!this.kind,
+          (this.presenting || (this.expanded && this.spinning)) && !!this.kind,
           this.cycling ? this.advance : null,
           this.operating ? this.kind : null
         )
@@ -308,6 +311,7 @@ export default {
       }
     },
     load() {
+      this.spinning = this.wholeChat = false
       this.inside = false
       this.mode = ''
       this.playing = false
@@ -358,6 +362,7 @@ export default {
       this.viewer.show(false, i, true, sub)
     },
     display(i) {
+      this.spinning = this.wholeChat = false
       this.mode = ''
       this.playing = false
       this.sub = null

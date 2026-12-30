@@ -7,6 +7,10 @@ import org.apache.ibatis.annotations.Select;
 /** 按设备和时间索引读取有限的证据，不向推理服务提供数据库连接 */
 @Mapper
 public interface PartEvidenceMapper {
+    /** 精确匹配台账型号，重复型号交由用户进一步选择。 */
+    @Select("select device_id from eq_device where model=#{model} order by device_id limit 101")
+    List<String> byModel(String model);
+
     /** 型号和设备类型以台账为准 */
     @Select("select device_name as name, coalesce(model,'') as model, coalesce(device_type,'') as family "
         + "from eq_device where device_id=#{id}")

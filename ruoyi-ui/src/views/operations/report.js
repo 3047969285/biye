@@ -18,10 +18,13 @@ function businessTime(value) {
 }
 
 function periodReport(sources, period) {
+  const weekly = period.includes(' ~ ')
   const monthly = period.length === 7
   const [year, month] = period.split('-').map(Number)
-  const days = monthly ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 24
-  const bins = Array.from({ length: days }, (_, i) => ({ label: String(monthly ? i + 1 : i).padStart(2, '0'), counts: [0, 0, 0] }))
+  const days = weekly ? 7 : monthly ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 24
+  const bins = Array.from({ length: days }, (_, i) => ({ label: weekly
+    ? new Date(Date.parse(period.slice(0, 10)) + i * 86400000).toISOString().slice(5, 10)
+    : String(monthly ? i + 1 : i).padStart(2, '0'), counts: [0, 0, 0] }))
   const events = []
   const totals = categories.map((category, index) => {
     const rows = sources[category.key]
@@ -33,9 +36,10 @@ function periodReport(sources, period) {
     for (const row of rows) {
       const time = businessTime(row[category.time])
       if (!time) { excluded++; continue }
-      if (!time.startsWith(period)) continue
-      const bin = monthly ? Number(time.slice(8, 10)) - 1 : Number(time.slice(11, 13))
-      if (!monthly && time.length === 10) untimed++
+      const day = time.slice(0, 10)
+      if (weekly ? day < period.slice(0, 10) || day > period.slice(-10) : !time.startsWith(period)) continue
+      const bin = weekly ? (Date.parse(day) - Date.parse(period.slice(0, 10))) / 86400000 : monthly ? Number(time.slice(8, 10)) - 1 : Number(time.slice(11, 13))
+      if (!weekly && !monthly && time.length === 10) untimed++
       else bins[bin].counts[index]++
       count++
       if (Number(row.status) === category.closed) completed++
@@ -52,7 +56,7 @@ function periodReport(sources, period) {
 
 function reportText(device, period, report, states, generated) {
   const lines = [
-    '设备运维' + (period.length === 7 ? '月报' : '日报') + '  ' + period,
+    '设备运维' + (period.includes(' ~ ') ? '周报' : period.length === 7 ? '月报' : '日报') + '  ' + period,
     '设备  ' + (device.deviceName || '未命名') + '  /  ' + (device.deviceNo || device.deviceId),
     '位置  ' + (device.location || '未登记') + '    当前状态  ' + (device.statusName || '未知'),
     '数据读取时间  ' + generated, '',
@@ -71,4 +75,10 @@ function reportText(device, period, report, states, generated) {
   return lines.join('\r\n')
 }
 
-module.exports = { businessTime, periodReport, reportText, categories }
+function weekOf(day) {
+  const date = new Date(day)
+  const monday = +date - (date.getUTCDay() + 6) % 7 * 86400000
+  return [monday, monday + 6 * 86400000].map(t => new Date(t).toISOString().slice(0, 10)).join(' ~ ')
+}
+
+module.exports = { weekOf, businessTime, periodReport, reportText, categories }

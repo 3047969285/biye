@@ -204,7 +204,7 @@ export default {
   data() {
     return {
       manualBusy: false,
-      chatMode: "basic", // basic, rag, db
+      chatMode: this.$route.query.mode === "rag" ? "rag" : "basic",
       // 为每个模式维护独立的对话历史
       basicMessages: [],
       ragMessages: [],

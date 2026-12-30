@@ -94,7 +94,7 @@
         <div v-if="expanded && bound && monitor" class="score" title="按未解决告警计分，一般扣10分、严重扣25分、紧急扣40分">
           告警健康分 · {{ score(device) }} {{ change(device) }}
         </div>
-        <AlertCare
+        <AlertCare ref="care"
           v-if="care"
           :key="care.key"
           :part="care.part"
@@ -103,7 +103,7 @@
           :revision="revision"
           @changed="$emit('changed')"
         />
-        <Insight v-if="expanded && bound && monitor" :key="care ? care.key : device.deviceId"
+        <Insight ref="insight" v-if="expanded && bound && monitor" :key="care ? care.key : device.deviceId"
           :device-id="String(device.deviceId)" :alert="care ? focusedAlert : null"
           :part="care && care.part" :diagnose="diagnose" />
         <button class="browse" aria-haspopup="dialog" @click="openPanel">
@@ -174,6 +174,7 @@
       </div>
       <span v-else-if="!expanded" class="empty">暂无设备</span>
     </div>
+    <ConsoleBar v-if="localAssistant && diagnose" :atlas="self" @report="$emit('report', $event)" />
     <dialog
       ref="panel"
       class="panel"
@@ -268,7 +269,7 @@ import { catalogue, modelOf } from './catalogue'
 import { province } from './region'
 
 export default {
-  components: { GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
+  components: { ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
     alerts: Array,
@@ -308,6 +309,7 @@ export default {
     sample: null
   }),
   computed: {
+    self() { return this },
     displayedNormal() {
       if (!this.filterKey && !this.type) return this.normal
       return this.visible.filter((d) => Number(d.status) === 1).length

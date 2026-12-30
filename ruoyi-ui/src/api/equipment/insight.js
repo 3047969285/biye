@@ -29,3 +29,10 @@ export function askPart(data, signal) {
     timeout: 60000, headers: { repeatSubmit: false }
   })
 }
+
+export function planCommand(text, signal) {
+  return request({
+    url: base + 'plan', method: 'post', data: { text }, signal,
+    timeout: 40000, headers: { repeatSubmit: false }
+  })
+}

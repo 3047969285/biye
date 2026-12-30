@@ -117,6 +117,7 @@ service.interceptors.response.use(res => {
     }
   },
   error => {
+    if (error.code === "ERR_CANCELED") return Promise.reject(error)
     console.log('err' + error)
     let { message } = error
     if (message == "Network Error") {

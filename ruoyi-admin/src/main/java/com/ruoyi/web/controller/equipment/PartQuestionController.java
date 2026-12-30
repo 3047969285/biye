@@ -4,6 +4,8 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.mapper.PartEvidenceMapper;
 import com.ruoyi.system.service.impl.PartFacts;
+import com.ruoyi.system.service.impl.AtlasPlan;
+import com.ruoyi.system.service.impl.AtlasIntent;
 import com.thor.springai.service.AnswerClient;
 import com.thor.springai.service.LocalIndex;
 import java.util.ArrayList;
@@ -29,6 +31,37 @@ public class PartQuestionController {
     }
 
     public record Question(String deviceId, String part, String question, List<String> previous) {}
+
+    private static final java.util.regex.Pattern MODEL = java.util.regex.Pattern.compile(
+        "(?i)(?<![a-z0-9])(?:[a-z]{2,}\\d+[-/][a-z0-9/-]+|(?<=型号)[a-z][a-z0-9/-]{2,})");
+
+    public record Command(String text) {}
+
+    @PostMapping("/plan")
+    public AjaxResult plan(@RequestBody Command command) {
+        if (index.isEmpty() || !AtlasPlan.allowed(command.text())) return AjaxResult.error("仅支持大屏查询和界面操作");
+        try {
+            String text = command.text().strip();
+            var plan = AtlasIntent.resolve(text, null);
+            if (plan == null) {
+                String result = model.classifyLocally(AtlasPlan.PROMPT, text);
+                plan = AtlasIntent.resolve(text, AtlasPlan.parse(text, result));
+            }
+            if (plan != null) {
+                var match = MODEL.matcher(text);
+                if (!match.find()) return AjaxResult.success(plan);
+                String modelName = match.group();
+                if (match.find()) return AjaxResult.error("一次只能指定一个型号");
+                var ids = records.byModel(modelName);
+                if (ids.isEmpty()) return AjaxResult.error("未找到指定型号");
+                if (ids.size() > 100) return AjaxResult.error("匹配设备过多，请指定设备编号");
+                return AjaxResult.success(Map.of("steps", plan.steps(), "inferred", plan.inferred(), "modelIds", ids));
+            }
+            return AjaxResult.error("无法确认指令，请明确设备和操作");
+        } catch (RuntimeException unavailable) {
+            return AjaxResult.error("本地规划服务繁忙，请稍后重试");
+        }
+    }
 
     @GetMapping("/assistant")
     public AjaxResult available() {

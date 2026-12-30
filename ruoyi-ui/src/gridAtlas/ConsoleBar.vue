@@ -1,0 +1,209 @@
+<template>
+  <section class="console-bar" aria-label="AI 控制中心" @keydown.stop @keydown.esc="cancel">
+    <div class="result" v-if="status || rows.length || help">
+      <div class="notice" role="status">
+        <span>{{ status || '试试这些指令' }}</span>
+        <button v-if="!busy" @click="cancel" aria-label="收起结果">×</button>
+      </div>
+      <div v-if="advice" class="advice">{{ advice }}</div>
+      <template v-if="help">
+        <button v-for="q in examples" :key="q" class="choice" @click="run(q)">{{ q }} ↗</button>
+      </template>
+      <button v-for="row in rows" :key="row.alert.alertId" class="event-row" :disabled="busy" @click="locate(row)">
+        <span>{{ row.d.deviceName || row.d.deviceNo }} · {{ row.alert.alertType }} #{{ row.alert.alertId }}</span>
+        <b>{{ atlas.score(row.d) }} ↗</b>
+      </button>
+    </div>
+    <form @submit.prevent="run(input)">
+      <button type="button" class="spark" @click="help = !help" :disabled="busy" aria-label="指令示例">
+        <i class="el-icon-cpu" /> AI
+      </button>
+      <input v-model="input" maxlength="240" aria-label="AI 控制指令" placeholder="定位最严重的告警，查手册…" :disabled="busy" />
+      <button v-if="voice" type="button" aria-label="本机语音输入" :disabled="busy" @click="dictate">
+        <i :class="listening ? 'el-icon-video-pause' : 'el-icon-microphone'" />
+      </button>
+      <button v-if="patrol" class="watch" type="button" @click="run('停止巡检')" :disabled="busy">巡检中</button>
+      <button v-if="busy" key="stop" type="button" class="send" @click.prevent.stop="cancel" aria-label="停止执行">■</button>
+      <button v-else key="send" type="submit" class="send" aria-label="执行指令" :disabled="!input.trim()">↑</button>
+    </form>
+  </section>
+</template>
+<script>
+import { planCommand } from '@/api/equipment/insight'
+import { analyzeAlert } from '@/api/equipment/alertOrder'
+import { newAlerts, ranked } from './commandScope'
+import { execute, snapshot } from './executePlan'
+
+export default {
+  props: { atlas: { type: Object, required: true } },
+  data: () => ({
+    voice: false, listening: false, advice: '', input: '', status: '', busy: false, help: false, rows: [], patrol: false,
+    examples: ['全网风险排名', '定位最严重的告警', '拆解并旋转', '查类似故障并准备工单', '生成本周运维报告', '开启自动巡检']
+  }),
+  watch: {
+    'atlas.fleet'(next, old) {
+      this.rows = []
+      this.advice = ''
+      if (!this.patrol) return
+      if (this.busy) {
+        if (!this.pending) this.pending = { old }
+        return
+      }
+      this.refresh(next, old)
+    }
+  },
+  async mounted() {
+    document.addEventListener('visibilitychange', this.resume)
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!Speech?.available || !('processLocally' in Speech.prototype)) return
+    try {
+      const state = await Speech.available({ langs: ['zh-CN'], processLocally: true })
+      if (!this._isDestroyed && state === 'available') this.voice = true
+    } catch { this.voice = false }
+  },
+  beforeDestroy() {
+    document.removeEventListener('visibilitychange', this.resume)
+    this.cancel()
+  },
+  methods: {
+    dictate() {
+      if (this.listening) return this.recognition.stop()
+      const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
+      const mic = new Speech()
+      this.recognition = mic
+      mic.processLocally = true
+      mic.lang = 'zh-CN'
+      mic.onresult = e => {
+        if (this.recognition === mic) this.input = (this.input + e.results[0][0].transcript).slice(0, 240)
+      }
+      mic.onend = () => { if (this.recognition === mic) this.listening = false }
+      mic.onerror = () => { if (this.recognition === mic) this.status = '本机听写不可用，请使用文字输入' }
+      try {
+        mic.start()
+        this.listening = true
+      } catch { mic.onerror() }
+    },
+    resume() {
+      if (!document.hidden && this.deferred && this.deferred === this.rows[0]) this.review(this.deferred)
+    },
+    refresh(next, old) {
+      if (!next) {
+        this.status = '巡检暂停 · 正在重连'
+        return
+      }
+      const fresh = newAlerts(this.atlas.events, old)
+      if (!fresh.length) {
+        this.status = '巡检中 · 暂无新增或升级'
+        return
+      }
+      this.rows = ranked(fresh, this.atlas.scores).slice(0, 5)
+      this.status = old ? '新增或升级 ' + fresh.length + ' 条告警' : '已恢复巡检 · 当前告警'
+      this.review(this.rows[0])
+    },
+    review(row) {
+      clearTimeout(this.timer)
+      if (!row || !this.patrol) return
+      this.timer = setTimeout(async () => {
+        if (!this.patrol || this.rows[0] !== row) return
+        this.deferred = document.hidden ? row : null
+        if (document.hidden) return
+        try {
+          const { data } = await analyzeAlert(row.alert, '')
+          if (this.patrol && this.rows[0] === row && data?.cause)
+            this.advice = '#' + row.alert.alertId + ' 整机初判 · ' + data.cause
+        } catch {
+          if (this.rows[0] === row) this.advice = '研判暂不可用'
+        }
+      }, 900)
+    },
+    cancel() {
+      clearTimeout(this.timer)
+      this.advice = ''
+      const mic = this.recognition
+      this.recognition = null
+      this.listening = false
+      mic?.abort()
+      this.pending = this.deferred = null
+      this.controller?.abort()
+      this.controller = null
+      this.rows = []
+      this.status = this.busy ? '已停止后续步骤' : ''
+      this.busy = this.help = false
+    },
+    locate(row) {
+      if (!this.atlas.events.some(e => e.alert === row.alert && e.d === row.d)) return this.cancel()
+      this.previous = snapshot(this.atlas)
+      this.atlas.trace(row.alert)
+      this.cancel()
+    },
+    async run(raw) {
+      const text = raw.trim()
+      if (!text || this.busy || this.listening || !this.atlas.ready) return
+      const a = this.atlas
+      const context = () => [a.device, a.focusedId, a.expanded, a.expanded && a.kind, a.filterKey, a.city, a.site,
+        a.expanded && a.$refs.model?.current, a.expanded && a.$refs.model?.sub]
+      const start = context()
+      const controller = new AbortController()
+      this.controller = controller
+      this.advice = ''
+      this.busy = true
+      this.help = false
+      this.rows = []
+      this.status = '正在理解指令…'
+      try {
+        const { data } = await planCommand(text, controller.signal)
+        if (controller.signal.aborted) return
+        if (context().some((x, i) => x !== start[i])) throw Error('视图已切换，请重新发送')
+        await execute(this, text, data, controller.signal)
+        if (!controller.signal.aborted) this.input = ''
+      } catch (error) {
+        if (!controller.signal.aborted) this.status = error.message || '未完成，请重新描述目标'
+      } finally {
+        if (this.controller === controller) {
+          this.busy = false
+          if (this.pending && this.patrol) this.refresh(this.atlas.fleet, this.pending.old)
+          this.pending = null
+        }
+      }
+    }
+  }
+}
+</script>
+<style scoped>
+.console-bar {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14px;
+  width: min(490px, 46%);
+  color: #edfaff;
+  font-size: 16px;
+  line-height: 1.5;
+}
+form, .result {
+  background: linear-gradient(115deg,#0b3755f7,#061d3afc 70%);
+  border: 1px solid #3b8daa;
+  box-shadow: 0 8px 24px #010f2990, inset 0 1px #9ff8ff21;
+  border-radius: 24px;
+  padding: 6px 8px;
+}
+form, .notice, .event-row { display: flex; align-items: center; gap: 8px; }
+button, input { background: none; border: 0; color: inherit; font: inherit; }
+button { cursor: pointer; padding: 6px 9px; }
+button:hover, b, .spark, .watch { color: var(--mint); }
+button:disabled { opacity: .55; cursor: default; }
+input { flex: 1; min-width: 0; font-size: 16px; }
+input::placeholder { color: #a2bfdc; }
+.spark { font-weight: 700; border-right: 1px solid #39627e; }
+.send { background: #83fbe1; color: #032239; border-radius: 50%; width: 36px; height: 36px; padding: 0; font-size: 22px; }
+.send:hover { color: #042944; background: #bdfff6; }
+.result { padding: 10px 16px; margin-bottom: 8px; max-height: 36vh; overflow: auto; border-radius: 16px; }
+.notice, .event-row { justify-content: space-between; }
+.event-row { width: 100%; padding: 10px 0; text-align: left; border-top: 1px solid #305271; }
+.event-row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+b { white-space: nowrap; }
+.advice { margin: 4px 0 8px; color: #96f0e9; }
+.choice { color: #abd5ff; }
+@media(max-width: 900px) { .console-bar { width: min(480px, 94%); position: relative; bottom: auto; margin: 10px 0; } }
+</style>
