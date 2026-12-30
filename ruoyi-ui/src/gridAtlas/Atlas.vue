@@ -1,5 +1,23 @@
 <template>
   <div class="atlas">
+    <div class="sky" aria-hidden="true">
+      <div class="horizon" />
+      <svg viewBox="0 0 1440 880" preserveAspectRatio="none">
+        <defs>
+          <pattern id="sky-points" width="251" height="181" patternUnits="userSpaceOnUse">
+            <circle v-for="n in 26" :key="n" :cx="(n*n*67)%251" :cy="(29*n*n+13*n)%181"
+              :r="n%5 === 0 ? 1.1 : .65" fill="#b5eaff" :opacity=".16 + (n%6)*.094"/>
+          </pattern>
+        </defs>
+        <rect width="1440" height="880" fill="url(#sky-points)" />
+        <g stroke="#43caff" fill="none" stroke-width="1.2">
+          <path d="M0 96H330L366 120H1074L1110 96H1440" opacity=".28" />
+          <path d="M75 96H280M1160 96H1365M666 120H774" stroke-width="3" />
+          <path d="M0 852H302L326 828H419M1440 852H1138L1114 828H1021" opacity=".62" />
+          <path d="M32 852H192M1248 852H1408" stroke-width="3"/>
+        </g>
+      </svg>
+    </div>
     <div class="mast">
       <router-link to="/index" class="brand" title="返回设备概览">
         <svg viewBox="0 0 48 48" width="36" height="36" fill="none" stroke="currentColor" stroke-width="3.4">
@@ -90,6 +108,13 @@
               >正常运行
             </div>
           </div>
+          <div v-if="monitor && fleet && !delayed" class="spectrum">
+            <button v-for="item in levels" :key="item.name" :disabled="!item.first"
+                    :title="item.first ? '定位' + item.name + '告警' : '暂无' + item.name + '告警'"
+                    @click="trace(item.first.alert)">
+              <span>{{ item.name }}</span><b>{{ item.count }}</b>
+            </button>
+          </div>
         </template>
         <div v-if="expanded && bound && monitor" class="score" title="按未解决告警计分，一般扣10分、严重扣25分、紧急扣40分">
           告警健康分 · {{ score(device) }} {{ change(device) }}
@@ -97,6 +122,7 @@
         <AlertCare ref="care"
           v-if="care"
           :key="care.key"
+          :draft="patrolDraft && patrolDraft.alertId === focusedId && patrolDraft.deviceId === device.deviceId ? patrolDraft : null"
           :part="care.part"
           :alert="focusedAlert"
           :diagnose="diagnose"
@@ -114,6 +140,7 @@
           {{ care ? '继续问 AI' : 'AI 诊断' }} ↗
         </button>
       </div>
+      <Orbit v-if="!expanded" class="atlas-orbit" />
       <GridMap
         v-if="!expanded"
         :counts="counts"
@@ -263,13 +290,14 @@ const Insight = () => import('./Insight')
 import { joinAlerts } from './live'
 import { circuitOf } from './network'
 import { locate } from './links'
+import Orbit from './Orbit'
 import GridMap from './GridMap'
 import Model from './Model'
 import { catalogue, modelOf } from './catalogue'
 import { province } from './region'
 
 export default {
-  components: { ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
+  components: { Orbit, ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
     alerts: Array,
@@ -290,6 +318,7 @@ export default {
     ).catch(() => {})
   },
   data: () => ({
+    patrolDraft: null,
     localAssistant: false,
     previousScores: null,
     located: null,
@@ -310,6 +339,17 @@ export default {
   }),
   computed: {
     self() { return this },
+    levels() {
+      const ids = new Set(this.visible.map(d => d.deviceId))
+      const groups = ['一般', '严重', '紧急'].map(name => ({ name, count: 0, first: null }))
+      for (const row of this.events) {
+        const item = groups[Number(row.alert.alertLevel) - 1]
+        if (!item || !ids.has(row.d.deviceId)) continue
+        item.count++
+        if (!item.first) item.first = row
+      }
+      return groups
+    },
     displayedNormal() {
       if (!this.filterKey && !this.type) return this.normal
       return this.visible.filter((d) => Number(d.status) === 1).length
@@ -429,6 +469,7 @@ export default {
     },
     expanded(value) {
       if (!value) {
+        this.patrolDraft = null
         this.focusedId = null
         this.located = null
       }
@@ -530,6 +571,7 @@ export default {
       }
     },
     trace(alert) {
+      this.patrolDraft = null
       const row = this.events.find(
         (e) => e.alert.alertId === alert.alertId && String(e.d.deviceId) === String(alert.deviceId)
       )
@@ -1080,3 +1122,5 @@ select {
   padding: 8px 10px;
 }
 </style>
+
+<style scoped src="./commandDeck.css"></style>

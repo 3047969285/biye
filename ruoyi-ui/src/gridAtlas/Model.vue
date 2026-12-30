@@ -1,6 +1,7 @@
 <template>
   <section class="machine" :class="{ wide: expanded, stationView: yard }">
     <div class="frame">
+      <Orbit v-if="!yard" class="pedestal" />
       <canvas
         v-show="!failed && kind"
         ref="canvas"
@@ -101,11 +102,12 @@
   </section>
 </template>
 <script>
+import Orbit from './Orbit'
 import Message from 'element-ui/lib/message'
 import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
-  components: { PartChat: () => import('./PartChat') },
+  components: { Orbit, PartChat: () => import('./PartChat') },
   props: {
     canAsk: Boolean,
     operating: Boolean,
@@ -391,9 +393,10 @@ export default {
   position: absolute;
   left: 10%;
   right: 10%;
-  bottom: 13%;
+  bottom: 12%;
   height: 14%;
-  border: 1px solid #67caff59;
+  border: 1px solid #69e7ffbd;
+  background: radial-gradient(ellipse, #008eea47, #0b8cff0a 58%, #21ceff33 76%, transparent);
   border-radius: 100%;
   box-shadow: 0 0 26px #36aaff21, inset 0 0 30px #369aff35;
 }
@@ -696,5 +699,21 @@ summary {
     font-size: 17px;
     padding: 8px 10px;
   }
+}
+.pedestal {
+  width:100%; aspect-ratio:1; left:0; top:calc(92% - var(--base-offset, 15%));
+  transform:translateY(-50%) scaleY(.24);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .machine:not(.wide) .pedestal { transition:top .82s cubic-bezier(.4,0,.2,1); }
+}
+.wide .pedestal { top:81%; opacity:.46; width:min(93%,62vh); left:50%; transform:translate(-50%,-50%) scaleY(.29); }
+.machine .frame {
+  background: radial-gradient(ellipse at 50% 58%, #0fa8ff40, #0572ef17 42%, transparent 69%);
+}
+.machine:not(.wide) .frame:after {
+  content:""; pointer-events:none; position:absolute; inset:16% 4% 19%;
+  background:linear-gradient(to top,#12bcff18,transparent 78%);
+  mask-image:linear-gradient(90deg,transparent,#fff 20% 80%,transparent);
 }
 </style>

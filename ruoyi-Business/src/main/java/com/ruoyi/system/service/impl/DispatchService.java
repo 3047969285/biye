@@ -37,6 +37,12 @@ public class DispatchService {
         return insights.crew(scope, device);
     }
 
+    /** 巡检草稿只展示当前用户可见人员，建单后仍需重新查询并确认。 */
+    @DataScope(deptAlias = "d", userAlias = "u", permission = "system:user:list")
+    public List<InsightMapper.Candidate> preview(BaseEntity scope, String device) {
+        return insights.crew(scope, device);
+    }
+
     /** 判断执行人是否为空 */
     private boolean empty(String username) {
         return username == null || username.isBlank();

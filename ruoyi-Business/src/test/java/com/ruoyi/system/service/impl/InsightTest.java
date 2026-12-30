@@ -55,9 +55,9 @@ public class InsightTest {
         db.execute("insert into eq_alert_record select 2,'B',2,'温度','套管',1,current_timestamp,current_timestamp,1,'已复核'");
         db.execute("insert into eq_alert_record select 3,'C',2,'过热','套管',1,current_timestamp,current_timestamp,1,'排除'");
         db.execute("create table eq_device_status(status_id int,device_id varchar,`timestamp` timestamp,"
-            + "temperature decimal,vibration decimal,`current` decimal)");
+            + "temperature decimal,vibration decimal,`current` decimal,status int)");
         for (int i = 0; i < 30; i++) {
-            db.update("insert into eq_device_status values(?,'A',dateadd('minute',?,current_timestamp),?,null,0)", i,-i,i);
+            db.update("insert into eq_device_status values(?,'A',dateadd('minute',?,current_timestamp),?,null,0,1)", i,-i,i);
         }
         try (var s = factory.openSession()) {
             var mapper = s.getMapper(InsightMapper.class);
@@ -68,6 +68,21 @@ public class InsightTest {
             assertEquals(24, samples.size());
             assertEquals(0, samples.getFirst().temperature(), 0.01);
             assertEquals(60000, samples.getFirst().time() - samples.get(1).time());
+        }
+    }
+
+    @Test public void invalidNewestSampleBlocksForecast() {
+        db.execute("create table eq_device_status(status_id int,device_id varchar,`timestamp` timestamp,"
+            + "temperature decimal,vibration decimal,`current` decimal,status int)");
+        for (int i = 0; i < 7; i++)
+            db.update("insert into eq_device_status values(?,'A',dateadd('minute',?,current_timestamp),20,2,4,?)",
+                i, -i, i == 0 ? 4 : 1);
+        try (var s = factory.openSession()) {
+            var rows = s.getMapper(InsightMapper.class).samples("A");
+            assertNull(rows.getFirst().temperature());
+            assertNull(rows.getFirst().current());
+            assertNull(rows.getFirst().vibration());
+            assertTrue(Trend.fit(rows, System.currentTimeMillis()).isEmpty());
         }
     }
 

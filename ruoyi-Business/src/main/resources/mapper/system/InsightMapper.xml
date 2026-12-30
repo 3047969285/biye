@@ -2,7 +2,10 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ruoyi.system.mapper.InsightMapper">
     <select id="samples" resultType="com.ruoyi.system.service.impl.Trend$Sample">
-        select unix_timestamp(s.`timestamp`) * 1000.0, s.temperature, s.vibration, s.`current`
+        select unix_timestamp(s.`timestamp`) * 1000.0,
+               case when s.status=4 then null else s.temperature end,
+               case when s.status=4 then null else s.vibration end,
+               case when s.status=4 then null else s.`current` end
         from eq_device_status s where s.device_id = #{device}
         order by s.`timestamp` desc, s.status_id desc limit 24
     </select>

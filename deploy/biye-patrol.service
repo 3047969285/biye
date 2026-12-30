@@ -1,0 +1,20 @@
+[Unit]
+Description=Biye grid operations and background patrol
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=biye
+WorkingDirectory=/opt/biye
+EnvironmentFile=/etc/biye/application.env
+Environment=ATLAS_PATROL_ENABLED=true
+ExecStart=/usr/bin/java -jar /opt/biye/ruoyi-admin.jar --spring.profiles.active=druid,local-qwen --server.address=127.0.0.1 --server.port=8081
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=45
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

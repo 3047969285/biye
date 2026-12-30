@@ -2,7 +2,13 @@
   <section class="care" aria-label="告警诊断与工单">
     <header v-if="diagnose">AI 研判 · {{ part || '整机' }}</header>
     <strong>{{ alert.alertType }} · #{{ alert.alertId }}</strong>
-    <div v-if="advice" class="advice">
+    <div v-if="draft && !order" class="advice">
+      <b>巡检草稿 · {{ draft.evidence }}</b>
+      <p>{{ draft.cause }}</p>
+      <p>{{ draft.plan }}</p>
+      <p v-if="draft.peers">{{ draft.peers }}</p>
+    </div>
+    <div v-else-if="advice" class="advice">
       <b>可能原因</b>
       <p>{{ advice.cause }}</p>
       <b>处理建议</b>
@@ -51,12 +57,13 @@
 <script>
 import Message from 'element-ui/lib/message'
 import { analyzeAlert, currentOrder, createOrder, finishOrder } from '@/api/equipment/alertOrder'
+import { lookup } from '@/api/equipment/insight'
 import { checkPermi } from '@/utils/permission'
 import { states } from '../views/equipment/workflow/rules'
 const can = (key) => checkPermi(['equipment:' + key])
 export default {
   components: { Dispatch: () => import('./Dispatch') },
-  props: { alert: Object, part: String, diagnose: Boolean, revision: Number },
+  props: { draft: Object, alert: Object, part: String, diagnose: Boolean, revision: Number },
   data: () => ({
     states: states.maintenance,
     advice: null,
@@ -90,7 +97,7 @@ export default {
   },
   created() {
     this.sync()
-    if (this.diagnose) this.analyze()
+    if (this.diagnose && !this.draft) this.analyze()
   },
   beforeDestroy() {
     this.dead = true
@@ -148,7 +155,19 @@ export default {
       if (this.saving || this.order || this.thinking || this.reading) return
       this.saving = true
       try {
-        const { data } = await createOrder(this.alert, this.part, this.advice)
+        const draft = this.draft
+        if (draft) {
+          const { data: current } = await lookup('patrol/' + draft.id + '/draft')
+          if (this.dead || draft !== this.draft || current.signature !== draft.signature ||
+              current.cause !== draft.cause || current.plan !== draft.plan || current.alertId !== this.alert.alertId ||
+              current.deviceId !== this.alert.deviceId) {
+            Message.warning('巡检草稿已更新，请重新核对')
+            return
+          }
+        }
+        const advice = this.draft ? { cause: this.draft.cause,
+          plan: [this.draft.plan, this.draft.evidence, this.draft.peers].filter(Boolean).join(' · ') } : this.advice
+        const { data } = await createOrder(this.alert, this.part, advice)
         if (!data) throw Error()
         this.accept(data)
         this.$emit('changed')

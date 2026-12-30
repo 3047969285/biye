@@ -1,5 +1,5 @@
 <template>
-  <section class="console-bar" aria-label="AI 控制中心" @keydown.stop @keydown.esc="cancel">
+  <section class="console-bar" :class="{ planning: busy }" aria-label="AI 控制中心" @keydown.stop @keydown.esc="cancel">
     <div class="result" v-if="status || rows.length || help">
       <div class="notice" role="status">
         <span>{{ status || '试试这些指令' }}</span>
@@ -16,12 +16,16 @@
     </div>
     <form @submit.prevent="run(input)">
       <button type="button" class="spark" @click="help = !help" :disabled="busy" aria-label="指令示例">
-        <i class="el-icon-cpu" /> AI
+        <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+          <path d="M16 1 29 8.5v15L16 31 3 23.5v-15Z" stroke="currentColor" stroke-width="1.4" />
+          <path d="M9 18v-4m4 9V9m5 17V6m5 14v-8" stroke="currentColor" stroke-width="2.6"/>
+        </svg> AI
       </button>
-      <input v-model="input" maxlength="240" aria-label="AI 控制指令" placeholder="定位最严重的告警，查手册…" :disabled="busy" />
+      <input v-model="input" maxlength="240" aria-label="AI 控制指令" placeholder="定位最严重的告警…" :disabled="busy" />
       <button v-if="voice" type="button" aria-label="本机语音输入" :disabled="busy" @click="dictate">
         <i :class="listening ? 'el-icon-video-pause' : 'el-icon-microphone'" />
       </button>
+      <PatrolPanel ref="background" :atlas="atlas" :busy="busy" @draft="atlas.patrolDraft = $event" @forecast="forecast" />
       <button v-if="patrol" class="watch" type="button" @click="run('停止巡检')" :disabled="busy">巡检中</button>
       <button v-if="busy" key="stop" type="button" class="send" @click.prevent.stop="cancel" aria-label="停止执行">■</button>
       <button v-else key="send" type="submit" class="send" aria-label="执行指令" :disabled="!input.trim()">↑</button>
@@ -29,12 +33,14 @@
   </section>
 </template>
 <script>
+import PatrolPanel from './PatrolPanel'
 import { planCommand } from '@/api/equipment/insight'
 import { analyzeAlert } from '@/api/equipment/alertOrder'
 import { newAlerts, ranked } from './commandScope'
 import { execute, snapshot } from './executePlan'
 
 export default {
+  components: { PatrolPanel },
   props: { atlas: { type: Object, required: true } },
   data: () => ({
     voice: false, listening: false, advice: '', input: '', status: '', busy: false, help: false, rows: [], patrol: false,
@@ -66,6 +72,18 @@ export default {
     this.cancel()
   },
   methods: {
+    async forecast(id) {
+      if (this.busy) return
+      const controller = this.controller = new AbortController()
+      this.busy = true
+      try {
+        await execute(this, '全网', { steps: ['预测'], modelIds: [id] }, controller.signal)
+      } catch (error) {
+        if (!controller.signal.aborted) this.status = error.message
+      } finally {
+        if (this.controller === controller) this.busy = false
+      }
+    },
     dictate() {
       if (this.listening) return this.recognition.stop()
       const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
@@ -140,6 +158,7 @@ export default {
       const text = raw.trim()
       if (!text || this.busy || this.listening || !this.atlas.ready) return
       const a = this.atlas
+      this.$refs.background.open = false
       const context = () => [a.device, a.focusedId, a.expanded, a.expanded && a.kind, a.filterKey, a.city, a.site,
         a.expanded && a.$refs.model?.current, a.expanded && a.$refs.model?.sub]
       const start = context()
@@ -206,4 +225,30 @@ b { white-space: nowrap; }
 .advice { margin: 4px 0 8px; color: #96f0e9; }
 .choice { color: #abd5ff; }
 @media(max-width: 900px) { .console-bar { width: min(480px, 94%); position: relative; bottom: auto; margin: 10px 0; } }
+.console-bar { width:min(570px,46%); bottom:2.6vh; }
+form {
+  border:1px solid #319cc9;
+  border-radius:10px;
+  background:linear-gradient(110deg,#09365af5,#061a35fa 40%,#072445fa);
+  box-shadow:0 0 25px #008bce47, inset 0 0 22px #06549e38;
+  padding:9px;
+}
+form:focus-within { border-color:#6cf8ed; }
+form:before { content:""; position:absolute; bottom:0; left:33%; right:33%; height:2px; background:#6ff9ff; box-shadow:0 0 9px #1cd7ff; }
+.spark { display:flex; align-items:center; gap:8px; padding-inline:6px 15px; font:700 20px/1 Arial; color:#76f6ff; }
+input { font-size:clamp(16px,1.3vw,22px); padding:0 5px; }
+.send { border-radius:5px; color:#07213d; font-weight:bold; }
+.send:disabled { opacity:.8; }
+.result { border-radius:10px; background:#061a33fa; }
+@media(prefers-reduced-motion:no-preference) {
+  .planning form:before { animation:progress 1s ease-in-out infinite alternate; }
+  @keyframes progress { from { transform:translateX(-82%); } to { transform:translateX(82%); } }
+}
+@media(max-width:900px) {
+  .console-bar { position:relative; width:min(520px,100%); bottom:auto; margin:10px 0 14px; }
+  form { padding:6px; gap:4px; }
+  .spark { gap:4px; padding-inline:4px 8px; font-size:16px; }
+  .spark svg { width:22px; }
+  input { font-size:15px; }
+}
 </style>

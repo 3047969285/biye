@@ -47,7 +47,7 @@ public class AlertDiagnosis {
     }
 
     /** 匹配受控词表，避免自由文本充当模型指令 */
-    private String tags(List<String> words, String text) {
+    private static String tags(List<String> words, String text) {
         if (text == null) {
             return "未知";
         }
@@ -58,7 +58,7 @@ public class AlertDiagnosis {
     /** 不持有数据库事务等待推理，限制同时在途的请求 */
     public AlertAdvice analyze(Long id, AlertAction action) {
         AlertContext alert = orders.inspect(id, action);
-        String symptoms = tags(SYMPTOMS, alert.type() + " " + alert.message());
+        String symptoms = symptomTags(alert.type(), alert.message());
         String facts = "设备类别：" + tags(EQUIPMENT, alert.deviceType())
             + "；部件类别：" + tags(COMPONENTS, action.part())
             + "；告警关键词：" + symptoms
@@ -82,6 +82,17 @@ public class AlertDiagnosis {
         var result = ask(facts, symptoms);
         if (checks.isEmpty()) return result;
         return new AlertAdvice(result.cause() + "。整机参考：" + checks, result.plan());
+    }
+
+    public static String symptomTags(String title, String message) {
+        return tags(SYMPTOMS, title + " " + message);
+    }
+
+    /** 后台只接受本机模型及受控摘要，避免依赖在线用户的安全上下文。 */
+    public AlertAdvice patrol(String title, String context) {
+        if (local.isEmpty()) throw new ServiceException("未启用本地推理");
+        String symptoms = tags(SYMPTOMS, title);
+        return ask("需复核的现象：" + symptoms + "。" + context, symptoms);
     }
 
     /** 根据趋势和近期实测值研判下一周期的潜在异常 */

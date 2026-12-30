@@ -164,6 +164,16 @@ async function runStep(job, step, scope) {
     mapScope(a, record)
     a.openStation(record.site)
   } else if (['风险', '告警', '巡检', '停止巡检'].includes(step)) {
+    const background = bar.$refs.background
+    if (background?.data?.enabled && ['巡检', '停止巡检'].includes(step)) {
+      background.muted = step === '停止巡检'
+      background.open = !background.muted
+      if (background.muted) return '本页已静音，后台继续巡检'
+      if (job.text.includes('日报') || job.text.includes('报告')) await background.reports()
+      else background.daily = false
+      await background.feed.refresh()
+      return background.online ? '后台巡检中' : '后台数据延迟'
+    }
     if (step === '停止巡检') {
       bar.patrol = false
       bar.rows = []
@@ -199,7 +209,7 @@ async function runStep(job, step, scope) {
 export async function execute(bar, text, plan, signal) {
   const a = bar.atlas
   const scope = scopeFor(a, text, plan.modelIds)
-  const steps = plan.steps.slice()
+  const steps = plan.steps.includes('巡检') && plan.steps.includes('日报') ? ['巡检'] : plan.steps.slice()
   if (scope.explicit && scope.filter.region && steps[0] === '全国') steps[0] = '区域'
   if (steps.includes('区域') && !scope.filter.region) throw Error('请指定省市')
   if (steps.some(s => ['返回', '全国', '知识库', '巡检', '停止巡检'].includes(s)) && steps.length !== 1)

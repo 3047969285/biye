@@ -36,3 +36,10 @@ export function planCommand(text, signal) {
     timeout: 40000, headers: { repeatSubmit: false }
   })
 }
+
+export function reviewPatrol(row, verdict) {
+  return request({
+    url: base + 'patrol/' + encodeURIComponent(row.id) + '/feedback',
+    method: 'post', data: { signature: row.signature, verdict }
+  })
+}

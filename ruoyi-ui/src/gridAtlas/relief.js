@@ -34,6 +34,8 @@ function solid(area) {
   return { body: geometry(triangles), lines: geometry(edges) }
 }
 
+const borderColor = 0x78edff
+
 function plate(area) {
   const { body, lines } = solid(area)
   const material = new T.ShaderMaterial({
@@ -50,16 +52,18 @@ function plate(area) {
       varying vec3 coord;
       void main(){
         float h=clamp((coord.y+300.)/600.,0.,1.);
-        vec3 ocean=mix(vec3(.022,.12,.32),vec3(.087,.45,.79),h);
+        vec3 ocean=mix(vec3(.018,.078,.26),vec3(.043,.38,.76),h);
         float light=clamp(.6+coord.y*.0014-coord.x*.0006,0.,1.);
         vec3 water=mix(vec3(.025,.32,.58),vec3(.06,.85,.88),light);
         vec3 color=mix(ocean,water,accent);
         vec2 cell=fract(coord.xy/5.)-.5;
-        color+=.03*(1.-smoothstep(.06,.19,length(cell)));
+        color+=vec3(.01,.095,.13)*(1.-smoothstep(.07,.20,length(cell)));
+        vec2 tile=abs(fract(coord.xy/34.)-.5);
+        color+=vec3(.008,.042,.052)*smoothstep(.477,.499,max(tile.x,tile.y));
         if(coord.z>.01){
           vec3 n=normalize(cross(dFdx(coord),dFdy(coord)));
           float slope=dot(n,normalize(vec3(-.67,.55,.49)));
-          color+=vec3(.13,.29,.31)*smoothstep(.1,20.,coord.z);
+          color+=vec3(.09,.36,.39)*smoothstep(.1,20.,coord.z);
           color*=1.+.52*(slope-.49)*smoothstep(.1,3.,coord.z);
         }
         if(coord.z<-.01){
@@ -84,7 +88,7 @@ function plate(area) {
   mesh.add(
     new T.LineSegments(
       lines,
-      new T.LineBasicMaterial({ color: 0x7fceff, transparent: true, opacity: 0.96, depthWrite: false })
+      new T.LineBasicMaterial({ color: borderColor, transparent: true, opacity: 0.96, depthWrite: false })
     )
   )
   return mesh
@@ -97,6 +101,16 @@ function release(group) {
     item.material.dispose()
   })
   group.clear()
+}
+
+function highlightRegions(group, counts, selected) {
+  for (const m of group.children) {
+    const chosen = m.name && m.name === selected
+    m.userData.lift = chosen ? 26 : 0
+    m.material.uniforms.accent.value =
+      group.children.length === 1 ? 0.68 : chosen ? 0.97 : counts[m.name] ? 0.54 : 0
+    m.children[0].material.color.set(chosen ? 0xa8fff6 : borderColor)
+  }
 }
 
 export function relief(canvas, svg) {
@@ -143,13 +157,7 @@ export function relief(canvas, svg) {
       motion.enter(areas, pose)
     },
     mark(counts, selected) {
-      for (const m of group.children) {
-        const chosen = m.name && m.name === selected
-        m.userData.lift = chosen ? 26 : 0
-        m.material.uniforms.accent.value =
-          group.children.length === 1 ? 0.68 : chosen ? 0.97 : counts[m.name] ? 0.54 : 0
-        m.children[0].material.color.set(chosen ? 0xa8fff6 : 0x7fceff)
-      }
+      highlightRegions(group, counts, selected)
       motion.schedule()
     },
     dispose() {
