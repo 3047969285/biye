@@ -1,6 +1,8 @@
 package com.ruoyi.system.service.impl;
 
 import java.util.List;
+import com.ruoyi.system.domain.AlertChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.system.mapper.EqMaintenanceRecordMapper;
@@ -18,6 +20,9 @@ public class EqMaintenanceRecordServiceImpl implements IEqMaintenanceRecordServi
 {
     @Autowired
     private EqMaintenanceRecordMapper eqMaintenanceRecordMapper;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     /**
      * 查询维保记录列表
@@ -76,7 +81,11 @@ public class EqMaintenanceRecordServiceImpl implements IEqMaintenanceRecordServi
     @Override
     public int updateEqMaintenanceRecord(EqMaintenanceRecord eqMaintenanceRecord)
     {
-        return eqMaintenanceRecordMapper.updateEqMaintenanceRecord(eqMaintenanceRecord);
+        int count = eqMaintenanceRecordMapper.updateEqMaintenanceRecord(eqMaintenanceRecord);
+        if (count > 0) {
+            events.publishEvent(new AlertChanged());
+        }
+        return count;
     }
 
     /**

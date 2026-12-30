@@ -63,7 +63,11 @@
           />
         </g>
       </svg>
-      <div class="directory" :key="expanded ? (kind === 'yard' ? 'station' : 'equipment') : 'map'">
+      <div
+        class="directory"
+        :class="{ working: care }"
+        :key="expanded ? (kind === 'yard' ? 'station' : 'equipment') : 'map'"
+      >
         <h1 :class="{ stationTitle: kind === 'yard' && site }">
           {{
             kind === 'yard'
@@ -87,11 +91,22 @@
             </div>
           </div>
         </template>
+        <AlertCare
+          v-if="care"
+          :key="care.key"
+          :part="care.part"
+          :alert="focusedAlert"
+          :diagnose="diagnose"
+          :revision="revision"
+          @changed="$emit('changed')"
+        />
         <button class="browse" aria-haspopup="dialog" @click="openPanel">
           <i class="el-icon-menu" /> {{ expanded && kind !== 'yard' ? '模型库' : '设备' }}
         </button>
         <button v-if="expanded" class="back" @click="expanded = false">← 返回地图</button>
-        <button v-if="expanded && bound && diagnose" class="ai" @click="assistant">AI 诊断 ↗</button>
+        <button v-if="expanded && bound && diagnose" class="ai" @click="assistant">
+          {{ care ? '继续问 AI' : 'AI 诊断' }} ↗
+        </button>
       </div>
       <GridMap
         v-if="!expanded"
@@ -110,6 +125,7 @@
       <Model
         :station-alert="stationEvents[0] && stationEvents[0].alert"
         :circuits="circuits"
+        @located="onLocated"
         @trace-station="trace"
         @yard-types="yardTypes = $event"
         v-show="expanded || !!visible.length || !ready"
@@ -228,6 +244,7 @@
 import Message from 'element-ui/lib/message'
 import { inspect } from './inspection'
 import Circuit from './Circuit'
+const AlertCare = () => import(/* webpackChunkName: "grid-alert-care" */ './AlertCare')
 import AlarmList from './AlarmList'
 import { joinAlerts } from './live'
 import { circuitOf } from './network'
@@ -238,13 +255,14 @@ import { catalogue, modelOf } from './catalogue'
 import { province } from './region'
 
 export default {
-  components: { GridMap, Model, Circuit, AlarmList },
+  components: { GridMap, Model, Circuit, AlarmList, AlertCare },
   props: {
     reading: Object,
     alerts: Array,
     fleet: Array,
     monitor: Boolean,
     delayed: Boolean,
+    revision: Number,
     diagnose: Boolean,
     devices: Array,
     device: Object,
@@ -253,6 +271,7 @@ export default {
     busy: Boolean
   },
   data: () => ({
+    located: null,
     focusedId: null,
     mapViews: new Map(),
     yardTypes: [],
@@ -285,6 +304,22 @@ export default {
     },
     circuits() {
       return this.stationEvents.reduce((mask, e) => mask | circuitOf(e.alert), 0)
+    },
+    care() {
+      const a = this.focusedAlert
+      if (
+        !this.monitor ||
+        !this.expanded ||
+        !this.bound ||
+        !a ||
+        this.located?.id !== a.alertId ||
+        this.located.device !== a.deviceId
+      )
+        return null
+      return {
+        ...this.located,
+        key: JSON.stringify([a.deviceId, a.alertId, this.located.part, a.alertType, a.alertMessage, a.alertLevel])
+      }
     },
     focusedAlert() {
       if (!this.alerts) return null
@@ -365,7 +400,10 @@ export default {
   },
   watch: {
     expanded(value) {
-      if (!value) this.focusedId = null
+      if (!value) {
+        this.focusedId = null
+        this.located = null
+      }
       this.holding = false
       this.preview = null
     },
@@ -438,11 +476,21 @@ export default {
       }
     },
     visit(kind) {
+      this.located = null
       this.focusedId = null
       this.$refs.panel.close()
       this.linked = false
       this.sample = kind
       this.expanded = true
+    },
+    onLocated(alert, part) {
+      if (this.device?.deviceId !== alert.deviceId) return
+      this.focusedId = alert.alertId
+      this.located = {
+        id: alert.alertId,
+        device: alert.deviceId,
+        part
+      }
     },
     trace(alert) {
       const row = this.events.find(
@@ -459,17 +507,18 @@ export default {
       this.$emit('pick', d)
       this.linked = true
       this.sample = modelOf(d)
-      this.expanded = !!this.sample
-      if (!this.sample) return Message.info('已选中设备，暂无对应模型')
+      this.expanded = true
       this.$nextTick(() => {
         if (this.device !== d || this.focusedId !== alert.alertId || !this.expanded) return
-        this.$refs.model.trace(row.alert)
+        if (!this.sample || this.$refs.model.failed) this.onLocated(row.alert, '')
+        else this.$refs.model.trace(row.alert)
         this.$el.scrollIntoView({
           behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
         })
       })
     },
     expand() {
+      this.located = null
       this.focusedId = null
       const selected = this.shown
       if (selected && selected !== this.device) this.$emit('pick', selected)
@@ -717,6 +766,24 @@ h1 {
 .inspection h1 {
   font-size: clamp(36px, 3.7vw, 85px);
   margin-bottom: 3vh;
+}
+.working {
+  max-height: 100%;
+  overflow: auto;
+  padding: 10px 4px 10px 0;
+  scrollbar-width: thin;
+}
+.inspection .working h1 {
+  font-size: clamp(25px, 2.4vw, 50px);
+  margin-bottom: 1.5vh;
+}
+.working .browse,
+.working .back,
+.working .ai {
+  display: inline-block;
+  padding: 9px 8px;
+  font-size: 17px;
+  margin-top: 7px;
 }
 .inspection .stationTitle {
   font-size: clamp(30px, 3vw, 70px);

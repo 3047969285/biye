@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AlertOrderMapper">
+    <select id="context" resultType="com.ruoyi.system.domain.dto.AlertContext">
+        select d.device_id, d.device_type, a.alert_type, a.alert_message, a.alert_level, a.status, a.triggered_time
+        from eq_alert_record a join eq_device d on d.device_id = a.device_id
+        where a.alert_id = #{id}
+        <if test="lock">for update</if>
+    </select>
+    <select id="linked" resultType="com.ruoyi.system.domain.EqMaintenanceRecord">
+        select record_id as recordId, device_id as deviceId, status, description, performed_by as performedBy
+        from eq_maintenance_record
+        where device_id = #{device} and remark = #{marker} and status in (1, 2, 3)
+        <if test="lock">for update</if>
+    </select>
+    <insert id="create" useGeneratedKeys="true" keyProperty="recordId">
+        insert into eq_maintenance_record
+        (device_id, maintenance_type, maintenance_date, description, status, remark, create_by)
+        values (#{deviceId}, 2, current_timestamp, #{description}, 2, #{remark}, #{createBy})
+    </insert>
+    <update id="acknowledge">
+        update eq_alert_record set status = 3 where alert_id = #{id} and status = 1
+    </update>
+    <update id="finish">
+        update eq_maintenance_record
+        set status = 1, performed_by = #{user}, technician_notes = #{outcome}, update_by = #{user},
+            maintenance_date = current_timestamp
+        where record_id = #{record} and status in (2, 3)
+    </update>
+    <update id="resolve">
+        update eq_alert_record set status = 2, resolved_time = current_timestamp,
+            resolved_by = #{userId}, resolution_notes = #{outcome}
+        where alert_id = #{id} and status = 3 and triggered_time &lt;= current_timestamp
+    </update>
+</mapper>

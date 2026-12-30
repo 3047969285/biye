@@ -47,7 +47,7 @@
         {{ playing ? '停止' : animation + '演示' }}
       </button>
     </div>
-    <div class="inspector" v-if="expanded && !yard">
+    <div class="inspector" v-if="expanded && !yard && kind">
       <h2>{{ current ? current.labels[sub] || current.name : title }}</h2>
       <details v-if="current" :key="current.name">
         <summary>部件说明</summary>
@@ -281,6 +281,7 @@ export default {
         this.display(2)
         Message.info('未匹配到唯一零件，已定位整机')
       } else this.focus(match)
+      this.$emit('located', alert, match < 0 ? '' : this.parts[match].name)
       this.viewer.approachPart()
       this.enterModel()
     },
@@ -295,6 +296,7 @@ export default {
         if (this.viewer) this.viewer.dispose()
         this.viewer = null
         this.failed = true
+        if (this.pending && this.pending.deviceId === this.identity) this.$emit('located', this.pending, '')
         console.warn('三维视图初始化失败', error.name)
       }
     },

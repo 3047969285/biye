@@ -1,6 +1,6 @@
 <template>
   <main class="ops">
-    <Atlas ref="atlas" :reading="sources.reading" :alerts="openAlerts" :fleet="fleet" :delayed="delayed" :monitor="monitor" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
+    <Atlas ref="atlas" :revision="revision" @changed="orderChanged" :reading="sources.reading" :alerts="openAlerts" :fleet="fleet" :delayed="delayed" :monitor="monitor" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
            @pick="pick" @refresh="reload" @analysis="analysis" />
     <div ref="analysis" class="section-title">
       <h2>运维分析</h2>
@@ -101,7 +101,7 @@ export default {
   data() {
     const today = now().slice(0, 10)
     return {
-      fleet: null, delayed: false, states, routes, devices: [], id: '', sources: {}, point: null, mode: 'date',
+      revision: 0, fleet: null, delayed: false, states, routes, devices: [], id: '', sources: {}, point: null, mode: 'date',
       dates: { date: today, month: today.slice(0, 7) }, notice: '', updated: '',
       preview: false, busy: false, ready: false, version: 0
     }
@@ -140,6 +140,10 @@ export default {
       return bin.label + (this.mode === 'date' ? ' 时　' : ' 日　') +
         this.report.totals.map((t,i) => t.title + (t.available ? bin.counts[i] : '不可用')).join(' / ')
     },
+    orderChanged() {
+      socket.dispatch({ type: 'alerts_changed' })
+      if (this.device && !this.busy) this.readDevice(true)
+    },
     async fetchFleet() {
       const devices = this.devices
       const snapshot = await activeAlerts()
@@ -151,6 +155,7 @@ export default {
         if (result.code !== 200 || !Array.isArray(result.data?.devices)) throw Error()
         if (this.devices === devices) this.devices = result.data.devices
       }
+      this.revision++
       return snapshot
     },
     async reload() {
