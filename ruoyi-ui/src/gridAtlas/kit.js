@@ -23,6 +23,9 @@ const metals = new Map([
 function finish(color) {
   const ceramic = [0x735245, 0x826152, 0x704432, 0x6e4433, ice].includes(color)
   const [metalness, roughness] = metals.get(color) || (ceramic ? [0.04, 0.18] : [0.14, 0.51])
+  if (ceramic) return new T.MeshPhysicalMaterial({
+    color, metalness, roughness: 0.29, clearcoat: 0.78, clearcoatRoughness: 0.15
+  })
   return new T.MeshStandardMaterial({ color, metalness, roughness })
 }
 

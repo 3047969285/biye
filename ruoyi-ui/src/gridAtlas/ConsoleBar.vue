@@ -15,10 +15,12 @@
       </button>
     </div>
     <form @submit.prevent="run(input)">
-      <button type="button" class="spark" @click="help = !help" :disabled="busy" aria-label="指令示例">
-        <svg viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
-          <path d="M16 1 29 8.5v15L16 31 3 23.5v-15Z" stroke="currentColor" stroke-width="1.4" />
-          <path d="M9 18v-4m4 9V9m5 17V6m5 14v-8" stroke="currentColor" stroke-width="2.6"/>
+      <button type="button" class="spark" :data-phase="phase" :title="'AI · ' + phase" @click="help = !help" :disabled="busy" aria-label="指令示例">
+        <svg viewBox="-22 -22 44 44" width="38" height="38" fill="none" stroke="currentColor" aria-hidden="true">
+          <circle r="19" opacity=".44" stroke-dasharray="1 3" stroke-width="2.8"/>
+          <circle class="scan" r="15.5" stroke-dasharray="27 6 4 12" stroke-width="2"/>
+          <ellipse v-for="a in [0,60,120]" :key="a" :transform="'rotate('+a+')'" rx="5" ry="12" />
+          <circle r="3" fill="currentColor"/>
         </svg> AI
       </button>
       <input v-model="input" maxlength="240" aria-label="AI 控制指令" placeholder="定位最严重的告警…" :disabled="busy" />
@@ -43,9 +45,17 @@ export default {
   components: { PatrolPanel },
   props: { atlas: { type: Object, required: true } },
   data: () => ({
-    voice: false, listening: false, advice: '', input: '', status: '', busy: false, help: false, rows: [], patrol: false,
+    analyzing: false, voice: false, listening: false, advice: '', input: '', status: '', busy: false, help: false, rows: [], patrol: false,
     examples: ['全网风险排名', '定位最严重的告警', '拆解并旋转', '查类似故障并准备工单', '生成本周运维报告', '开启自动巡检']
   }),
+  computed: {
+    phase() {
+      if (this.listening) return '听写'
+      if (this.busy) return this.analyzing ? '分析' : '思考'
+      if (this.atlas.monitor && !this.atlas.delayed && this.atlas.levels[2].count) return '预警'
+      return '待机'
+    }
+  },
   watch: {
     'atlas.fleet'(next, old) {
       this.rows = []
@@ -77,6 +87,7 @@ export default {
       const controller = this.controller = new AbortController()
       this.busy = true
       try {
+        this.analyzing = true
         await execute(this, '全网', { steps: ['预测'], modelIds: [id] }, controller.signal)
       } catch (error) {
         if (!controller.signal.aborted) this.status = error.message
@@ -168,11 +179,13 @@ export default {
       this.busy = true
       this.help = false
       this.rows = []
+      this.analyzing = false
       this.status = '正在理解指令…'
       try {
         const { data } = await planCommand(text, controller.signal)
         if (controller.signal.aborted) return
         if (context().some((x, i) => x !== start[i])) throw Error('视图已切换，请重新发送')
+        this.analyzing = true
         await execute(this, text, data, controller.signal)
         if (!controller.signal.aborted) this.input = ''
       } catch (error) {
@@ -251,4 +264,16 @@ input { font-size:clamp(16px,1.3vw,22px); padding:0 5px; }
   .spark svg { width:22px; }
   input { font-size:15px; }
 }
+
+.spark svg { filter:drop-shadow(0 0 5px currentColor); }
+.spark[data-phase="预警"] { color:#ffb561; }
+.spark[data-phase="分析"], .spark[data-phase="听写"] { color:#64ffbf; }
+@media (prefers-reduced-motion: no-preference) {
+  .scan { animation: core 15s linear infinite; }
+  .planning .scan { animation-duration:1.3s; }
+  .spark[data-phase="分析"] .scan { animation-direction:reverse; }
+  .spark[data-phase="预警"] svg { animation: warning 1.6s ease-in-out alternate infinite; }
+}
+@keyframes warning { to { opacity:.66; } }
+@keyframes core { to { transform:rotate(360deg); } }
 </style>

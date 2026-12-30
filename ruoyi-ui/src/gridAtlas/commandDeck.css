@@ -167,3 +167,22 @@
   .detail .score { font-size:15px; }
   .atlas .stage:not(.inspection) .directory h1 { font-size:30px; }
 }
+.atlas.economy .grid-map ::v-deep canvas { filter:none; }
+.atlas.economy .orbit ::v-deep g { animation-play-state:paused; }
+.atlas.economy .sky svg pattern circle:nth-child(even) { display:none; }
+.sky:before {
+  content:""; position:absolute; top:43%; left:0; width:100%; height:9%;
+  background:radial-gradient(ellipse at 46% 50%,#2dffff64,transparent 62%),
+    linear-gradient(transparent 49%,#328fff50 50%,transparent 53%);
+  opacity:.65;
+}
+.atlas-orbit:before {
+  content:""; position:absolute; inset:4%; border-radius:50%;
+  box-shadow:inset 0 0 33px #0088ff44,0 0 21px #0088ff2b;
+  background:conic-gradient(from 185deg,transparent 25%,#00c8ff22 39%,transparent 40% 81%,#53ebff2e 93%,transparent 94%);
+  mask-image:radial-gradient(transparent 51%,black 68%);
+}
+.stage:not(.inspection) .machine ::v-deep .frame:after {
+  content:""; position:absolute; pointer-events:none; inset:10% 5% 12%; z-index:-1;
+  background:radial-gradient(ellipse at 50% 72%,#009fff44,transparent 68%);
+}

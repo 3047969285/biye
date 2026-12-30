@@ -56,15 +56,17 @@
           />
           <g v-if="ready && routes" pointer-events="none" fill="none" aria-hidden="true">
             <g
-              v-for="line in links"
-              :key="line.to"
+              v-for="(line, i) in links"
+              :key="'wire' + i"
+              :data-lane="line.lane"
+              :style="{ '--period': line.seconds ? line.seconds + 's' : '1.7s' }"
               :data-route="line.from"
               :data-end="line.to"
-              :class="['wire', { alarm: line.alarm }]"
+              :class="['wire', { alarm: line.alarm, reverse: line.reverse, idle: line.active === false }]"
             >
               <path stroke="currentColor" stroke-width="8" opacity=".14" />
-              <path stroke="currentColor" :stroke-width="line.alarm ? 3.5 : 2" opacity=".95" />
-              <path class="spark" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="8 72" />
+              <path stroke="currentColor" :stroke-width="line.width || 2" opacity=".95" />
+              <path v-if="line.active !== false" class="spark" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="8 72" />
             </g>
           </g>
           <g
@@ -117,7 +119,8 @@
       </button>
     </div>
     <button v-if="ready && links.length" class="route-switch" :aria-pressed="routes" @click="routes = !routes">
-      线路演示
+      {{ telemetry && telemetry.lines.length ? '线路潮流' : '线路演示' }}
+      <span v-if="spans.length > links.length">优先显示 {{ links.length }}/{{ spans.length }}</span>
     </button>
     <div v-if="region && route === level" class="choices" :key="level">
       <button v-for="name in unmatched" :key="'town' + name" @click="$emit('city', name)">{{ name }}</button>
@@ -136,7 +139,10 @@
   </div>
 </template>
 <script>
-import { corridors } from './network'
+import { checkPermi } from '@/utils/permission'
+import { lookup } from '@/api/equipment/insight'
+import { lineFeed } from './lineFeed'
+import { corridors, measuredLinks, visibleLinks } from './network'
 import { national, layers, division, standalone } from './geography'
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -161,6 +167,8 @@ export default {
     records: Array
   },
   data: () => ({
+    telemetry: null,
+    now: Date.now(),
     routes: true,
     rotated: false,
     pending: null,
@@ -185,7 +193,13 @@ export default {
       return new Set(this.events.filter((e) => e.region === this.region && e.city === this.city).map((e) => e.site))
     },
     links() {
-      return this.single ? [] : corridors(this.areas, this.totals, this.destinations)
+      return visibleLinks(this.spans)
+    },
+    spans() {
+      if (this.single || !this.telemetry) return []
+      if (!this.telemetry.lines.length) return corridors(this.areas, this.totals, this.destinations)
+      return measuredLinks(this.areas, this.records, this.telemetry.lines, this.region,
+        Math.max(0, this.now - this.telemetry.received))
     },
     towns() {
       return [...new Set(this.records.map((r) => r.city).filter(Boolean))]
@@ -224,6 +238,7 @@ export default {
   },
   watch: {
     route: { immediate: true, handler: 'load' },
+    telemetry: { immediate: true, handler: 'expire' },
     active: 'highlight',
     hover() {
       this.map?.refresh()
@@ -237,6 +252,10 @@ export default {
     totals: 'highlight'
   },
   async mounted() {
+    const allowed = ['equipment:device:list','equipment:status:list','equipment:alertRecord:list']
+    if (allowed.every(p => checkPermi([p]))) {
+      this.stopLines = lineFeed(page => lookup('lines', { page }), snapshot => { this.telemetry = snapshot })
+    }
     try {
       const { relief } = await import(/* webpackChunkName: "grid-relief" */ './relief')
       if (this.dead) return
@@ -248,10 +267,24 @@ export default {
   },
   beforeDestroy() {
     this.dead = true
+    this.stopLines?.()
+    clearTimeout(this.expiry)
     clearTimeout(this.timer)
     if (this.map) this.map.dispose()
   },
   methods: {
+    expire() {
+      clearTimeout(this.expiry)
+      this.now = Date.now()
+      if (!this.telemetry) return
+      let next = Infinity
+      for (const line of this.telemetry.lines) {
+        if (!Number.isFinite(line.age)) continue
+        const delay = this.telemetry.received + 90000 - line.age - this.now
+        if (delay > 0 && line.age >= 0) next = Math.min(next, delay)
+      }
+      if (Number.isFinite(next)) this.expiry = setTimeout(this.expire, Math.max(100, Math.ceil(next)))
+    },
     begin(e) {
       if (!this.map || this.pending || this.leaving || !e.isPrimary || e.button !== 0) return
       this.suppress = false
@@ -359,6 +392,7 @@ export default {
 .wire {
   color: #6afffa;
 }
+.wire.idle { color:#799ab1; }
 .wire.alarm {
   color: #ff9a41;
 }
@@ -394,7 +428,11 @@ export default {
 }
 @media (prefers-reduced-motion: no-preference) {
   .spark {
-    animation: transit 1.7s linear infinite;
+    animation: transit var(--period) linear infinite;
+  }
+  .reverse .spark { animation-direction: reverse; }
+  .wire.alarm path:first-child { animation: flare 1.25s ease-in-out infinite alternate; }
+  @keyframes flare { to { opacity:.55; stroke-width:14; }
   }
   @keyframes transit {
     to {
@@ -599,5 +637,11 @@ button:disabled {
     bottom: 0;
     font-size: 18px;
   }
+}
+@media (min-width:901px) {
+  .choices { bottom:calc(72px + 3svh); max-height:14%; }
+  .plot.local { bottom:calc(110px + 8svh); }
+  .route-switch { bottom:calc(72px + 3svh); }
+  .plot.local ~ .route-switch { top:2%; bottom:auto; }
 }
 </style>

@@ -75,7 +75,7 @@ function overlay(view) {
     if (!source || !end) continue
     const [x, y] = source,
       [u, v] = end
-    const altitude = Math.min(140, Math.hypot(x - u, y - v) * 0.64)
+    const altitude = Math.min(140, Math.hypot(x - u, y - v) * 0.64) + Math.min(6, Number(arc.dataset.lane) || 0) * 24
     const bend = T.MathUtils.clamp((y - v) * 0.38, -75, 75)
     const path =
       'M' + x + ' ' + y + ' Q' + ((x + u) / 2 + bend) + ' ' + ((y + v) / 2 - altitude * m[9]) + ' ' + u + ' ' + v

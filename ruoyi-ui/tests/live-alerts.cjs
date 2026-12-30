@@ -93,3 +93,44 @@ test('刷新合并并发变更，断线重连、休眠恢复、失败重试及�
   assert.equal(visibility, null)
   assert.equal(updates.length, 3)
 })
+
+test('有功潮流依采样正负定向，过期、未来、无功率和零功率不流动', () => {
+  const { measuredLinks, visibleLinks } = require('../src/gridAtlas/network.js')
+  const areas = [{name:'甲'}, {name:'乙'}]
+  const records = areas.map((a,i) => ({d:{deviceId:String(i)},region:a.name,city:a.name}))
+  const line = {upstream:'0',downstream:'1',mw:-4,rated:5,age:1000,alarm:1}
+  const read = (patch={}, elapsed=0) => measuredLinks(areas,records,[{...line,...patch}],'',elapsed)[0]
+  assert.equal(read().reverse,true)
+  assert.equal(read().alarm,true)
+  assert.ok(read().seconds < read({mw:1}).seconds)
+  assert.equal(read({mw:1}).reverse,false)
+  for (const invalid of [{age:-1},{age:null},{mw:null},{mw:0},{rated:0},{age:90000}]) {
+    assert.equal(read(invalid).active,false)
+  }
+  assert.equal(read({},89000).alarm,false)
+  assert.equal(read({downstream:'0'}),undefined)
+  assert.equal(measuredLinks(areas,records,[line],'甲',0).length,0)
+  const many = Array(500).fill({...line, age:null}).concat(line)
+  const result = visibleLinks(measuredLinks(areas,records,many,'',0))
+  assert.equal(result.length,7)
+  assert.equal(result.at(-1).alarm,true)
+  assert.equal(new Set(result.map(r => r.lane)).size,7)
+})
+
+test('线路快照跨过第500条，合并后发布，卸载后丢弃迟到响应', async t => {
+  const { lineFeed } = require('../src/gridAtlas/lineFeed.js')
+  const old = global.document
+  global.document = { hidden:false, addEventListener(){}, removeEventListener(){} }
+  t.after(() => { global.document = old })
+  const seen = []
+  const stop = lineFeed(async page => ({ data: page === 1 ? Array(500).fill({}) : [{ mw: 7 }] }), x => seen.push(x))
+  await new Promise(resolve => setImmediate(resolve))
+  stop()
+  assert.equal(seen.length,1)
+  assert.equal(seen[0].lines.length,501)
+  assert.equal(seen[0].lines[500].mw,7)
+  const cancel = lineFeed(async () => ({data:[]}), x => seen.push(x))
+  cancel()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(seen.length,1)
+})

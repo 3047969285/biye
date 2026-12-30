@@ -252,3 +252,42 @@ test('站内仿真只响应告警中明确的单路标识', { skip: !registerHoo
   assert.equal(circuitOf({alertType:'Ⅱ路过流'}),2)
   assert.equal(circuitOf({alertType:'Ⅰ路与Ⅱ路告警'}),0)
 })
+
+test('降档保留部件编号和几何原件，恢复时释放轻量网格', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { detail } = require('../src/gridAtlas/detail.js')
+  const { assembly } = require('../src/gridAtlas/kit.js')
+  const { builders } = require('../src/gridAtlas/yard.js')
+  const root = assembly(builders.transformer)
+  const meshes = root.children.flatMap(g => g.children)
+  const before = meshes.map(m => m.geometry)
+  detail(root, true)
+  const reduced = new Set(meshes.filter((m,i) => m.geometry !== before[i]).map(m => m.geometry))
+  assert.ok(reduced.size)
+  let freed = 0
+  for (const geo of reduced) geo.addEventListener('dispose', () => freed++)
+  detail(root, false)
+  assert.equal(freed, reduced.size)
+  assert.ok(root.children.flatMap(g => g.children).every((m,i) => m === meshes[i] && m.geometry === before[i]))
+})
+
+test('空闲时分批装配场站，中途进入与同步装配保持一致', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { prepareYard, yard } = require('../src/gridAtlas/yard.js')
+  const previous = global.window
+  const tasks = new Set()
+  global.window = {
+    requestIdleCallback(fn) { tasks.add(fn); return fn },
+    cancelIdleCallback(fn) { tasks.delete(fn) }
+  }
+  t.after(() => { global.window = previous })
+  const prep = prepareYard()
+  for (let i=0;i<4;i++) {
+    const job = Array.from(tasks)[0]
+    tasks.delete(job)
+    job({timeRemaining:()=>12})
+  }
+  const station = prep.take()
+  assert.equal(tasks.size,0)
+  assert.deepEqual(state(station), state(yard()))
+})

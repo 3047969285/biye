@@ -1,5 +1,6 @@
 <template>
   <div class="atlas">
+    <Earth v-if="intro" @finish="intro = false" />
     <div class="sky" aria-hidden="true">
       <div class="horizon" />
       <svg viewBox="0 0 1440 880" preserveAspectRatio="none">
@@ -141,7 +142,7 @@
         </button>
       </div>
       <Orbit v-if="!expanded" class="atlas-orbit" />
-      <GridMap
+      <GridMap ref="geography"
         v-if="!expanded"
         :counts="counts"
         :events="events"
@@ -289,6 +290,7 @@ import { healthIndex } from './health'
 const Insight = () => import('./Insight')
 import { joinAlerts } from './live'
 import { circuitOf } from './network'
+import { depart } from './flight'
 import { locate } from './links'
 import Orbit from './Orbit'
 import GridMap from './GridMap'
@@ -297,7 +299,7 @@ import { catalogue, modelOf } from './catalogue'
 import { province } from './region'
 
 export default {
-  components: { Orbit, ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
+  components: { Earth: () => import('./Earth'), Orbit, ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
     alerts: Array,
@@ -313,11 +315,16 @@ export default {
     busy: Boolean
   },
   mounted() {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !sessionStorage.getItem('atlas-arrived')) {
+      sessionStorage.setItem('atlas-arrived', '1')
+      this.intro = true
+    }
     if (this.diagnose) import('@/api/equipment/insight').then(({ lookup }) =>
       lookup('assistant').then(res => { this.localAssistant = res.data === true })
     ).catch(() => {})
   },
   data: () => ({
+    intro: false,
     patrolDraft: null,
     localAssistant: false,
     previousScores: null,
@@ -510,6 +517,7 @@ export default {
       this.filter('')
     },
     selectCity(name) {
+      if (name) this.$refs.model.viewer?.prepare()
       this.city = name
       this.site = this.type = ''
       this.pickFirst()
@@ -576,6 +584,8 @@ export default {
         (e) => e.alert.alertId === alert.alertId && String(e.d.deviceId) === String(alert.deviceId)
       )
       if (!row) return Message.info('告警已更新')
+      this.flight?.cancel()
+      this.flight = depart(this.$refs.geography, row)
       const { d, region, city, site } = row
       this.preview = null
       this.type = ''

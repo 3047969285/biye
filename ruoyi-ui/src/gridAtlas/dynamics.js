@@ -3,7 +3,7 @@ import { hubHeight } from './rotor'
 import { fans } from './fans'
 import * as T from 'three'
 
-import { reduced } from './motion'
+import { reduced, settle } from './motion'
 import { flow } from './flow'
 import { switchingMotion } from './switching'
 
@@ -14,10 +14,7 @@ export function play(view, type) {
   if (view.restore) view.restore()
   view.restore = null
   if (!type) return
-  if (view.tween) {
-    for (const step of view.tween.groups) step.g.position.copy(step.to)
-    view.tween = null
-  }
+  settle(view)
   const start = performance.now()
   const update = movement(view, type)
   if (!update) return

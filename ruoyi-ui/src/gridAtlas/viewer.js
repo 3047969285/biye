@@ -1,16 +1,18 @@
+import { detail } from './detail'
 import { landscape } from './landscape'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { assembly } from './kit'
-import { yard, builders } from './yard'
+import { yard, builders, prepareYard } from './yard'
 import { play, preview, stopPreview } from './dynamics'
 import { showcase } from './showcase'
-import { navigation, frame } from './motion'
+import { navigation, frame, settle } from './motion'
 
 import { clearSection, section } from './section'
 
 function release(root) {
+  detail(root, false)
   const items = new Set()
   root.traverse((m) => {
     if (!m.isMesh) return
@@ -36,10 +38,10 @@ function lighting(renderer, scene) {
   room.dispose()
   pm.dispose()
   scene.environment = env.texture
-  scene.environmentIntensity = 0.78
-  const key = new T.DirectionalLight(0xfff3df, 1.8)
-  key.position.set(5, 8, 4)
-  const rim = new T.DirectionalLight(0x85c6fc, 1.75)
+  scene.environmentIntensity = 0.59
+  const key = new T.DirectionalLight(0xffe6c5, 2.16)
+  const fill = new T.HemisphereLight(0xcbeaff, 0x18273b, 0.47)
+  const rim = new T.DirectionalLight(0x6bcaff, 2.55)
   rim.position.set(-4, 3, -4)
   key.position.set(-5, 10, 6)
   key.shadow.mapSize.set(1536, 1536)
@@ -48,7 +50,7 @@ function lighting(renderer, scene) {
   key.shadow.bias = -0.00025
   key.shadow.normalBias = 0.011
   key.shadow.autoUpdate = false
-  scene.add(key, rim)
+  scene.add(key, rim, fill)
   return { env, key }
 }
 
@@ -64,7 +66,7 @@ function createSurface(canvas, choose) {
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.zoomSpeed = 0.65
-  const view = { renderer, scene, camera, controls, canvas, choose }
+  const view = { key, renderer, scene, camera, controls, canvas, choose }
   navigation(view)
   const tour = showcase(view, (dt) => preview(view, dt))
   const resize = observeSize(view)
@@ -77,6 +79,7 @@ function createSurface(canvas, choose) {
       resize.disconnect()
       unbind()
       tour.dispose()
+      view.warm?.cancel()
       view.stopped = true
       view.stop()
       key.shadow.dispose()
@@ -94,6 +97,9 @@ export function createViewer(canvas, choose) {
   const { renderer, camera, scene } = view
   return {
     redraw: view.invalidate,
+    prepare() {
+      if (!view.yard && !view.warm) view.warm = prepareYard()
+    },
     present(enabled, next, kind) {
       if (kind !== view.previewKind) stopPreview(view)
       view.previewKind = kind
@@ -102,6 +108,7 @@ export function createViewer(canvas, choose) {
     snapshot(target) {
       target.width = canvas.width
       target.height = canvas.height
+      view.controls.update(0)
       renderer.render(scene, camera)
       target.getContext('2d').drawImage(canvas, 0, 0)
     },
@@ -111,6 +118,7 @@ export function createViewer(canvas, choose) {
       return view.root.children.map((g) => (view.yard ? { type: g.userData.type } : describe(g)))
     },
     section(mode, percent) {
+      key.shadow.needsUpdate = true
       section(view, mode, percent)
     },
     approachPart() {
@@ -156,19 +164,21 @@ function replaceModel(view, type, key) {
     release(view.garden)
     view.garden = null
   }
-  view.root = type === 'yard' ? yard() : assembly(builders[type])
   view.yard = type === 'yard'
-  key.castShadow = view.yard
+  view.root = view.yard ? (view.warm?.take() || yard()) : assembly(builders[type])
+  if (view.yard) view.warm = null
+  key.castShadow = view.renderer.getPixelRatio() >= 1
+  if (!key.castShadow) detail(view.root, true)
+  const span = view.yard ? 12 : 5.6
+  Object.assign(key.shadow.camera, { left:-span, right:span, bottom:-span, top:span })
+  key.shadow.camera.updateProjectionMatrix()
+  key.shadow.needsUpdate = true
+  view.root.traverse(m => {
+    if (m.isMesh) m.castShadow = m.receiveShadow = true
+  })
   if (view.yard) {
     view.garden = landscape()
     scene.add(view.garden)
-    view.root.traverse((m) => {
-      if (m.isMesh) {
-        m.castShadow = true
-        m.receiveShadow = true
-      }
-    })
-    key.shadow.needsUpdate = true
   }
   scene.add(view.root)
   view.arriving = view.yard
@@ -203,10 +213,12 @@ function arrange(view, explode, index, reset, sub, inside) {
   view.active = index
   view.inside = inside
   view.root.children.forEach((group, i) => {
+    for (const mesh of group.children) mesh.receiveShadow = true
     group.visible = inside ? group.userData.internal : sub == null && (index === null || index === i)
     group.position.copy(group.userData.axis).multiplyScalar(explode && index === null ? 1 : 0)
   })
   if (sub != null) inspectPiece(view, index, sub)
+  view.key.shadow.needsUpdate = true
   frame(view, reset, initial)
 }
 
@@ -265,7 +277,7 @@ function observeSize(view) {
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     if (view.root) {
-      if (view.tween) for (const step of view.tween.groups) step.g.position.copy(step.to)
+      settle(view)
       frame(view, false)
       if (view.arriving) view.arrive()
     }

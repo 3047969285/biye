@@ -7,6 +7,10 @@
       <circle cx="400" cy="400" r="328" stroke-dasharray="4 12" opacity=".48" />
       <circle cx="400" cy="400" r="306" opacity=".29" />
       <g class="drift">
+        <path d="M30 400a370 370 0 0 1 370-370" stroke="#36eaff" stroke-width="9" opacity=".15"/>
+        <path d="M30 400a370 370 0 0 1 370-370" stroke="#64faff" stroke-width="2.5" />
+        <circle cx="400" cy="30" r="7" fill="#e0ffff" />
+        <circle cx="400" cy="30" r="16" fill="#27f5ff" opacity=".31" />
         <circle cx="400" cy="400" r="369" stroke-dasharray="138 42 12 15 12 942" stroke-width="3" />
         <circle cx="400" cy="400" r="354" stroke-dasharray="410 146 51 506" stroke-width="8" opacity=".34" />
         <circle cx="400" cy="400" r="349" stroke-dasharray="75 820 200 400" stroke-width="2" stroke="#adffff" />

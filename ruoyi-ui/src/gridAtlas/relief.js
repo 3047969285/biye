@@ -144,6 +144,7 @@ export function relief(canvas, svg) {
   })
   observer.observe(canvas)
   return {
+    draw: view.draw,
     approach: motion.approach,
     rotate: motion.rotate,
     refresh: motion.schedule,

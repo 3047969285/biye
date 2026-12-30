@@ -139,7 +139,7 @@ function cooling(kit) {
   }
 }
 
-function bushings({ part, cyl, put, compact }) {
+function bushings({ part, cyl, put, compact, box }) {
   for (const high of [true, false]) {
     part(high ? '高压套管组' : '低压套管组', '中心导杆穿过箱盖引出绕组，伞裙延长绝缘表面路径。', [
       0,
@@ -163,7 +163,15 @@ function bushings({ part, cyl, put, compact }) {
       put('sleeve' + n, () => sleeve(n), high ? 0x704432 : ice, [x, 1.282, z], undefined, '绝缘套与伞裙')
       cyl(copper, [x, 1.23 + n * 0.05, z], 0.05, n * 0.1 + 0.37)
       cyl(gold, [x, 1.31 + n * 0.1, z], 0.091, 0.054, undefined, 0.091, 6)
-      cyl(silver, [x, 1.354 + n * 0.1, z], 0.066, 0.028)
+      const top = 1.354 + n * 0.1
+      cyl(silver, [x, top, z], 0.066, 0.028)
+      cyl(dark, [x, 1.282, z], 0.127, 0.016)
+      cyl(copper, [x, top + 0.061, z], 0.042, 0.104)
+      box(silver, [x, top + 0.097, z], [0.204, 0.038, 0.098], 0.008)
+      for (const dx of [-0.069, 0.069]) {
+        cyl(iron, [x + dx, top + 0.126, z], 0.02, 0.026, undefined, 0.02, 6)
+        cyl(gold, [x + dx, top + 0.119, z], 0.028, 0.008)
+      }
     }
   }
 }

@@ -81,17 +81,48 @@ function articulated(type, x, y, z, scale) {
   return group
 }
 
-export function yard() {
+function* buildYard() {
   const root = assembly(grounds, true)
+  yield
   const rows = new Map()
   for (const [type, x, z, scale, y] of layout) {
     if (['disconnect', 'breaker', 'tower'].includes(type)) {
       root.add(articulated(type, x, y, z, scale))
+      yield
       continue
     }
     if (!rows.has(type)) rows.set(type, [])
     rows.get(type).push({ x, y, z, scale })
   }
-  for (const [type, rowsOfType] of rows) root.add(place(type, rowsOfType))
+  for (const [type, rowsOfType] of rows) {
+    root.add(place(type, rowsOfType))
+    yield
+  }
   return batchYard(root)
+}
+
+// Prepare at most one station per viewer, yielding between equipment types.
+export function prepareYard() {
+  const parts = buildYard()
+  let result, task
+  function step(deadline) {
+    if (deadline.timeRemaining() > 5 || deadline.didTimeout) result = parts.next()
+    if (!result?.done) task = window.requestIdleCallback(step, { timeout: 120 })
+  }
+  if (window.requestIdleCallback) task = window.requestIdleCallback(step, { timeout: 120 })
+  return {
+    cancel() { if (task != null) window.cancelIdleCallback(task) },
+    take() {
+      this.cancel()
+      while (!result?.done) result = parts.next()
+      return result.value
+    }
+  }
+}
+
+export function yard() {
+  const parts = buildYard()
+  let result
+  do { result = parts.next() } while (!result.done)
+  return result.value
 }

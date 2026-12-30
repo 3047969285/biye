@@ -91,7 +91,14 @@ npm run dev
 
 地形使用 [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) 的 Terrarium 第 5 级瓦片（x 22–28，y 10–15）。离线高程图每级 32 米，负高程归零，显示时夸张垂直比例。城市层级为同源概览，不能用于测绘或工程计算。[数据来源及署名](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)包括 USGS 的 GMTED2010、SRTM 和 NOAA 的 ETOPO1。
 
-跨区线路按有设备的区域生成演示连接，流向为动画示意。告警颜色跟随当前设备未关闭的告警，仅用于追踪关联区域，不能据此判断实际输电方向或线路故障。站内场景沿用双路仿真，未绑定实际间隔与现场控制。
+首次打开大屏时，地球开场约 2.55 秒，点击或按键可以跳过。同一标签页只播放一次，系统开启减少动态效果时直接显示地图。海岸线取自 [Natural Earth 1:110m Land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson)，按 [公有领域条款](https://www.naturalearthdata.com/about/terms-of-use/) 使用，坐标保留两位小数。中国区域叠加现有省界。选择城市后，支持空闲回调的浏览器会分批准备场站模型。持续慢帧时降低分辨率、圆柱细分和阴影成本，稳定后逐步恢复。
+
+#### 跨区线路
+
+1. 在 [接线台账](sql/migration_background_patrol.sql) 之后执行 [潮流快照迁移](sql/migration_line_power.sql)。采集系统按 upstream、downstream、line_name 三列匹配已登记线路，只用更新的采样覆盖旧值。每条线保留最新一行。移除接线时同步移除对应快照。
+2. active_mw 为有符号有功功率，正值沿台账方向，负值反向。rated_mw 是同口径额定有功功率。线宽和光流速度按两者比值变化，显示上限为 150%。alarm 为独立线路告警标志，sampled_at 使用与业务库一致的北京时间。距采样满 90 秒、时间异常、无测量时停止光流和线路告警脉冲，零功率不流动。
+3. GET /equipment/insight/lines 按 page 从 1 开始每页 500 条，校验设备列表、状态列表和告警列表权限，无需开启 AI 巡检。页面可见时每 30 秒刷新。仅显示当前地图能定位两端的跨区连线，区内接线可下钻查看。全图最多绘制 500 条，每对区域最多 7 条，告警和高负载优先。超限显示可见数和总数。
+4. 空台账使用标有「线路演示」的示意路径，提示目标区域存在设备告警。已有接线时使用「线路潮流」，弧线连接区域代表点，不代表物理走廊。站内双路运行仍为仿真，未绑定实际间隔与现场控制。
 
 ### 全网告警
 

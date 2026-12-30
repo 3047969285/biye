@@ -220,14 +220,15 @@ export default {
     advance() {
       if (this.presenting) this.$emit('advance')
     },
-    crossfade() {
+    crossfade(zoom = false) {
       const old = this.$refs.previous
-      if (!old.animate || !this.viewer) return
+      if (!old.animate || !this.viewer || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      this.exit?.cancel()
       this.viewer.snapshot(old)
       this.exit = old.animate(
         [
           { opacity: 1, transform: 'none' },
-          { opacity: 0, transform: 'translateX(-5%) scale(.91)' }
+          { opacity: 0, transform: zoom ? 'scale(1.72)' : 'translateX(-5%) scale(.91)' }
         ],
         { duration: 820, easing: 'cubic-bezier(.4,0,.2,1)' }
       )
@@ -243,7 +244,7 @@ export default {
       this.entry = canvas.animate(
         [
           this.exit
-            ? { opacity: 0, transform: 'translateX(5%) scale(.91)' }
+            ? { opacity: 0, transform: this.current ? 'none' : 'translateX(5%) scale(.91)' }
             : { opacity: 0.16, transform: 'translateY(8px)' },
           { opacity: 1, transform: 'none' }
         ],
@@ -292,7 +293,11 @@ export default {
       if (match < 0) {
         this.display(2)
         Message.info('未匹配到唯一零件，已定位整机')
-      } else this.focus(match)
+      } else {
+        this.display(2)
+        this.crossfade(true)
+        this.focus(match)
+      }
       this.$emit('located', alert, match < 0 ? '' : this.parts[match].name)
       this.viewer.approachPart()
       this.enterModel()
@@ -716,4 +721,11 @@ summary {
   background:linear-gradient(to top,#12bcff18,transparent 78%);
   mask-image:linear-gradient(90deg,transparent,#fff 20% 80%,transparent);
 }
+@media (min-width:901px) {
+  .sim { top:6px; bottom:auto; left:2%; transform:none; }
+  .station-alert { max-width:43%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .play { bottom:calc(72px + 3svh); }
+  .stationView .frame { height:calc(100% - 68px); }
+}
+.previous { object-fit:contain; }
 </style>

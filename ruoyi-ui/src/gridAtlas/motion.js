@@ -1,3 +1,4 @@
+import { detail } from './detail'
 import { quality } from './resolution'
 import * as T from 'three'
 
@@ -19,8 +20,7 @@ export function navigation(view) {
     if (view.tween) advance(view, time)
     const moving = controls.update(view.turn(time))
     if (view.animate) view.animate(time)
-    const ratio = adapt(time)
-    if (ratio) renderer.setPixelRatio(ratio)
+    balance(view, time, adapt(time))
     renderer.render(scene, camera)
     queued = 0
     if (view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
@@ -52,6 +52,24 @@ export function navigation(view) {
     controls.removeEventListener('change', invalidate)
     controls.removeEventListener('start', interrupt)
   }
+}
+
+// Sample the moving parts' shadows at 10 Hz while the camera keeps its full cadence.
+function balance(view, time, ratio) {
+  const { renderer, controls, lastShadow = -Infinity } = view
+  if (ratio) {
+    renderer.setPixelRatio(ratio)
+    if (!view.piece) detail(view.root, ratio < 1)
+    view.key.castShadow = ratio >= 1
+    view.key.shadow.needsUpdate = true
+    view.canvas.closest('.atlas')?.classList.toggle('economy', ratio < 1)
+  }
+  const running = view.animate || (view.previewKind && controls.autoRotate)
+  if (view.key.castShadow && ((running && time - lastShadow >= 100) || (!running && view.moved))) {
+    view.key.shadow.needsUpdate = true
+    view.lastShadow = time
+  }
+  view.moved = Boolean(running)
 }
 
 function target(view, reset) {
@@ -107,7 +125,10 @@ export function frame(view, reset, initial = null) {
       delay: Math.min(0.19, g.userData.axis.length() * 0.045)
     }))
     view.tween = { goal, start: startPose(view, goal), groups, autoCamera: true, time: performance.now() }
-    for (const step of groups) step.g.position.copy(step.from)
+    for (const step of groups) {
+      step.g.position.copy(step.from)
+      for (const mesh of step.g.children) mesh.receiveShadow = false
+    }
   }
   view.invalidate()
 }
@@ -134,5 +155,16 @@ function advance(view, time) {
       T.MathUtils.lerp(start.distance, goal.distance, weight)
     )
   }
-  if (t >= 1) view.tween = null
+  if (t >= 1) settle(view)
+}
+
+// A resize or a simulation can interrupt the explosion before its last frame.
+export function settle(view) {
+  if (!view.tween) return
+  for (const {g, to} of view.tween.groups) {
+    g.position.copy(to)
+    for (const mesh of g.children) mesh.receiveShadow = true
+  }
+  if (view.tween.groups.length) view.key.shadow.needsUpdate = true
+  view.tween = null
 }
