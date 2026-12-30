@@ -8,7 +8,7 @@ function gravel(material) {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec2 yardUv;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nyardUv = position.xz;')
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nyardUv = (instanceMatrix * vec4(position,1.)).xz;')
     shader.fragmentShader =
       'varying vec2 yardUv;\n' +
       shader.fragmentShader.replace(
@@ -17,19 +17,20 @@ function gravel(material) {
        vec2 p = floor(yardUv * 24.);
        float grain = fract(52.982 * fract(dot(p, vec2(.06711,.00584))));
        float amount = 1. - smoothstep(.027,.09,length(fwidth(yardUv)));
-       diffuseColor.rgb *= .88 + (grain - .5) * .56 * amount;`
+       float variation=sin(yardUv.x*3.+sin(yardUv.y*7.))*sin(yardUv.y*2.+yardUv.x);
+       diffuseColor.rgb *= .85 + variation*.062 + (grain - .5) * .72 * amount;`
       )
   }
 }
 
 function collect(mesh, batches) {
   const { material, geometry } = mesh
-  if (material.color.getHex() === 0x767d79) {
+  if ([0x767d79,0x303a40].includes(material.color.getHex())) {
     gravel(material)
     return
   }
   if (animated.has(mesh.name) || mesh.count > 30) return
-  const key = material.metalness + '/' + material.roughness
+  const key = [material.metalness,material.roughness,material.clearcoat || 0].join('/')
   if (!batches.has(key)) batches.set(key, [])
   const transform = new T.Matrix4()
   const colors = new Float32Array(geometry.attributes.position.count * 3)
@@ -45,8 +46,7 @@ function collect(mesh, batches) {
 }
 
 // 在单个设备内合批，点击仍能定位到原来的设备。高重复数的构件保留实例化。
-export function batchYard(root) {
-  for (const group of root.children) {
+export function batchGroup(group) {
     const type = group.userData.type
     const batches = new Map()
     for (const child of [...group.children]) {
@@ -56,14 +56,15 @@ export function batchYard(root) {
       }
     }
     for (const [key, copies] of batches) {
-      const [metalness, roughness] = key.split('/').map(Number)
-      const material = new T.MeshStandardMaterial({ vertexColors: true, metalness, roughness })
+      const [metalness, roughness, glaze] = key.split('/').map(Number)
+      const finish = {vertexColors:true,metalness,roughness}
+      const material = glaze ? new T.MeshPhysicalMaterial({...finish,clearcoat:glaze,clearcoatRoughness:.15})
+        : new T.MeshStandardMaterial(finish)
       const merged = mergeGeometries(copies)
       copies.forEach((copy) => copy.dispose())
       const mesh = new T.Mesh(merged, material)
       mesh.name = type || group.name
       group.add(mesh)
     }
-  }
-  return root
+  return group
 }

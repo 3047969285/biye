@@ -4,7 +4,7 @@
       <button @click="$emit('filter', '')">← 全国</button>
       <button v-if="city" @click="$emit('city', '')">{{ region }}</button>
     </div>
-    <div key="terrain" class="plot" :class="{ local: region, departing: leaving, approaching: pending }">
+    <div key="terrain" class="plot" :class="{ local: region, approaching: pending }">
       <canvas v-show="ready || !failed" ref="terrain" aria-hidden="true" />
       <svg
         ref="overlay"
@@ -176,7 +176,7 @@ export default {
     hover: '',
     ready: false,
     failed: false,
-    leaving: false,
+
     level: '',
     single: false
   }),
@@ -286,7 +286,8 @@ export default {
       if (Number.isFinite(next)) this.expiry = setTimeout(this.expire, Math.max(100, Math.ceil(next)))
     },
     begin(e) {
-      if (!this.map || this.pending || this.leaving || !e.isPrimary || e.button !== 0) return
+      this.appearance?.cancel()
+      if (!this.map || this.pending || !e.isPrimary || e.button !== 0) return
       this.suppress = false
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, size: this.$refs.overlay.clientWidth }
       e.target.setPointerCapture(e.pointerId)
@@ -321,7 +322,6 @@ export default {
       this.drag = null
       this.rotated = false
       clearTimeout(this.timer)
-      this.leaving = false
       this.hover = ''
       const route = this.route
       const parent = division(this.region)
@@ -329,7 +329,9 @@ export default {
       if (this.dead || route !== this.route) return
       const focus = children.find((a) => a.properties.name === this.city)
       this.single = !!parent && (!children.length || !!this.city)
-      this.areas = !parent ? national : layers(focus ? [focus] : children.length ? children : [parent])
+      this.areas = this.prepared?.route === route ? this.prepared.areas
+        : !parent ? national : layers(focus ? [focus] : children.length ? children : [parent])
+      this.prepared = null
       this.pending = null
       this.level = route
       this.renderMap()
@@ -365,25 +367,39 @@ export default {
       return Math.min(330, 30 + this.caption(a).length * 23)
     },
 
+    async stage(a) {
+      const region = this.region || a.name
+      const city = this.region ? a.name : ''
+      this.$emit('prepare', region, city)
+      const parent = division(region)
+      if (!parent) return
+      const children = await districts(parent.properties.adcode)
+      if (this.dead || this.pending !== a.name || !this.map) return
+      const focus = children.find(child => child.properties.name === city)
+      const areas = layers(focus ? [focus] : children.length ? children : [parent])
+      this.prepared = { route:JSON.stringify([region,city]), areas }
+      this.map.prepare(areas)
+    },
     pick(a) {
       if (!a || !a.name || this.single || this.route !== this.level || this.pending) return
       const event = this.region ? 'city' : 'filter'
       const next = () => this.$emit(event, a.name)
       if (!this.map || reduced()) return next()
-      if (!this.region) districts(a.code)
       this.pending = a.name
+      this.stage(a).catch(() => { this.prepared = null })
       this.map.approach(a.point)
       this.timer = setTimeout(next, 420)
     },
+    reveal() {
+      const plot = this.$refs.terrain.parentElement
+      if (this.region || this.rotated || this.pending || !plot.animate || reduced()) return
+      this.appearance = plot.animate([
+        { transform:'scale(.65)', opacity:.3 },
+        { transform:'none', opacity:1 }
+      ],{ duration:850, easing:'cubic-bezier(.17,.64,.24,1)' })
+    },
     enter(name) {
-      if (this.leaving || this.pending) return
-      const open = () => {
-        this.leaving = false
-        if (this.stations.includes(name)) this.$emit('station', name)
-      }
-      if (reduced()) return open()
-      this.leaving = true
-      this.timer = setTimeout(open, 280)
+      if (!this.pending && this.stations.includes(name)) this.$emit('station', name)
     }
   }
 }
@@ -596,17 +612,12 @@ button:disabled {
     animation: none;
   }
   .plot.approaching {
-    opacity: 0.28;
+    opacity: 0.53;
     transition: opacity 0.42s ease-in;
     pointer-events: none;
   }
-  .plot:not(.approaching):not(.departing) {
+  .plot:not(.approaching) {
     transition: opacity 0.3s ease-out;
-  }
-  .departing {
-    transition: transform 0.3s ease-in, opacity 0.28s ease-in;
-    transform: scale(1.24);
-    opacity: 0;
   }
   @keyframes pulse {
     from {

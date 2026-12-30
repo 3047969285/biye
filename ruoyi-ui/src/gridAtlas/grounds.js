@@ -1,3 +1,4 @@
+import { siteFinish } from './siteFinish'
 import { details } from './siteDetails'
 import { silver, iron, ice, dark, teal, blue, X } from './kit'
 
@@ -118,6 +119,7 @@ export function grounds(kit) {
   kit.part('场地与母线', '教学场景', [0, 0, 0])
   perimeter(kit)
   building(kit)
+  siteFinish(kit)
   details(kit)
   for (const z of [-4.19, 0.28]) rails(kit, z)
   for (const x of bays) bay(kit, x)

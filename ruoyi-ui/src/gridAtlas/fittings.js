@@ -25,7 +25,7 @@ export function flange(radius, bore, depth, count) {
     .rotateX(-Math.PI / 2)
 }
 
-export function sleeve(n) {
+export function sleeve(n, segments = 56) {
   const profile = [new T.Vector2(0.054, 0), new T.Vector2(0.095, 0)]
   for (let i = 0; i < n; i++) {
     const y = i * 0.1,
@@ -44,7 +44,7 @@ export function sleeve(n) {
     }
   }
   profile.push(new T.Vector2(0.054, n * 0.1), profile[0])
-  return new T.LatheGeometry(profile, 56)
+  return new T.LatheGeometry(profile, segments)
 }
 
 export function winding() {

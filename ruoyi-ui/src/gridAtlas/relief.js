@@ -1,6 +1,7 @@
 import { terrain, heights } from './terrain'
 import * as T from 'three'
 import { tilt } from './geography'
+import { outline } from './mapBounds'
 import { mapCamera } from './mapCamera'
 
 function solid(area) {
@@ -113,6 +114,46 @@ function highlightRegions(group, counts, selected) {
   }
 }
 
+// Build the incoming district while the previous camera is still in motion.
+function staging() {
+  let next, job
+  const clear = () => {
+    cancelAnimationFrame(job)
+    if (next) release(next.group)
+    next = null
+  }
+  return {
+    clear,
+    prepare(areas, elevation) {
+      clear()
+      next = {areas, group:new T.Group()}
+      function slice() {
+        const end = performance.now() + 4
+        const ready = next.group.children
+        while (ready.length < areas.length && performance.now() < end) next.group.add(plate(areas[ready.length]))
+        if (ready.length < areas.length) job = requestAnimationFrame(slice)
+        else job = requestAnimationFrame(() => {
+          outline(areas,Math.cos(tilt))
+          if (elevation) job = requestAnimationFrame(() => {
+            terrain(next.group, areas, elevation)
+            next.raised = true
+          })
+        })
+      }
+      job = requestAnimationFrame(slice)
+    },
+    take(group, areas, elevation) {
+      release(group)
+      const hit = next?.areas === areas
+      if (hit && next.group.children.length) group.add(...next.group.children.slice())
+      const raised = hit && next.raised
+      clear()
+      for (let i=group.children.length; i<areas.length; i++) group.add(plate(areas[i]))
+      if (elevation && !raised) terrain(group,areas,elevation)
+    }
+  }
+}
+
 export function relief(canvas, svg) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   const camera = new T.OrthographicCamera(-380, 380, 318, -332, 1, 2000)
@@ -122,6 +163,7 @@ export function relief(canvas, svg) {
   scene.add(group)
   const view = { group, camera, svg, draw: () => renderer.render(scene, camera) }
   const motion = mapCamera(view)
+  const stage = staging()
   let current
   let elevation
   heights()
@@ -144,6 +186,7 @@ export function relief(canvas, svg) {
   })
   observer.observe(canvas)
   return {
+    prepare: areas => stage.prepare(areas,elevation),
     draw: view.draw,
     approach: motion.approach,
     rotate: motion.rotate,
@@ -151,10 +194,8 @@ export function relief(canvas, svg) {
     reset: motion.reset,
     orientation: motion.orientation,
     show(areas, pose) {
-      release(group)
-      for (const area of areas) group.add(plate(area))
+      stage.take(group,areas,elevation)
       current = areas
-      if (elevation) terrain(group, areas, elevation)
       motion.enter(areas, pose)
     },
     mark(counts, selected) {
@@ -162,6 +203,7 @@ export function relief(canvas, svg) {
       motion.schedule()
     },
     dispose() {
+      stage.clear()
       current = null
       cancelAnimationFrame(view.frame)
       observer.disconnect()

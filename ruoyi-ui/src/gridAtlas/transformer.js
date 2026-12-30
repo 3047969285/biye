@@ -20,6 +20,16 @@ function tank({ part, box, cyl, tube }) {
     for (let i = -3; i <= 3; i++) box(silver, [i * 0.53, 0, sign * 0.89], [0.063, 1.92, 0.09], 0.008)
     for (const y of [-0.96, 0.98]) box(iron, [0, y, sign * 0.9], [3.61, 0.09, 0.1])
   }
+  // Raised inspection cover and bolted collar on each end of the tank.
+  for (const s of [-1,1]) {
+    const x = s*1.855
+    cyl(iron, [x,.14,0],.274,.077,X)
+    cyl(silver, [x+s*.052,.14,0],.249,.032,X)
+    for (let j=0; j<10; j++) {
+      const a = j*Math.PI/5
+      cyl(dark,[x+s*.081,.14+.211*Math.sin(a),.211*Math.cos(a)],.024,.037,X,.024,6)
+    }
+  }
   part('箱盖与密封法兰', '盖板、密封面和周边紧固件连接油箱与上部附件。', [0, 1.3, 0])
   box(iron, [0, 1.04, 0], [3.85, 0.14, 2.04])
   box(silver, [0, 1.13, 0], [3.82, 0.07, 2.02])
@@ -73,7 +83,7 @@ function fan({ cyl, box, put, compact }, x, s) {
   const z = 1.69 * s
   cyl(iron, [x, 0, z], 0.116, 0.23, Z)
   cyl(silver, [x, 0, z + s * 0.13], 0.075, 0.043, Z)
-  for (const r of compact ? [0.47] : [0.16, 0.24, 0.32, 0.4, 0.47]) {
+  for (const r of compact ? [0.25,0.38,0.47] : [0.16, 0.24, 0.32, 0.4, 0.47]) {
     put(
       'guard' + r,
       () => new T.TorusGeometry(r, r === 0.47 ? 0.022 : 0.007, 6, compact ? 24 : 56),
@@ -123,9 +133,14 @@ function cooling(kit) {
   }
   part('就地控制箱', '集中布置辅助设备控制与信号接口，电缆从箱底接入。', [1.6, -0.5, 1.7])
   box(ice, [1.41, 0, 1.16], [0.68, 1.15, 0.46])
+  box(iron, [1.41,.579,1.17],[.742,.045,.55])
+  for (const y of [-.418,.414]) box(iron,[1.083,y,1.39],[.034,.107,.066])
+  for (let i=0; i<5; i++) box(0x4b6272,[1.41,-.376+i*.044,1.398],[.416,.014,.029],.003)
+  box(dark,[1.696,-.039,1.421],[.026,.16,.041],.006)
   box(blue, [1.41, 0.14, 1.4], [0.49, 0.44, 0.04])
   for (let i = 0; i < 3; i++) {
     const x = 1.25 + i * 0.16
+    cyl(silver,[x,-.593,1.18],.058,.07,undefined,.058,6)
     cyl([teal, gold, ice][i], [x, 0.21, 1.44], 0.04, 0.05, Z)
     tube(
       iron,
@@ -151,8 +166,10 @@ function bushings({ part, cyl, put, compact, box }) {
         n = high ? 11 : 6
       if (compact) {
         cyl(iron, [x, 1.23, z], 0.215, 0.13)
-        cyl(silver, [x, 1.38 + n * 0.05, z], 0.079, n * 0.1 + 0.3)
-        for (let i = 0; i < n; i++) cyl(high ? 0x6e4433 : ice, [x, 1.34 + i * 0.1, z], 0.17, 0.081, undefined, 0.092)
+        cyl(copper, [x, 1.32 + n * 0.05, z], 0.06, n * 0.1 + 0.19)
+        put('skirts' + n, () => sleeve(n, 14), high ? 0x704432 : ice, [x,1.282,z])
+        cyl(gold, [x, 1.32+n*.1,z],.093,.064,undefined,.093,6)
+        box(silver,[x,1.41+n*.1,z],[.214,.05,.108])
         continue
       }
       put('mount', () => flange(0.22, 0.086, 0.102, 8), iron, [x, 1.225, z], undefined, '套管安装法兰')

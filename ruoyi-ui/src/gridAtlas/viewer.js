@@ -1,13 +1,14 @@
+import { prepare } from './warmup'
 import { detail } from './detail'
 import { landscape } from './landscape'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { assembly } from './kit'
-import { yard, builders, prepareYard } from './yard'
+import { assembly, prepareAssembly } from './kit'
+import { yard, builders } from './yard'
 import { play, preview, stopPreview } from './dynamics'
 import { showcase } from './showcase'
-import { navigation, frame, settle } from './motion'
+import { navigation, frame, settle, zoomTo, draw } from './motion'
 
 import { clearSection, section } from './section'
 
@@ -79,7 +80,13 @@ function createSurface(canvas, choose) {
       resize.disconnect()
       unbind()
       tour.dispose()
+      clearTimeout(view.preload)
       view.warm?.cancel()
+      view.next?.cancel()
+      view.cancelUpload?.()
+      if (view.prepared) release(view.prepared)
+      if (view.saved) release(view.saved.root)
+      if (view.ground) release(view.ground)
       view.stopped = true
       view.stop()
       key.shadow.dispose()
@@ -94,22 +101,25 @@ function createSurface(canvas, choose) {
 
 export function createViewer(canvas, choose) {
   const { view, key, tour, dispose } = createSurface(canvas, choose)
-  const { renderer, camera, scene } = view
+  view.preload = setTimeout(() => prepare(view), 950)
   return {
     redraw: view.invalidate,
-    prepare() {
-      if (!view.yard && !view.warm) view.warm = prepareYard()
+    prefetch(type) {
+      if (!type || !builders[type] || view.type === type || view.next?.type === type) return
+      view.next?.cancel()
+      view.next = {type,...prepareAssembly(builders[type])}
     },
+    prepare: () => prepare(view),
     present(enabled, next, kind) {
       if (kind !== view.previewKind) stopPreview(view)
       view.previewKind = kind
       tour.present(enabled, next)
     },
     snapshot(target) {
+      view.controls.update(0)
+      draw(view)
       target.width = canvas.width
       target.height = canvas.height
-      view.controls.update(0)
-      renderer.render(scene, camera)
       target.getContext('2d').drawImage(canvas, 0, 0)
     },
     load(type) {
@@ -157,7 +167,13 @@ function replaceModel(view, type, key) {
   view.inside = false
   if (view.root) {
     scene.remove(view.root)
-    release(view.root)
+    if (type === 'yard' && !view.yard) {
+      for (const group of view.root.children) {
+        group.visible = true
+        group.position.set(0,0,0)
+      }
+      view.saved = {type:view.type, root:view.root}
+    } else release(view.root)
   }
   if (view.garden) {
     scene.remove(view.garden)
@@ -165,10 +181,23 @@ function replaceModel(view, type, key) {
     view.garden = null
   }
   view.yard = type === 'yard'
-  view.root = view.yard ? (view.warm?.take() || yard()) : assembly(builders[type])
-  if (view.yard) view.warm = null
+  view.type = type
+  if (view.yard) view.root = view.warm?.take() || yard()
+  else {
+    if (view.saved?.type === type) view.root = view.saved.root
+    else if (view.next?.type === type) view.root = view.next.take()
+    else view.root = assembly(builders[type])
+    if (view.saved && view.root !== view.saved.root) release(view.saved.root)
+    view.saved = null
+  }
+  view.next?.cancel()
+  view.next = null
+  if (view.yard) {
+    view.cancelUpload?.()
+    view.warm = view.prepared = null
+  }
   key.castShadow = view.renderer.getPixelRatio() >= 1
-  if (!key.castShadow) detail(view.root, true)
+  detail(view.root, !key.castShadow)
   const span = view.yard ? 12 : 5.6
   Object.assign(key.shadow.camera, { left:-span, right:span, bottom:-span, top:span })
   key.shadow.camera.updateProjectionMatrix()
@@ -177,9 +206,13 @@ function replaceModel(view, type, key) {
     if (m.isMesh) m.castShadow = m.receiveShadow = true
   })
   if (view.yard) {
-    view.garden = landscape()
+    view.garden = view.ground || landscape()
+    view.ground = null
     scene.add(view.garden)
   }
+  key.position.set(...(view.yard ? [-8, 9, 4] : [-5, 10, 6]))
+  scene.environmentIntensity = view.yard ? .43 : .59
+  key.intensity = view.yard ? 2.75 : 2.16
   scene.add(view.root)
   view.arriving = view.yard
   frame(view, true)
@@ -219,7 +252,8 @@ function arrange(view, explode, index, reset, sub, inside) {
   })
   if (sub != null) inspectPiece(view, index, sub)
   view.key.shadow.needsUpdate = true
-  frame(view, reset, initial)
+  if (index !== null) zoomTo(view)
+  else frame(view, reset, initial)
 }
 
 function bindPick(view) {
@@ -268,15 +302,16 @@ function bindPick(view) {
 }
 
 function observeSize(view) {
-  const { canvas, renderer, camera } = view
+  const { canvas, camera } = view
   const resize = new ResizeObserver(() => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
-    renderer.setSize(w, h, false)
+    view.resize = {w,h}
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     if (view.root) {
+      if (view.tween?.detail && view.tween.autoCamera) return zoomTo(view)
       settle(view)
       frame(view, false)
       if (view.arriving) view.arrive()

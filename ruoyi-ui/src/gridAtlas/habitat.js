@@ -1,0 +1,50 @@
+import * as T from 'three'
+import { bays } from './routes'
+
+// Soft ground contact under equipment, independent of the directional light's shadow map.
+export function contact(root, trees) {
+  const pads = [[7.01,-3.45,4.2,5.6],[7,1.13,4.2,2.7],[7,3.55,4.2,2.7],[-7.96,-2.3,1.9,3]]
+  for (const x of bays) pads.push([x,2.55,5.2,4.3],[x,-3,4.4,2],[x,-1.27,4.4,1.5])
+  for (const x of [-5.6,-1,3.6]) for (const z of [-4.19,.28]) pads.push([x,z,1.26,1.18])
+  const shade = new T.InstancedMesh(new T.PlaneGeometry(), new T.ShaderMaterial({
+    transparent:true, depthWrite:false,
+    vertexShader:`varying vec2 v;
+      void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 v;
+      void main(){vec2 q=v*v;float r=dot(q,q);gl_FragColor=vec4(.015,.037,.05,.54*(1.-smoothstep(.04,1.,r)));}`
+  }), pads.length + trees.length)
+  const m = new T.Matrix4()
+  const add = (i,x,h,z,w,d) => shade.setMatrixAt(i,m.makeRotationX(-Math.PI/2)
+    .scale(new T.Vector3(w,d,1)).setPosition(x,h,z))
+  pads.forEach(([x,z,w,d],i) => add(i,x,.004,z,w,d))
+  trees.forEach(({x,z,h},i) => add(i+pads.length,x,-.105,z,h*2.35,h*2.35))
+  root.add(shade)
+}
+
+// Irregular silhouettes, with darker interior leaves and sunlit tips.
+export function foliage() {
+  const geo = new T.IcosahedronGeometry(1, 2)
+  const points = geo.attributes.position
+  const tone = []
+  for (let i=0; i<points.count; i++) {
+    const x=points.getX(i), y=points.getY(i), z=points.getZ(i)
+    const grain = Math.sin(19*x+3*z)*Math.cos(13*y-9*z)
+    const r = 1 + .12*grain + .09*Math.sin(8*x+11*z)
+    points.setXYZ(i,x*r,y*r,z*r)
+    const light = .85+.36*y+.2*grain
+    tone.push(light, light, light*.89)
+  }
+  geo.setAttribute('color',new T.Float32BufferAttribute(tone,3))
+  const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1})
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec3 leafPos;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nleafPos=position;')
+    shader.fragmentShader = 'varying vec3 leafPos;\n' + shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 cell=floor(leafPos*40.);
+      float leaf=fract(sin(dot(cell,vec3(17.4,9.2,6.1)))*4781.);
+      diffuseColor.rgb*=mix(1.,.76+.48*leaf,1.-smoothstep(.02,.18,length(fwidth(leafPos))));
+    `)
+  }
+  return { geometry: geo, material }
+}

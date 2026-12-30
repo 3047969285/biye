@@ -4,9 +4,20 @@ import * as T from 'three'
 
 export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+// Changing the drawing-buffer dimensions clears the canvas. Resize and paint
+// together even if the page was backgrounded between layout and animation.
+export function draw(view) {
+  if (view.resize) {
+    const {w,h} = view.resize
+    view.resize = null
+    view.renderer.setSize(w,h,false)
+  }
+  view.renderer.render(view.scene,view.camera)
+}
+
 // All view changes and inertia share a single draw per browser frame.
 export function navigation(view) {
-  const { controls, camera, renderer, scene } = view
+  const { controls, renderer } = view
   const adapt = quality(renderer.getPixelRatio())
   let queued = 0
   let visible = true
@@ -21,8 +32,7 @@ export function navigation(view) {
     const moving = controls.update(view.turn(time))
     if (view.animate) view.animate(time)
     balance(view, time, adapt(time))
-    renderer.render(scene, camera)
-    queued = 0
+    try { draw(view) } finally { queued = 0 }
     if (view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
   }
   controls.enableDamping = !reduced()
@@ -36,6 +46,13 @@ export function navigation(view) {
     if (visible) invalidate()
   })
   observer.observe(view.canvas)
+  const resume = () => {
+    if (document.hidden) return
+    view.key.shadow.needsUpdate = true
+    invalidate()
+  }
+  document.addEventListener('visibilitychange',resume)
+  view.canvas.addEventListener('webglcontextrestored',resume)
   view.arrive = () => {
     view.arriving = false
     if (reduced()) return
@@ -47,6 +64,8 @@ export function navigation(view) {
   }
   view.invalidate = invalidate
   view.stop = () => {
+    document.removeEventListener('visibilitychange',resume)
+    view.canvas.removeEventListener('webglcontextrestored',resume)
     observer.disconnect()
     cancelAnimationFrame(queued)
     controls.removeEventListener('change', invalidate)
@@ -112,6 +131,15 @@ function startPose(view, goal) {
   return { center, distance, dir, rotation: new T.Quaternion().setFromUnitVectors(dir, goal.dir) }
 }
 
+// Retain the actual eye and orbit pivot as the starting pose of a detail shot.
+export function zoomTo(view) {
+  const goal = target(view, true)
+  if (reduced()) return frame(view, true)
+  const start = startPose(view,goal)
+  view.tween = {goal,start,groups:[],autoCamera:true,time:performance.now(),duration:860,detail:true}
+  view.invalidate()
+}
+
 export function frame(view, reset, initial = null) {
   const goal = target(view, reset)
   view.tween = null
@@ -140,7 +168,7 @@ function ease(t) {
 
 function advance(view, time) {
   const { groups, start, goal, autoCamera, time: origin } = view.tween
-  const t = (time - origin) / 720
+  const t = (time - origin) / (view.tween.duration || 720)
   const weight = ease(t)
   for (const { g, from, to, delay } of groups) {
     g.position.lerpVectors(from, to, ease((t - delay) / (1 - delay)))
@@ -152,7 +180,7 @@ function advance(view, time) {
       view,
       center,
       start.dir.clone().applyQuaternion(turn),
-      T.MathUtils.lerp(start.distance, goal.distance, weight)
+      start.distance * Math.pow(goal.distance / start.distance, weight)
     )
   }
   if (t >= 1) settle(view)

@@ -30,7 +30,7 @@ function finish(color) {
 }
 
 // A part is the unit of inspection. Repeated fittings within it share one draw call.
-export function assembly(build, compact = false) {
+function plan(build, compact, deferred) {
   const root = new T.Group()
   const shapes = new Map()
   const paints = new Map()
@@ -43,11 +43,11 @@ export function assembly(build, compact = false) {
     root.add(group)
   }
   function put(key, factory, color, position, rotation = [0, 0, 0], label) {
-    if (!shapes.has(key)) shapes.set(key, factory())
+    if (!shapes.has(key)) shapes.set(key, { factory, shape: deferred ? null : factory() })
     if (!paints.has(color)) paints.set(color, finish(color))
     const batches = group.userData.batches
     const id = key + ':' + color + ':' + (label || '')
-    if (!batches.has(id)) batches.set(id, { geometry: shapes.get(key), material: paints.get(color), label, transforms: [] })
+    if (!batches.has(id)) batches.set(id, { source: shapes.get(key), material: paints.get(color), label, transforms: [] })
     const q = new T.Quaternion().setFromEuler(new T.Euler(...rotation))
     batches.get(id).transforms.push(new T.Matrix4().makeRotationFromQuaternion(q).setPosition(...position))
   }
@@ -85,12 +85,40 @@ export function assembly(build, compact = false) {
       internal = value
     }
   })
+  return root
+}
+
+export function assembly(build, compact = false) {
+  const root = plan(build, compact, false)
   root.children.forEach(finishPart)
   return root
 }
 
+// Resolve shape factories in short slices while the map is zooming. No GPU
+// allocations are made until the viewer actually takes ownership of the model.
+export function prepareAssembly(build) {
+  const root = plan(build, false, true)
+  let task, index = 0
+  const step = () => {
+    const end = performance.now()+4
+    do { finishPart(root.children[index++]) }
+    while (index < root.children.length && performance.now()<end)
+    if (index < root.children.length) task = requestAnimationFrame(step)
+  }
+  task = requestAnimationFrame(step)
+  return {
+    cancel() { cancelAnimationFrame(task) },
+    take() {
+      this.cancel()
+      while (index < root.children.length) finishPart(root.children[index++])
+      return root
+    }
+  }
+}
+
 function finishPart(group) {
-  group.userData.batches.forEach(({ geometry, material, label, transforms }) => {
+  group.userData.batches.forEach(({ source, material, label, transforms }) => {
+    const geometry = source.shape || (source.shape = source.factory())
     const mesh = new T.InstancedMesh(geometry, material, transforms.length)
     transforms.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
     mesh.name = label || group.name

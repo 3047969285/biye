@@ -91,7 +91,7 @@ npm run dev
 
 地形使用 [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) 的 Terrarium 第 5 级瓦片（x 22–28，y 10–15）。离线高程图每级 32 米，负高程归零，显示时夸张垂直比例。城市层级为同源概览，不能用于测绘或工程计算。[数据来源及署名](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)包括 USGS 的 GMTED2010、SRTM 和 NOAA 的 ETOPO1。
 
-首次打开大屏时，地球开场约 2.55 秒，点击或按键可以跳过。同一标签页只播放一次，系统开启减少动态效果时直接显示地图。海岸线取自 [Natural Earth 1:110m Land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson)，按 [公有领域条款](https://www.naturalearthdata.com/about/terms-of-use/) 使用，坐标保留两位小数。中国区域叠加现有省界。选择城市后，支持空闲回调的浏览器会分批准备场站模型。持续慢帧时降低分辨率、圆柱细分和阴影成本，稳定后逐步恢复。
+首次打开大屏时，地球开场约 2.55 秒，点击或按键可以跳过。同一标签页只播放一次，系统开启减少动态效果时直接显示地图。海岸线取自 [Natural Earth 1:110m Land](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson)，按 [公有领域条款](https://www.naturalearthdata.com/about/terms-of-use/) 使用，坐标保留两位小数。中国区域叠加现有省界。首次加载三维视图后，浏览器分批装配一座教学场站，并在同一个 WebGL 上下文内提前准备材质和几何缓冲。没有空闲回调时按帧分批装配。省市下钻期间预加载目标地形和设备。切换到场站时暂留上一台设备供返回或告警定位复用，离开视图时释放资源。立即跳过开场并进站时，尚未完成的装配会在进入时补齐。地球与地图、地图与站景之间用镜头推进和画面叠化过渡。站内布局、植被、接触阴影和设备尺寸用于教学展示，不代表特定站点的实测情况。持续慢帧时降低分辨率、圆柱细分和阴影成本，稳定后逐步恢复。
 
 #### 跨区线路
 

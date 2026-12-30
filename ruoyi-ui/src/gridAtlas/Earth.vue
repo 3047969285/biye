@@ -13,7 +13,7 @@ export default {
     this.deadline = setTimeout(this.close, 4200)
     window.addEventListener('keydown', this.close)
     import('./planet').then(({ orbit }) => {
-      if (!this.dead) this.dispose = orbit(this.$refs.sky, this.close)
+      if (!this.dead) this.dispose = orbit(this.$refs.sky, this.close, () => this.$emit('approach'))
     }).catch(this.close)
   },
   beforeDestroy() {

@@ -1,6 +1,6 @@
 <template>
   <div class="atlas">
-    <Earth v-if="intro" @finish="intro = false" />
+    <Earth v-if="intro" @approach="$refs.geography && $refs.geography.reveal()" @finish="intro = false" />
     <div class="sky" aria-hidden="true">
       <div class="horizon" />
       <svg viewBox="0 0 1440 880" preserveAspectRatio="none">
@@ -155,6 +155,7 @@
         @filter="filter"
         @city="selectCity"
         @station="openStation"
+        @prepare="prepareDevice"
       />
       <Model
         :station-alert="stationEvents[0] && stationEvents[0].alert"
@@ -288,9 +289,10 @@ const AlertCare = () => import(/* webpackChunkName: "grid-alert-care" */ './Aler
 import AlarmList from './AlarmList'
 import { healthIndex } from './health'
 const Insight = () => import('./Insight')
+import { ranked } from './commandScope'
 import { joinAlerts } from './live'
 import { circuitOf } from './network'
-import { depart } from './flight'
+import { depart, bridge } from './flight'
 import { locate } from './links'
 import Orbit from './Orbit'
 import GridMap from './GridMap'
@@ -323,6 +325,7 @@ export default {
       lookup('assistant').then(res => { this.localAssistant = res.data === true })
     ).catch(() => {})
   },
+  beforeDestroy() { this.flight?.cancel() },
   data: () => ({
     intro: false,
     patrolDraft: null,
@@ -369,7 +372,8 @@ export default {
     },
     stationEvents() {
       if (this.kind !== 'yard' || !this.site) return []
-      return this.events.filter((e) => e.region === this.filterKey && e.city === this.city && e.site === this.site)
+      const rows = this.events.filter((e) => e.region === this.filterKey && e.city === this.city && e.site === this.site)
+      return ranked(rows, this.scores)
     },
     circuits() {
       return this.stationEvents.reduce((mask, e) => mask | circuitOf(e.alert), 0)
@@ -516,6 +520,10 @@ export default {
       this.expanded = false
       this.filter('')
     },
+    prepareDevice(region, city) {
+      const target = this.locations.find(r => r.region === region && (!city || r.city === city))
+      if (target) this.$refs.model.viewer?.prefetch(modelOf(target.d))
+    },
     selectCity(name) {
       if (name) this.$refs.model.viewer?.prepare()
       this.city = name
@@ -561,7 +569,13 @@ export default {
         })
       }
     },
+    transfer(row) {
+      this.flight?.cancel()
+      if (!this.expanded) this.flight = depart(this.$refs.geography, row)
+      else if (this.kind === 'yard') this.flight = bridge(this.$refs.model.$refs.canvas, this.$el)
+    },
     visit(kind) {
+      if (kind !== this.kind) this.transfer()
       this.located = null
       this.focusedId = null
       this.$refs.panel.close()
@@ -584,8 +598,7 @@ export default {
         (e) => e.alert.alertId === alert.alertId && String(e.d.deviceId) === String(alert.deviceId)
       )
       if (!row) return Message.info('告警已更新')
-      this.flight?.cancel()
-      this.flight = depart(this.$refs.geography, row)
+      this.transfer(row)
       const { d, region, city, site } = row
       this.preview = null
       this.type = ''

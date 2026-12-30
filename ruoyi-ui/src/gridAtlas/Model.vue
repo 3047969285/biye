@@ -192,7 +192,7 @@ export default {
       if (value && this.exit) {
         this.exit.cancel()
         this.exit = null
-        this.entry.cancel()
+        this.entry?.cancel()
       }
       if (!value) this.display(2)
     }
@@ -295,12 +295,13 @@ export default {
         Message.info('未匹配到唯一零件，已定位整机')
       } else {
         this.display(2)
-        this.crossfade(true)
         this.focus(match)
       }
       this.$emit('located', alert, match < 0 ? '' : this.parts[match].name)
-      this.viewer.approachPart()
-      this.enterModel()
+      if (match < 0) {
+        this.viewer.approachPart()
+        this.enterModel()
+      }
     },
     async init() {
       this.failed = false
@@ -364,11 +365,19 @@ export default {
       this.mode = ''
       this.playing = false
       if (!this.expanded) this.$emit('expand')
+      const zoom = this.expanded && sub === null && this.index === null && !this.explode
+      if (zoom) this.crossfade(true)
       this.index = i
       this.sub = sub
       this.viewer.show(false, i, true, sub)
+      if (zoom) this.enterModel()
     },
     display(i) {
+      if (this.exit && this.expanded) {
+        this.exit.cancel()
+        this.entry?.cancel()
+        this.exit = null
+      }
       this.spinning = this.wholeChat = false
       this.mode = ''
       this.playing = false

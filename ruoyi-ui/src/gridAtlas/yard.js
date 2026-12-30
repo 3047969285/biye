@@ -1,4 +1,5 @@
-import { batchYard } from './yardBatch'
+import { idle } from './idle'
+import { batchGroup } from './yardBatch'
 import * as T from 'three'
 import { assembly } from './kit'
 import { grounds } from './grounds'
@@ -98,20 +99,25 @@ function* buildYard() {
     root.add(place(type, rowsOfType))
     yield
   }
-  return batchYard(root)
+  for (const group of root.children) {
+    batchGroup(group)
+    yield
+  }
+  return root
 }
 
 // Prepare at most one station per viewer, yielding between equipment types.
-export function prepareYard() {
+export function prepareYard(ready) {
   const parts = buildYard()
   let result, task
   function step(deadline) {
-    if (deadline.timeRemaining() > 5 || deadline.didTimeout) result = parts.next()
-    if (!result?.done) task = window.requestIdleCallback(step, { timeout: 120 })
+    if (deadline.didTimeout || deadline.timeRemaining() > 5) result = parts.next()
+    if (result?.done) ready?.(result.value)
+    else task = idle(step)
   }
-  if (window.requestIdleCallback) task = window.requestIdleCallback(step, { timeout: 120 })
+  task = idle(step)
   return {
-    cancel() { if (task != null) window.cancelIdleCallback(task) },
+    cancel() { task?.() },
     take() {
       this.cancel()
       while (!result?.done) result = parts.next()

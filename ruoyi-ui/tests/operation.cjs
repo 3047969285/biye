@@ -291,3 +291,62 @@ test('空闲时分批装配场站，中途进入与同步装配保持一致', { 
   assert.equal(tasks.size,0)
   assert.deepEqual(state(station), state(yard()))
 })
+
+test('地图下钻的设备预装配与同步装配几何、拾取顺序一致，提前进入可接管', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const { assembly, prepareAssembly } = require('../src/gridAtlas/kit.js')
+  const { builders } = require('../src/gridAtlas/yard.js')
+  const frames = new Set()
+  global.requestAnimationFrame = fn => { frames.add(fn); return fn }
+  global.cancelAnimationFrame = fn => frames.delete(fn)
+  t.after(()=>{ delete global.requestAnimationFrame; delete global.cancelAnimationFrame })
+  const faces = root => root.children.map(g=>[g.name,g.children.map(m=>{
+    m.geometry.computeBoundingBox()
+    return [m.name,m.count,m.geometry.attributes.position.count,m.geometry.boundingBox]
+  })])
+  for (const build of Object.values(builders)) {
+    const pending = prepareAssembly(build)
+    const job = [...frames][0]
+    frames.delete(job)
+    job()
+    const model = pending.take()
+    const expected = assembly(build)
+    assert.deepEqual(faces(model),faces(expected))
+    assert.deepEqual(state(model),state(expected))
+    assert.equal(frames.size,0)
+  }
+})
+
+test('无空闲回调时仍可逐帧预热场站并取消预加载', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {prepareYard}=require('../src/gridAtlas/yard.js')
+  const old=global.window
+  const tasks=new Set()
+  global.window={requestAnimationFrame(fn){tasks.add(fn);return fn},cancelAnimationFrame(fn){tasks.delete(fn)}}
+  t.after(()=>{global.window=old})
+  const cancelled=prepareYard()
+  cancelled.cancel()
+  assert.equal(tasks.size,0)
+  let completed
+  const pending=prepareYard(root=>{completed=root})
+  for(let i=0;i<100 && tasks.size;i++){
+    const step=Array.from(tasks)[0]
+    tasks.delete(step)
+    step()
+  }
+  assert.ok(completed)
+  assert.equal(pending.take(),completed)
+  assert.equal(tasks.size,0)
+})
+
+test('尺寸变化只在绘制帧清空缓冲，下一帧不重复清空', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {draw}=require('../src/gridAtlas/motion.js')
+  const calls=[]
+  const view={resize:{w:1040,h:733},renderer:{
+    setSize:(...args)=>calls.push(args),render:()=>calls.push('paint')
+  }}
+  draw(view)
+  draw(view)
+  assert.deepEqual(calls,[[1040,733,false],'paint','paint'])
+})
