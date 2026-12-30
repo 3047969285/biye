@@ -157,3 +157,23 @@ export function batchDeleteMaintenanceForms(formIds) {
     data: formIds
   })
 }
+
+const manualUrl = '/springai/rag/manuals'
+
+export function listManuals() {
+  return request({ url: manualUrl })
+}
+
+export function uploadManual(file) {
+  const data = new FormData()
+  data.append('file', file)
+  return request({ url: manualUrl, method: 'post', data, timeout: 165000 })
+}
+
+export function readSource(id, seq) {
+  return request({ url: manualUrl + '/' + id + '/' + seq, headers: { 'Cache-Control': 'no-store' } })
+}
+
+export function localKnowledge() {
+  return request({ url: '/springai/rag/status' })
+}

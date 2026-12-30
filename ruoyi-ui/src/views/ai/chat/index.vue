@@ -37,7 +37,8 @@
                 <i v-else class="el-icon-cpu"></i>
               </div>
               <div class="message-content">
-                <div class="message-text">{{ formatMessage(msg.content) }}</div>
+                <div class="message-text">{{ formatMessage(msg.role === 'ai' ? withoutRefs(msg.content) : msg.content) }}</div>
+                <SourceLinks v-if="msg.role === 'ai'" :text="msg.content" />
                 <router-link v-if="!loading && mention(msg,$route.query)" class="model-return"
                   :to="{path:'/operations',query:{deviceId:$route.query.deviceId,part:mention(msg,$route.query)}}">
                   查看{{mention(msg,$route.query)}} ↗
@@ -143,6 +144,7 @@
           <div slot="header">
             <span>知识库管理</span>
           </div>
+          <Manuals ref="manuals" @busy="manualBusy = $event" />
           <el-form :model="documentForm" label-width="80px" size="small">
             <el-form-item label="文档标题">
               <el-input v-model="documentForm.title" placeholder="请输入标题" />
@@ -160,7 +162,7 @@
             </el-form-item>
             <el-form-item>
               <el-button type="primary" size="mini" @click="addDocument" :loading="docLoading">添加文档</el-button>
-              <el-button size="mini" @click="clearKnowledgeBase">清空知识库</el-button>
+              <el-button size="mini" :disabled="manualBusy" @click="clearKnowledgeBase">清空知识库</el-button>
             </el-form-item>
           </el-form>
         </el-card>
@@ -188,6 +190,9 @@
 </template>
 
 <script>
+import SourceLinks from './SourceLinks'
+import Manuals from './Manuals'
+import { withoutRefs } from './citations'
 import { getToken } from '@/utils/auth'
 import {context,mention} from '@/gridAtlas/inspection'
 import DeviceDiagnosis from './DeviceDiagnosis'
@@ -195,9 +200,10 @@ import { chat, askWithRag, addDocument, clearKnowledgeBase, askDatabase, getData
 
 export default {
   name: "AiChat",
-  components: { DeviceDiagnosis },
+  components: { DeviceDiagnosis, Manuals, SourceLinks },
   data() {
     return {
+      manualBusy: false,
       chatMode: "basic", // basic, rag, db
       // 为每个模式维护独立的对话历史
       basicMessages: [],
@@ -285,6 +291,7 @@ export default {
     }
   },
   methods: {
+    withoutRefs,
     mention,
     insertDraft(text) {
       if (!this.diagnosisScope || this.draftBlock || !text) return
@@ -444,6 +451,7 @@ export default {
         const response = await clearKnowledgeBase();
         if (response.code === 200) {
           this.$modal.msgSuccess("知识库已清空");
+          if (this.$refs.manuals) await this.$refs.manuals.reload()
         } else {
           this.$modal.msgError(response.msg || "清空失败");
         }
@@ -585,7 +593,7 @@ export default {
             conv = {
               id: backendConversationId,
               title: this.truncateText(record.userMessage || '新对话', 20),
-              preview: this.truncateText(record.aiMessage || record.userMessage || '', 50),
+              preview: this.truncateText(withoutRefs(record.aiMessage) || record.userMessage || '', 50),
               lastTime: recordTime,
               firstTime: recordTime,
               messageCount: 0,
@@ -600,7 +608,7 @@ export default {
           conv.lastTime = Math.max(conv.lastTime, recordTime);
           conv.firstTime = Math.min(conv.firstTime, recordTime);
           if (record.aiMessage) {
-            conv.preview = this.truncateText(record.aiMessage, 50);
+            conv.preview = this.truncateText(withoutRefs(record.aiMessage), 50);
           }
           continue;
         }
@@ -616,7 +624,7 @@ export default {
           currentConversation = {
             id: `conv_${record.recordId}_${recordTime}`,
             title: this.truncateText(record.userMessage || '新对话', 20),
-            preview: this.truncateText(record.aiMessage || record.userMessage || '', 50),
+            preview: this.truncateText(withoutRefs(record.aiMessage) || record.userMessage || '', 50),
             lastTime: recordTime,
             firstTime: recordTime,
             messageCount: 1,
@@ -631,7 +639,7 @@ export default {
           currentConversation.lastTime = recordTime; // 更新最后时间
           // 更新预览为最新的消息
           if (record.aiMessage) {
-            currentConversation.preview = this.truncateText(record.aiMessage, 50);
+            currentConversation.preview = this.truncateText(withoutRefs(record.aiMessage), 50);
           }
         }
       }
@@ -1064,7 +1072,7 @@ export default {
   }
   
   .conversation-list {
-    max-height: 500px;
+    max-height: min(32vh, 340px);
     overflow-y: auto;
     
     .conversation-items {

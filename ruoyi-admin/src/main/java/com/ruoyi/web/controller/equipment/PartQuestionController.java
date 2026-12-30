@@ -52,11 +52,13 @@ public class PartQuestionController {
         if (SecurityUtils.hasPermi("equipment:alertRecord:list")) evidence.addAll(records.alerts(id));
         if (SecurityUtils.hasPermi("equipment:faultRecord:list")) evidence.addAll(records.faults(id));
         if (SecurityUtils.hasPermi("equipment:maintenanceRecord:list")) evidence.addAll(records.repairs(id));
+        var citations = new ArrayList<String>();
         String topic = input.part() + " " + input.question();
         if (input.question().length() < 10 && !input.previous().isEmpty() && input.question().matches("^(那|这个|还有|它|如何|为什么|具体).*")) topic += " " + input.previous().getLast();
         try {
             for (var hit : index.get().search(topic, 2)) {
-                evidence.add("参考资料《" + hit.title() + "》第" + hit.seq() + "段 " + hit.body());
+                evidence.add("参考资料" + hit.label() + " " + hit.body());
+                if (!hit.location().isBlank()) citations.add(hit.citation());
             }
         } catch (IllegalStateException unavailable) {
             evidence.add("知识库暂不可用");
@@ -69,7 +71,7 @@ public class PartQuestionController {
                 if (!alert.isEmpty()) reply = "设备最近" + alert + "\n" + reply;
             }
         }
-        return AjaxResult.success(Map.of("answer", reply, "evidence", evidence));
+        return AjaxResult.success(Map.of("answer", reply, "evidence", evidence, "citations", citations));
     }
 
     private String interpret(String name, Question input, List<String> evidence) {

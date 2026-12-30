@@ -20,7 +20,19 @@ import org.springframework.stereotype.Service;
 @Service
 @Profile("local-qwen")
 public class LocalIndex {
-    public record Hit(String title, String body, double score, String id, int seq) {}
+    public record Hit(String title, String body, double score, String id, int seq, String location) {
+        /** 页码来自解析结果，模型不生成文件定位符 */
+        public String label() {
+            return "《" + title + "》" + (location.isBlank() ? "第" + seq + "段" : location);
+        }
+
+        public String citation() {
+            if (location.isBlank()) return label();
+            return "【原文|" + id + "|" + seq + "|" + label().replaceAll("[|【】\\r\\n*]", " ") + "】";
+        }
+    }
+
+    private final Semaphore mutation = new Semaphore(1);
     private final ObjectMapper json;
     private final String script;
     private final Semaphore slots = new Semaphore(6);
@@ -39,6 +51,11 @@ public class LocalIndex {
     /** 在等待队列外限制并发并从登录上下文获取所属账号 */
     public JsonNode execute(Map<String, ?> params) {
         if (!slots.tryAcquire()) throw new IllegalStateException("向量服务繁忙");
+        boolean write = List.of("delete", "clear").contains(params.get("action"));
+        if (write && !mutation.tryAcquire()) {
+            slots.release();
+            throw new IllegalStateException("文件正在入库，请稍后再试");
+        }
         try {
             var request = new HashMap<String, Object>(params);
             request.put("owner", SecurityUtils.getUserId());
@@ -52,7 +69,45 @@ public class LocalIndex {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("检索已中断");
         } finally {
+            if (write) mutation.release();
             slots.release();
+        }
+    }
+
+    /** 导入在独立进程内完成，读取现有资料不等待批量向量化 */
+    public JsonNode upload(org.springframework.web.multipart.MultipartFile file, String title, String extension)
+            throws IOException, InterruptedException {
+        if (!mutation.tryAcquire()) throw new IllegalStateException("另一个文件正在入库，请稍后再试");
+        try {
+            String importer = new ClassPathResource("manual_import.py").getContentAsString(StandardCharsets.UTF_8);
+            var meta = Map.of("owner", SecurityUtils.getUserId(), "doc", java.util.UUID.randomUUID().toString(),
+                "title", title, "ext", extension);
+            var command = new ProcessBuilder("python3", "-I", "-u", "-c", script + "\n" + importer, "import");
+            command.environment().keySet().retainAll(List.of("PATH", "TMPDIR", "HOME", "LANG", "LC_ALL", "SystemRoot"));
+            command.redirectError(ProcessBuilder.Redirect.DISCARD);
+            Process child = command.start();
+            try (var source = file.getInputStream()) {
+                var writer = Thread.startVirtualThread(() -> {
+                    try (var sink = child.getOutputStream()) {
+                        sink.write(json.writeValueAsBytes(meta));
+                        sink.write(10);
+                        source.transferTo(sink);
+                    } catch (IOException failure) {
+                        child.destroyForcibly();
+                    }
+                });
+                if (!child.waitFor(150, TimeUnit.SECONDS)) throw new IllegalStateException("解析超时，请分册上传");
+                writer.join();
+                if (child.exitValue() != 0) throw new IOException();
+                return json.readTree(child.getInputStream());
+            } finally {
+                if (child.isAlive()) {
+                    child.descendants().forEach(ProcessHandle::destroyForcibly);
+                    child.destroyForcibly();
+                }
+            }
+        } finally {
+            mutation.release();
         }
     }
 

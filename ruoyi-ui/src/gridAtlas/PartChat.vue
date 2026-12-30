@@ -8,6 +8,7 @@
         <div v-for="(turn,n) in turns" :key="n">
           <strong>{{ turn.question }}</strong>
           <div>{{ turn.answer }}</div>
+          <SourceLinks v-if="turn.citations" :text="turn.citations.join(' ')" />
           <details v-if="turn.evidence.length">
             <summary>查看依据 · {{ turn.evidence.length }}</summary>
             <div v-for="(item,i) in turn.evidence" :key="i" class="source">{{ item }}</div>
@@ -24,8 +25,10 @@
   </section>
 </template>
 <script>
+import SourceLinks from '@/views/ai/chat/SourceLinks'
 import { askPart } from '@/api/equipment/insight'
 export default {
+  components: { SourceLinks },
   props: { deviceId: String, part: String },
   data: () => ({ open: false, draft: '', busy: false, turns: [] }),
   mounted() {
