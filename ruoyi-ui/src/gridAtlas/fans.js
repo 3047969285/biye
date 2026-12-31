@@ -18,6 +18,8 @@ export function fans(root) {
   return (angle, branch = 0) => {
     rotation.makeRotationZ(angle)
     for (const { mesh, original } of batches) {
+      const branches = mesh.userData.branches
+      if (branch && !branches.includes(branch)) continue
       for (let i = 0; i < mesh.count; i++) {
         if (branch && mesh.userData.branches[i] !== branch) continue
         mesh.setMatrixAt(i, pose.multiplyMatrices(original[i], rotation))

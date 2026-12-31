@@ -55,6 +55,7 @@ export default {
   },
   watch:{
     targets:{immediate:true,handler() {
+      this._stateJSON = null
       this.snapshots = []
       this.refreshStation()
     }}
@@ -82,7 +83,13 @@ export default {
           if (ticket !== this._ticket) return
           rows.push(...result.data)
         }
-        this.snapshots = rows
+        // State responses are immutable snapshots. Avoid Vue 2 deep observers
+        // and repeated marker/light refreshes for identical polling results.
+        const state = JSON.stringify(rows)
+        if (state !== this._stateJSON) {
+          this._stateJSON = state
+          this.snapshots = Object.freeze(rows)
+        }
         this.disconnected = false
       } catch {
         if (ticket === this._ticket) this.disconnected = true

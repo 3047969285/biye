@@ -51,7 +51,7 @@
     </div>
     <div class="inspector" v-if="expanded && !yard && kind">
       <template v-if="assetPath">
-        <h2>装配模型</h2>
+        <h2>{{ panelOpen ? '控制箱示例' : '装配模型' }}</h2>
         <template v-if="assemblyNames.length > 1">
           <select class="light-mode component" v-model.number="isolated" @change="spread">
             <option :value="-1">全部零件 · {{ assemblyNames.length }}</option>
@@ -71,6 +71,9 @@
       <h2>{{ current ? current.labels[sub] || current.name : title }}</h2>
       <PartChat ref="chat" v-if="canAsk && identity && (current || wholeChat)" :key="JSON.stringify([identity,current && current.name,sub])"
         @layout="refreshCanvas" :device-id="identity" :part="current ? [current.name,current.labels[sub]].filter(Boolean).join(' · ') : '整机'" />
+      <button v-if="current && current.name === '就地控制箱'" class="play" :disabled="panelBusy" @click="openPanel">
+        {{ panelBusy ? '装配中…' : '查看箱内 CAD 示例' }}
+      </button>
       <details v-if="current" :key="current.name">
         <summary>部件说明</summary>
         {{ current.info }}
@@ -174,6 +177,8 @@ export default {
     fraction:0,
     isolated:-1,
     assetPath: null,
+    panelBusy:false,
+    panelOpen:false,
     aerial: false,
     road: false,
     exporting: false,
@@ -401,6 +406,7 @@ export default {
       }
     },
     load() {
+      this.panelOpen = false
       this.assetPath = null
       this.aerial = false
       this.road = false
@@ -460,6 +466,20 @@ export default {
       this.assetPath = []
       this.viewer.spread(this.fraction/100,this.isolated)
     },
+    async openPanel() {
+      if (this.panelBusy) return
+      const part = this.current
+      this.panelBusy = true
+      try {
+        const {localModel} = await import('./siteAssets')
+        const asset = await localModel('control-panel')
+        if (this.dead || !this.expanded || part !== this.current || this.assetPath) return asset.dispose()
+        this.showAsset(asset)
+        this.panelOpen = true
+      } catch {
+        if (!this.dead) Message.error('控制箱模型加载失败，请重试')
+      } finally { this.panelBusy = false }
+    },
     showAsset(asset) {
       if (!this.viewer || this.yard || !this.expanded || !this.parts.length) return asset.dispose()
       this.display(2)
@@ -470,6 +490,7 @@ export default {
       this.viewer.asset(asset,path => { this.assetPath = path })
     },
     focus(i, sub = null, point) {
+      this.panelOpen = false
       this.assetPath = null
       if (this.yard) {
         const part = this.parts[i]
@@ -488,6 +509,7 @@ export default {
       if (zoom) this.enterModel()
     },
     display(i) {
+      this.panelOpen = false
       this.assetPath = null
       if (this.exit && this.expanded) {
         this.exit.cancel()

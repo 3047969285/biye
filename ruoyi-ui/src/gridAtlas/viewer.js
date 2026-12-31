@@ -115,7 +115,7 @@ function releaseSurface(view, env) {
   key.shadow.dispose()
   if (view.garden) release(view.garden)
   if (view.root) release(view.root)
-  view.assets?.forEach(texture => texture.dispose())
+  view.assets?.forEach(texture => { texture.image?.close?.(); texture.dispose() })
   env.dispose()
   renderer.dispose()
 }
@@ -146,6 +146,7 @@ function stationControls(view, canvas) {
       if (!view.asset) return
       view.asset.expand(only < 0 ? amount : 0,only)
       if (only !== view.asset.isolated) zoomTo(view)
+      else if (only < 0) frame(view,false)
       view.asset.isolated = only
       view.key.shadow.needsUpdate = true
       view.invalidate()

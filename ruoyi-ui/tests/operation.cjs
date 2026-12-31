@@ -701,7 +701,7 @@ test('巡检远近切换保留主变机位，复用附件，隐藏被替换的�
   const view={yard:true,root:yard(),camera:{position:new Vector3(-1,1,5)},ratio:1,invalidate(){}}
   nearEquipment(view)
   assert.equal(jobs.length,1)
-  jobs.shift()()
+  while (jobs.length) jobs.shift()()
   nearEquipment(view)
   const [a,b]=view.mounts
   assert.ok(a.mesh.visible && b.mesh.visible)
@@ -713,4 +713,51 @@ test('巡检远近切换保留主变机位，复用附件，隐藏被替换的�
   nearEquipment(view)
   assert.equal(b.mesh.visible,false)
   assert.equal(jobs.length,0)
+})
+
+test('实景植被与控制箱模型可离线装载、拆解和复位，主变遮蔽场含明暗变化', {skip:!registerHooks},async t=>{
+  resolveScene(t)
+  const {readFileSync}=require('node:fs')
+  const {join}=require('node:path')
+  const {preview}=require('../src/gridAtlas/assetPreview.js')
+  const read=name=>readFileSync(join(__dirname,'../public/atlas',name))
+  for (const [name,count] of [['control-panel',31],['pushbutton',1],['shrub',2]]) {
+    const asset=await preview(Uint8Array.from(read(name+'.glb')).buffer)
+    assert.equal(asset.components.length,count)
+    assert.ok(!asset.bounds.isEmpty())
+    const positions=asset.root.children.map(n=>n.position.clone())
+    asset.expand(.78,-1)
+    if (count===31) {
+      assert.ok(asset.root.children.some((n,i)=>!n.position.equals(positions[i])))
+      assert.equal(asset.components.filter(n=>n.startsWith('微型断路器')).length,10)
+    }
+    asset.expand(0,0)
+    assert.equal(asset.root.children.filter(n=>n.visible).length,1)
+    asset.expand(0,-1)
+    assert.ok(asset.root.children.every((n,i)=>n.visible&&n.position.equals(positions[i])))
+    asset.dispose()
+  }
+  const field=read('transformer.ao')
+  assert.equal(field.length,64**3)
+  assert.ok(field.some(n=>n<80) && field.some(n=>n>240))
+})
+
+test('静态合批保留实例坐标、非等比缩放后的法线、颜色和三角形索引', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const T = require('three')
+  const { combineStatic } = require('../src/gridAtlas/yardBatch.js')
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute([1,0,0, 0,1,0, 0,0,1], 3))
+  geometry.setAttribute('normal', new T.Float32BufferAttribute(Array(9).fill(1 / Math.sqrt(3)), 3))
+  geometry.setIndex([2,0,1])
+  const mesh = new T.InstancedMesh(geometry, new T.MeshBasicMaterial({ color: 0xff0000 }), 2)
+  mesh.setMatrixAt(1, new T.Matrix4().makeScale(2,1,1).setPosition(5,0,0))
+  const merged = combineStatic([mesh]).next().value
+  assert.deepEqual([...merged.index.array], [2,0,1,5,3,4])
+  const { position, normal, color } = merged.attributes
+  assert.equal(position.getX(0), 1)
+  assert.equal(position.getX(3), 7)
+  assert.ok(Math.abs(normal.getX(3) - 1 / 3) < 1e-6)
+  assert.equal(color.getX(3), 1)
+  assert.equal(color.getY(3), 0)
 })

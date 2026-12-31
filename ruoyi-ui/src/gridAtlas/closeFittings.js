@@ -1,3 +1,4 @@
+import { fitButton } from './siteAssets'
 import * as T from 'three'
 import { assembly, silver, enamel, iron, dark, copper, X, Z } from './kit'
 import { batchGroup } from './yardBatch'
@@ -71,17 +72,7 @@ export function nearEquipment(view) {
     const radius = (view.ratio < 1 ? 4.6 : 6.4) + (item.mesh?.visible ? .8 : 0)
     const near = item.group.visible && item.center.distanceToSquared(view.camera.position)<radius*radius
     if (near && !item.mesh && !view.fittings && !view.cancelFittings) {
-      view.cancelFittings = idle(() => {
-        view.cancelFittings = null
-        if (view.stopped || !view.yard) return
-        view.fittings = assembly(kit=>{
-          kit.part('散热器及箱体附件','',[0,0,0])
-          fasteners(kit)
-          fanHardware(kit)
-        },true).children[0]
-        for (const step of batchGroup(view.fittings)) void step
-        view.invalidate()
-      })
+      prepareFittings(view)
     }
     if (near && !item.mesh && view.fittings) {
       item.mesh = view.fittings.clone()
@@ -91,4 +82,33 @@ export function nearEquipment(view) {
     }
     if (item.mesh) item.mesh.visible = near
   }
+}
+
+// Spread assembly and vertex-buffer merging over separate idle slots. The
+// shared model is published only once all batches are complete.
+function prepareFittings(view) {
+  let prototype, jobs
+  function step() {
+    view.cancelFittings=null
+    if (view.stopped || !view.yard) return
+    if (!jobs) {
+      prototype=assembly(kit=>{
+        kit.part('散热器及箱体附件','',[0,0,0])
+        fasteners(kit)
+        fanHardware(kit)
+      },true).children[0]
+      jobs=batchGroup(prototype)
+    }
+    const end=performance.now()+2
+    do {
+      if (jobs.next().done) {
+        view.fittings=prototype
+        if (view.assets) fitButton(view)
+        view.invalidate()
+        return
+      }
+    } while (performance.now()<end)
+    view.cancelFittings=idle(step)
+  }
+  view.cancelFittings=idle(step)
 }

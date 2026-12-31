@@ -17,3 +17,23 @@
 天空由 [1K HDR 原件](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_1k.hdr) 提取。使用仓库中的 `scripts/pack-sky.mjs` 转换为 WebGL 2 的 RGB9_E5 格式，运行时无需解码 Radiance 数据。
 
 林带使用项目自制的枝叶透明纹理 `treeline.webp`。可在配置了 Playwright 和 Chrome 的开发环境中执行 `node scripts/forest-texture.cjs` 重新生成。草丛、山体和夜间照明由场景代码构建。
+
+## 实景灌木与设备表面
+
+- [Poly Haven Shrub 02](https://polyhaven.com/a/shrub_02) 提供灌木几何、颜色和透明度，采用 [CC0](https://polyhaven.com/license)。从 1K glTF 选择 b、d 两株，保留 UV，旋转并按高度归一化，输出 `shrub.glb`。站外按实例布置，低配置减少株数和纹理尺寸。
+- [Poly Haven Metal Plate 02](https://polyhaven.com/a/metal_plate_02) 提供 `metal_plate_02_diff_1k.jpg` 和 `metal_plate_02_rough_1k.jpg`，同为 CC0。用作金属表面的局部色差与粗糙度。
+- `transformer.ao` 是项目自行计算的 64 × 64 × 64 单通道遮蔽场。按静态主变外形采样，忽略旋转扇叶，不适用于替换后的厂商设备。修改主变结构后可在 ruoyi-ui 下用支持 module.registerHooks 的 Node 执行 `node scripts/bake-transformer.cjs`。
+
+## 控制箱示例与 CAD 来源
+
+`control-panel.glb` 和 `pushbutton.glb` 中的 CAD 部件来自 [FreeCAD Parts Library](https://github.com/FreeCAD/FreeCAD-library/tree/398e28462638aa1ce4d234d187b169a271d557bf)，按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 使用及再分发。[原库资产许可](https://github.com/FreeCAD/FreeCAD-library/blob/398e28462638aa1ce4d234d187b169a271d557bf/LICENSE-Assets) 覆盖 STEP 文件。原作者保留各自部件版权。
+
+| 作者 | 原文件 | 构建输入名 |
+| --- | --- | --- |
+| Henrique Enzweiler | [Green Push-button - 22 mm](https://github.com/FreeCAD/FreeCAD-library/blob/398e28462638aa1ce4d234d187b169a271d557bf/Electrical%20Parts/Push%20buttons/Green%20Push-button%20-%2022%20mm.step) | green.step |
+| Henrique Enzweiler | [Switching power supply](https://github.com/FreeCAD/FreeCAD-library/blob/398e28462638aa1ce4d234d187b169a271d557bf/Electrical%20Parts/Power%20Supplies/Switching%20power%20supply/Switching%20power%20supply.step) | psu.step |
+| Charles Fox | [Schneider Easy9 EZ9F16110 MCB](https://github.com/FreeCAD/FreeCAD-library/tree/398e28462638aa1ce4d234d187b169a271d557bf/Electrical%20Parts/Breakers/Schneider_EZ9F16110_MCB) | mcb.step |
+
+改动包括网格化、坐标与单位转换、重新着色、命名、复制和组合。背板、按钮安装板、导轨及整体布置为项目自制示例。微型断路器为作者独立绘制的外形近似模型。商标归原权利人所有，原作者和制造商未对本项目背书。模型用于交互展示，不能作为接线、检修、选型或制造图纸。
+
+重新生成时，将上述三个文件按表中名称放在同一目录，加入 Shrub 02 的 `shrub_02.gltf` 和 `shrub_02.bin`，在 ruoyi-ui 下执行 `node scripts/field-models.mjs <输入目录>`。运行时直接读取打包的 GLB，不联网获取 CAD 文件。

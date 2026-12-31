@@ -1,6 +1,6 @@
+import { steelFinish } from './siteAssets'
 import { pavingMaterial } from './yardPbr'
 import * as T from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const animated = new Set(['表针', '通信指示灯', '轴流风扇叶片', '悬垂绝缘子串', '光伏电池串'])
 
@@ -52,19 +52,56 @@ function collect(mesh, batches) {
   if (animated.has(mesh.name) || mesh.count > 30) return
   const key = [material.metalness,material.roughness,material.clearcoat || 0].join('/')
   if (!batches.has(key)) batches.set(key, [])
-  const transform = new T.Matrix4()
-  const colors = new Float32Array(geometry.attributes.position.count * 3)
-  for (let i = 0; i < colors.length; i += 3) material.color.toArray(colors, i)
-  for (let i = 0; i < mesh.count; i++) {
-    mesh.getMatrixAt(i, transform)
-    const copy = new T.BufferGeometry().copy(geometry)
-    copy.boundingBox = copy.boundingSphere = null
-    copy.applyMatrix4(transform)
-    copy.setAttribute('color', new T.BufferAttribute(colors, 3))
-    batches.get(key).push(copy)
-  }
+  batches.get(key).push(mesh)
   mesh.removeFromParent()
-  mesh.dispose()
+}
+
+// Static yard materials use world-space mapping. Write directly to one
+// indexed buffer without cloning geometry, UVs and indices per instance.
+export function* combineStatic(sources) {
+  let vertices=0,indices=0
+  for (const {geometry:g,count} of sources) {
+    vertices+=g.attributes.position.count*count
+    indices+=(g.index?.count ?? g.attributes.position.count)*count
+  }
+  const merged=new T.BufferGeometry()
+  const xyz=new T.BufferAttribute(new Float32Array(vertices*3),3)
+  const normals=new T.BufferAttribute(new Float32Array(vertices*3),3)
+  const colors=new T.BufferAttribute(new Uint8Array(vertices*3),3,true)
+  const elements=vertices>=65535 ? new Uint32Array(indices) : new Uint16Array(indices)
+  const transform=new T.Matrix4(),normalMatrix=new T.Matrix3(),v=new T.Vector3()
+  let base=0,offset=0,budget=0
+  for (const mesh of sources) {
+    const {attributes:{position,normal},index}=mesh.geometry
+    const [r,g,b]=mesh.material.color.toArray().map(value=>Math.round(value*255))
+    for (let i=0;i<mesh.count;i++) {
+      mesh.getMatrixAt(i,transform)
+      normalMatrix.getNormalMatrix(transform)
+      for (let j=0;j<position.count;j++) {
+        v.fromBufferAttribute(position,j).applyMatrix4(transform)
+        xyz.setXYZ(base+j,v.x,v.y,v.z)
+        v.fromBufferAttribute(normal,j).applyNormalMatrix(normalMatrix)
+        normals.setXYZ(base+j,v.x,v.y,v.z)
+        const c=(base+j)*3
+        colors.array[c]=r
+        colors.array[c+1]=g
+        colors.array[c+2]=b
+      }
+      const length=index?.count ?? position.count
+      for (let k=0;k<length;k++) elements[offset++]=base+(index ? index.getX(k) : k)
+      base+=position.count
+      if (base-budget>=4096) {
+        budget=base
+        yield
+      }
+    }
+    mesh.dispose()
+  }
+  merged.setAttribute('position',xyz)
+  merged.setAttribute('normal',normals)
+  merged.setAttribute('color',colors)
+  merged.setIndex(new T.BufferAttribute(elements,1))
+  return merged
 }
 
 // 在单个设备内合批，点击仍能定位到原来的设备。高重复数的构件保留实例化。
@@ -85,11 +122,11 @@ export function* batchGroup(group) {
       const material = glaze ? new T.MeshPhysicalMaterial({...finish,clearcoat:glaze,clearcoatRoughness:.15})
         : new T.MeshStandardMaterial(finish)
       yield
-      if (!glaze) material.onBeforeCompile = exposed
-      const merged = mergeGeometries(copies)
+      if (type === 'transformer' && !glaze) steelFinish(material,exposed)
+      else if (!glaze) material.onBeforeCompile = exposed
+      const merged = yield* combineStatic(copies)
       merged.computeBoundingBox()
       merged.boundingSphere = merged.boundingBox.getBoundingSphere(new T.Sphere())
-      copies.forEach((copy) => copy.dispose())
       const mesh = new T.Mesh(merged, material)
       mesh.name = type || group.name
       group.add(mesh)
