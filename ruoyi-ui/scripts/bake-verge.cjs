@@ -7,7 +7,9 @@ const {MeshoptSimplifier} = require('meshoptimizer')
 const {GLTFExporter} = require('three/examples/jsm/exporters/GLTFExporter.js')
 const input = name => fs.readFileSync(path.join(process.argv[2],name))
 const output = name => path.join('public/atlas',name)
-const size=2048, tile=64, cell=.4, span=.56
+const detail=process.argv.includes("--detail")
+const distant=process.argv.includes('--distant')
+const size=distant ? 1024 : 2048, tile=64, cell=distant ? .92 : .4, span=distant ? 1.1 : .56
 const pixels=Buffer.alloc(size*size*4)
 const scene=new T.Scene()
 
@@ -39,7 +41,7 @@ function mesh(name,points,indices,tex,colors) {
 
 function timber(tree) {
   const pos=[],indices=[]
-  for(const part of [2,0]) {
+  for(const part of distant ? [2] : [2,0]) {
     const {xyz,index}=tree(0,part)
     const remap=new Map(),welded=new Uint32Array(index.length)
     const local=[]
@@ -49,7 +51,8 @@ function timber(tree) {
       if(!remap.has(key)) { remap.set(key,local.length/3);local.push(...point) }
       welded[i]=remap.get(key)
     })
-    const [small]=MeshoptSimplifier.simplify(welded,new Float32Array(local),3,part===2 ? 3600 : 2100,.06,['Prune'])
+    const target=distant ? 480 : (part===2 ? 3600 : 2100)*(detail ? 3 : 1)
+    const [small]=MeshoptSimplifier.simplify(welded,new Float32Array(local),3,target,distant ? .25 : .06,['Prune'])
     remap.clear()
     for(const id of small) {
       if(!remap.has(id)) {
@@ -116,29 +119,51 @@ function project(g,leaves,rgb,ox,oy) {
   }
 }
 
+// Fit a curved surface through the source triangles within each leaf cluster.
+// Gaussian weights preserve depth at the tips without pulling in distant twigs.
+function leafDepth(g,leaves,point) {
+  const {xyz,index}=leaves
+  const u=(g.axis+1)%3,v=(g.axis+2)%3
+  let depth=0,total=0
+  for(const face of g.faces) {
+    const k=index[face]*3
+    const w=Math.exp(-58*((xyz[k+u]-point[u])**2+(xyz[k+v]-point[v])**2))
+    depth+=xyz[k+g.axis]*w
+    total+=w
+  }
+  return (depth+.02*g.depth/g.faces.length)/(total+.02)
+}
+
 async function foliage(tree) {
   const leaves=tree(0,1)
   const rgb=await sharp(input('tree_small_02_leaves_diff_1k.jpg')).raw().toBuffer()
   const pos=[],indices=[],tex=[],colors=[]
   for(const [i,g] of clusters(leaves).entries()) {
-    const ox=i%32*tile,oy=Math.floor(i/32)*tile
+    const columns=size/tile,ox=i%columns*tile,oy=Math.floor(i/columns)*tile
     if(oy>=size) throw Error('Atlas full')
-    project(g,leaves,rgb,ox,oy)
+    if(!detail) project(g,leaves,rgb,ox,oy)
     const start=pos.length/3
-    for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]) {
+    const n=detail ? 2 : 1
+    for(let y=0;y<=n;y++) for(let x=0;x<=n;x++) {
+      const u=x/n,v=y/n
       const point=g.base.slice()
       point[g.axis]=g.depth/g.faces.length
       point[(g.axis+1)%3]+=(u-.5)*span
       point[(g.axis+2)%3]+=(v-.5)*span
+      if(detail) point[g.axis]=leafDepth(g,leaves,point)
       pos.push(...point)
       tex.push((ox+u*tile)/size,(oy+v*tile)/size)
       const value=.49+.35*(point[1]-1.45)
       colors.push(value,value,value)
     }
-    indices.push(start,start+1,start+2,start,start+2,start+3)
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
+      const k=start+y*(n+1)+x
+      indices.push(k,k+1,k+n+2,k,k+n+2,k+n+1)
+    }
   }
   mesh('crown',pos,indices,tex,colors)
-  await sharp(pixels,{raw:{width:size,height:size,channels:4}}).webp({quality:87}).toFile(output('crown.webp'))
+  if(detail) return
+  await sharp(pixels,{raw:{width:size,height:size,channels:4}}).webp({quality:87}).toFile(output(distant ? 'copse.webp' : 'crown.webp'))
 }
 
 async function grass() {
@@ -167,12 +192,12 @@ async function main() {
   if (process.argv.includes("--forest-only")) return require("./forest-atlas.cjs")(tree,input,output)
   timber(tree)
   await foliage(tree)
-  await grass()
+  if(!detail && !distant) await grass()
   global.FileReader=class {
     async readAsArrayBuffer(blob) { this.result=await blob.arrayBuffer();this.onloadend() }
   }
   console.log(scene.children.map(m=>[m.name,m.geometry.index.count/3]))
   const bytes=await new GLTFExporter().parseAsync(scene,{binary:true})
-  fs.writeFileSync(output('verge.glb'),Buffer.from(bytes))
+  fs.writeFileSync(output(distant ? 'copse.glb' : detail ? 'canopy.glb' : 'verge.glb'),Buffer.from(bytes))
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

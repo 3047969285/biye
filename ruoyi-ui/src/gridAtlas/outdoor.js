@@ -1,3 +1,6 @@
+import { installAlps } from './skyline'
+import { mountainMaterial } from './valley'
+import { payload } from '../../public/cad/payload.js'
 import { loadVerge } from './verge'
 import { loadSteel, loadDetails, surfaceImage } from './siteAssets'
 import { idle } from './idle'
@@ -52,12 +55,25 @@ export function outdoor(view) {
   tile('leafy_grass.webp', garden.getObjectByName('山谷地形').material.uniforms)
   loadPaving(view,tile,loadSteel(view,attach),garden)
   const sky=garden.getObjectByName('自然天光').material.uniforms
-  function loadPanorama(width) {
-    new T.TextureLoader().load(base+'pasture_'+width+'.webp', texture => {
+  installAlps(view,garden,()=>mountainMaterial(sky)).catch(()=>{ /* Keep the panorama on a failed DEM request. */ })
+  async function loadPanorama(width) {
+    let objectUrl
+    try {
+      const url=base+'pasture_'+width+'.webp'
+      if(width>2048) {
+        const data=await payload(url)
+        if(view.stopped) return
+        objectUrl=URL.createObjectURL(new Blob([data],{type:'image/webp'}))
+      }
+      const texture=await new T.TextureLoader().loadAsync(objectUrl || url)
       texture.colorSpace=T.SRGBColorSpace
       texture.wrapS=T.RepeatWrapping
       attach(texture,sky,'panorama')
-    },undefined,()=>{ if (width>2048 && !view.stopped) loadPanorama(2048) })
+    } catch {
+      if(width>2048 && !view.stopped) loadPanorama(2048)
+    } finally {
+      if(objectUrl) URL.revokeObjectURL(objectUrl)
+    }
   }
   loadPanorama(view.ratio<1 || view.renderer.capabilities.maxTextureSize<6144 ? 2048 : 6144)
 }

@@ -1,4 +1,3 @@
-import { reliefSky, foothillDepth } from './skyline'
 import { leafShade } from './leafShade'
 import { breeze } from './breeze'
 import * as T from 'three'
@@ -52,6 +51,11 @@ const horizon = `
     vec3 scene=mix(rgb,overcast,cloud);
     return mix(scene,vec3(luma)*.19,night);
   }
+  vec3 glare(vec3 dir,vec3 sun) {
+    float glow=max(dot(dir,sun),0.);
+    return vec3(1.,.86,.64)*(.13*pow(glow,10.)+.36*pow(glow,400.))
+      *(1.-cloud)*smoothstep(.2,.53,grade.g);
+  }
   ${haze}
 `
 
@@ -76,8 +80,7 @@ const groundFragment = `
         // translate the grass or move the road markings with the viewer.
         float edge=smoothstep(24.,66.,d);
         float height=mix(1.86,1.48,smoothstep(8.,35.,d));
-        vec3 eye=cameraPosition-vec3(0.,1.,0.);
-        vec3 rim=normalize(world-cameraPosition)+eye/${foothillDepth}.;
+        vec3 rim=normalize(world-cameraPosition);
         vec3 field=backdrop(mix(normalize(vec3(p.x,-height,p.y)),rim,edge));
         vec3 turf=texture2D(albedo,p*.18).rgb;
         vec3 mulch=texture2D(albedo,mat2(.055,.039,-.039,.055)*p).rgb;
@@ -148,16 +151,14 @@ function hills(economy, shared, shade) {
   return mesh
 }
 
-function atmosphere(shared,economy) {
-  const sky = new T.Mesh(reliefSky(economy),new T.ShaderMaterial({
+function atmosphere(shared) {
+  const sky = new T.Mesh(new T.SphereGeometry(1,32,16),new T.ShaderMaterial({
     side:T.BackSide, depthWrite:false, uniforms:{sunDir:{value:sun.clone()}, grade:{value:new T.Color(0xffffff)}, ...shared},
     vertexShader:`
       varying vec3 ray;
-      attribute float inverseRange;
       void main(){
         ray=position;
-        vec3 eye=cameraPosition-vec3(0.,1.,0.);
-        vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*(position-eye*inverseRange),1.);
+        vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
         gl_Position=clip.xyww;
       }`,
     fragmentShader:`
@@ -173,14 +174,13 @@ function atmosphere(shared,economy) {
       void main(){
         vec3 d=normalize(ray);
         float h=max(d.y,0.);
-        float glow=max(dot(d,sunDir),0.);
         vec3 color=mix(vec3(.68,.8,.86),vec3(.065,.31,.66),smoothstep(0.,.27,h));
         vec2 p=d.xz*2.4/(h+.12);
         float n=.56*noise(p)+.26*noise(p*2.3)+.12*noise(p*5.8)+.06*noise(p*12.);
         color=mix(color,vec3(.96,.97,.96),smoothstep(.5,.76,n)*smoothstep(.01,.14,h));
         color=mix(color,vec3(.72,.75,.78)*(.72+.34*n-.28*h),cloud);
         color=mix(color,backdrop(d),photoReady);
-        color+=vec3(1.,.86,.64)*(.13*pow(glow,10.)+.36*pow(glow,400.))*(1.-cloud)*smoothstep(.2,.53,grade.g);
+        color+=glare(d,sunDir);
         gl_FragColor=vec4(color*grade,1.);
         #include <colorspace_fragment>
       }`
@@ -197,7 +197,7 @@ export function valley(root,economy = false) {
   const foliage=root.getObjectByName('远景林带').material.uniforms
   const ground=hills(economy,{...shared,leafDepth:{value:0},leafMask:foliage.leaves,leafReady:foliage.ready},shade)
   ground.material.addEventListener('dispose',()=>shade.dispose())
-  root.add(ground,atmosphere(shared,economy))
+  root.add(ground,atmosphere(shared))
 }
 
 // Apply the same distance haze as the hillside and soften the tree line at its base.
@@ -291,4 +291,42 @@ function forestShade(root,size) {
   map.minFilter=map.magFilter=T.LinearFilter
   map.needsUpdate=true
   return map
+}
+
+
+// Project the same calibrated photograph from its capture point onto the DSM.
+// Small slope-dependent light changes follow the live sun without relighting the sky.
+export function mountainMaterial(uniforms) {
+  return new T.ShaderMaterial({
+    uniforms,side:T.DoubleSide,depthWrite:false,
+    vertexShader:`
+      attribute float ridgeSlope;
+      varying vec3 localRay;
+      varying float crest;
+      void main(){
+        crest=ridgeSlope;
+        localRay=position-vec3(0.,1.,0.);
+        vec4 clip=projectionMatrix*viewMatrix*vec4(position,1.);
+        gl_Position=clip.xyww;
+      }`,
+    fragmentShader:`
+      ${horizon}
+      uniform vec3 sunDir;
+      varying vec3 localRay;
+      varying float crest;
+      void main(){
+        if(photoReady<.999) discard;
+        vec3 sight=localRay+vec3(0.,1.,0.)-cameraPosition;
+        float below=crest-localRay.y/max(.001,length(localRay.xz));
+        float blend=smoothstep(.008,.067,below)*smoothstep(-.01,.04,localRay.y/length(localRay));
+        vec3 d=normalize(mix(sight,localRay,blend));
+        vec3 n=normalize(cross(dFdx(localRay),dFdy(localRay)));
+        if(n.y<0.) n=-n;
+        float face=max(0.,dot(n,sunDir));
+        float weight=blend*(1.-cloud)*smoothstep(.015,.12,d.y)*(1.-smoothstep(4500.,9500.,length(localRay)));
+        vec3 color=backdrop(d)*mix(1.,.94+.136*face,weight)+glare(normalize(sight),sunDir);
+        gl_FragColor=vec4(color*grade,1.);
+        #include <colorspace_fragment>
+      }`
+  })
 }

@@ -1,7 +1,8 @@
 // One worker per import. No external file references or scripts from the drawing are resolved.
 async function step(bytes) {
   importScripts('./step/occt-import-js.js')
-  const reader = await occtimportjs({locateFile:name => new URL('./step/'+name,self.location).href})
+  const {payload}=await import('./payload.js')
+  const reader = await occtimportjs({wasmBinary:await payload('./step/occt-import-js.wasm')})
   const result = reader.ReadStepFile(new Uint8Array(bytes), null)
   if (!result.success) throw Error('无法解析 STEP')
   const parts = []
@@ -32,8 +33,10 @@ async function drawing(bytes,dwg) {
     result.skipped += unsupported?.length || 0
     return result
   }
-  const {LibreDwg,Dwg_File_Type} = await import('./dwg/dist/libredwg-web.js')
-  const reader = await LibreDwg.create(new URL('./dwg/wasm',self.location).href)
+  const {LibreDwg,Dwg_File_Type,createModule} = await import('./dwg/dist/libredwg-web.js')
+  const {payload}=await import('./payload.js')
+  const wasmBinary=await payload('./dwg/wasm/libredwg-web.wasm')
+  const reader=LibreDwg.createByWasmInstance(await createModule({wasmBinary}))
   const ptr = reader.dwg_read_data(bytes,dwg ? Dwg_File_Type.DWG : Dwg_File_Type.DXF)
   if (!ptr) throw Error('无法解析工程图')
   const db = reader.convert(ptr)

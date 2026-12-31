@@ -1,3 +1,4 @@
+import { poses, treeBands } from './treeDetail'
 import { breeze } from './breeze'
 import * as T from 'three'
 import { localModel, surfaceImage } from './siteAssets'
@@ -41,7 +42,7 @@ function vegetation(sky, map, blade) {
       void main(){
         vec4 leaf=texture2D(atlas,st);
         if (leaf.a<${blade ? '.24' : '.22'}) discard;
-        vec3 pigment=leaf.rgb/max(.85,leaf.a);
+        vec3 pigment=leaf.rgb/max(${blade ? ".85" : ".44"},leaf.a);
         float y=dot(pigment,vec3(.21,.72,.07));
         vec3 c=mix(pigment,vec3(y),.26)*tint*mix(light,.83,cloud);
         ${blade ? 'c=.66*c+vec3(.061,.079,.022)*tint;' : 'c+=vec3(.003,.005,.004);'}
@@ -103,51 +104,75 @@ function depthLeaves(crown,wood) {
   crown.material.addEventListener('dispose',()=>depth.dispose())
 }
 
-export function plantVerge(garden,model,crownMap,grassMap,bark,shadows=false) {
+function trees(garden,model,poses,materials,shadows,label) {
+  const wood=instances(garden,model,'wood',materials.wood,poses.length,label+'枝干')
+  const crown=instances(garden,model,'crown',materials.crown,poses.length,label+'树冠')
+  const scale=new T.Vector3(),tint=new T.Color()
+  poses.forEach((pose,i)=>{
+    const variation=.09*Math.sin(i*8.31)
+    pose.scale(scale.set(.29+variation*.35,.21,.253-variation*.28))
+    wood.setMatrixAt(i,pose)
+    crown.setMatrixAt(i,pose)
+    const gain=label==='林带' ? .54 : .91
+    crown.setColorAt(i,tint.setRGB(.51+variation,.56,.46).multiplyScalar(gain*(.92+.17*Math.sin(37*i))))
+  })
+  if(shadows) depthLeaves(crown,wood)
+  wood.receiveShadow=true
+}
+
+function instances(garden,model,name,material,count,label) {
+  const source=model.getObjectByName(name)
+  source.material.dispose()
+  const mesh=new T.InstancedMesh(source.geometry,material,count)
+  mesh.name=label
+  garden.add(mesh)
+  return mesh
+}
+
+export function plantVerge(garden,model,crownMap,grassMap,options={}) {
+  const {bark,shadows,detail,copse,copseMap}=options
   const sky=garden.getObjectByName('自然天光').material.uniforms
   const stand=garden.getObjectByName('近景植被')
   const oldWood=garden.getObjectByName('树干')
   const roots=garden.getObjectByName('路肩草丛')
-  const make=(name,material,count,label)=>{
-    const source=model.getObjectByName(name)
-    source.material.dispose()
-    const mesh=new T.InstancedMesh(source.geometry,material,count)
-    mesh.name=label
-    garden.add(mesh)
-    return mesh
+  const forest=garden.getObjectByName('远景林带')
+  const bands=treeBands(stand,oldWood.count,forest,!!detail)
+  const materials={wood:timber(bark),crown:vegetation(sky,crownMap,false)}
+  trees(garden,model,bands.near,materials,shadows && !detail,'实景')
+  if(detail) trees(garden,detail,bands.detail,materials,shadows,'近距')
+  if(copse && copseMap) {
+    const distant=poses(forest)
+    for(const m of distant) {
+      // Preserve the buried roots of the smaller shrubs.
+      if(m.elements[5]>1.4) m.elements[13]+=.034*m.elements[5]
+    }
+    trees(garden,copse,distant,{wood:materials.wood,crown:vegetation(sky,copseMap,false)},false,'林带')
+    forest.visible=false
   }
-  const count=oldWood.count
-  const wood=make('wood',timber(bark),count,'实景枝干')
-  const crown=make('crown',vegetation(sky,crownMap,false),count,'实景树冠')
-  const grass=make('grass',vegetation(sky,grassMap,true),roots.count,'实景草簇')
+  const grass=instances(garden,model,'grass',vegetation(sky,grassMap,true),roots.count,'实景草簇')
   const pose=new T.Matrix4(),scale=new T.Vector3(),tint=new T.Color()
-  for(let i=0;i<count;i++) {
-    stand.getMatrixAt(i,pose)
-    pose.scale(scale.set(.29,.21,.253))
-    wood.setMatrixAt(i,pose)
-    crown.setMatrixAt(i,pose)
-    crown.setColorAt(i,tint.setRGB(.51,.58,.45).multiplyScalar(.88+.19*Math.sin(37*i)))
-  }
   for(let i=0;i<grass.count;i++) {
     roots.getMatrixAt(i,pose)
     pose.scale(scale.set(18,9,18))
     grass.setMatrixAt(i,pose)
     grass.setColorAt(i,tint.setRGB(1.25,1.16,.76).multiplyScalar(1.12+.23*Math.sin(i*11)))
   }
-  if(shadows) depthLeaves(crown,wood)
-  wood.receiveShadow=true
   stand.visible=roots.visible=oldWood.visible=false
 }
 
 export function loadVerge(view,garden) {
   const jobs=[localModel('verge'),surfaceImage(view,'crown.webp',false,1024),surfaceImage(view,'bermuda.webp',false)]
   jobs.push(surfaceImage(view,'tree_small_02_diff_1k.jpg'))
+  jobs.push(localModel('copse'),surfaceImage(view,'copse.webp',false))
+  if(view.ratio>=1) jobs.push(localModel('canopy'))
   Promise.allSettled(jobs).then(results=>{
-    const [asset,tree,grass,bark]=results.map(r=>r.value)
+    const [asset,tree,grass,bark,copse,copseMap,detail]=results.map(r=>r.value)
     function install() {
       if(view.stopped || !asset || !tree || !grass) {
+        copse?.dispose()
+        detail?.dispose()
         asset?.dispose()
-        for(const t of [tree,grass,bark]) { t?.image?.close?.(); t?.dispose() }
+        for(const t of [tree,grass,bark,copseMap]) { t?.image?.close?.(); t?.dispose() }
         return
       }
       if (view.stride || view.turning || view.walk!=null || view.vx || view.vz) {
@@ -155,13 +180,14 @@ export function loadVerge(view,garden) {
         return
       }
       if (bark) bark.wrapS=bark.wrapT=T.RepeatWrapping
-      for (const t of [tree,grass,bark]) {
+      for (const t of [tree,grass,bark,copseMap]) {
         if (!t) continue
         t.colorSpace=T.SRGBColorSpace
         view.assets.push(t)
       }
+      if(!copseMap) copse?.dispose()
       const shadows=view.key.castShadow && view.ratio>=1
-      plantVerge(garden,asset.root,tree,grass,bark,shadows)
+      plantVerge(garden,asset.root,tree,grass,{bark,shadows,detail:detail?.root,copse:copse?.root,copseMap})
       if(shadows) {
         view.key.shadow.needsUpdate=true
         garden.getObjectByName('山谷地形').material.uniforms.leafDepth.value=1

@@ -1,12 +1,10 @@
 # 场站环境素材
 
-以下素材的原件来自 [Poly Haven](https://polyhaven.com/license)，按 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 提供。项目随包分发，浏览器从本站加载。
+下表中素材的原件来自 [Poly Haven](https://polyhaven.com/license)，按 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 提供。项目随包分发，浏览器从本站加载。
 
 | 文件 | 来源 | 用途 |
 | --- | --- | --- |
-| pasture_2048.webp、pasture_6144.webp | [Alps Field](https://polyhaven.com/a/alps_field)，lone_monk | 站外草甸、山脊与天空的同源全景 |
-| kloppenheim_06.rgb9e5 | [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06) | 旧版上半球 HDR 辐射贴图，保留供旧版使用 |
-| aerial_grass_rock_diff_1k.jpg | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) | 旧版林地和草坡 |
+| pasture_2048.webp、pasture_6144.webp | [Alps Field](https://polyhaven.com/a/alps_field)，Andreas Mischok | 站外草甸、山脊与天空的同源全景 |
 | gravel_stones_*_1k.jpg | [Gravel Stones](https://polyhaven.com/a/gravel_stones) | 站坪与油池碎石 |
 | asphalt_02_*_1k.jpg | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | 检修道路 |
 | concrete_wall_004_*_1k.jpg | [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) | 混凝土围堰、基础与墙面 |
@@ -17,9 +15,8 @@
 
 当前远景采用 [Alps Field 全景原图](https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/alps_field.jpg)，按宽度缩放至 6144 或 2048，保留顶部 2/3（高度取整），以 WebP 质量 93 编码。保留完整水平视野和地平线下约 30° 的草甸，用同一纹理衔接三维地面和远山。照片代表通用山谷环境，并非所选变电站的实地影像。时段和天气改变色调，不代表实时拍摄。
 
-旧版天空由 [1K HDR 原件](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_1k.hdr) 提取。使用仓库中的 `scripts/pack-sky.mjs` 转换为 WebGL 2 的 RGB9_E5 格式，运行时无需解码 Radiance 数据。
 
-中远处林带与近景回退使用 `woodland.webp`，来源与下方近景模型相同。四个方向的叶片与枝干从 Tree Small 02 原始几何离线投影，按树根位置固定朝向。运行时根据世界坐标模拟阵风，草尖和叶簇位移随高度变化。风向与风力为演示效果，未接入现场风速仪。
+树模加载前的林带和近景回退使用 `woodland.webp`，来源与下方近景模型相同。四个方向的叶片与枝干从 Tree Small 02 原始几何离线投影，按树根位置固定朝向。运行时根据世界坐标模拟阵风，草尖和叶簇位移随高度变化。风向与风力为演示效果，未接入现场风速仪。
 
 ## 实景灌木与设备表面
 
@@ -52,3 +49,17 @@
 重新烘焙需要 Node.js、项目自带的 three 和离线工具 sharp 0.35.6、meshoptimizer 0.23.0。将上述树和草的 1K glTF 原件（各自的 .gltf 和 .bin）、tree_small_02_leaves_diff_1k.jpg、grass_bermuda_01_diff_1k.jpg 放到同一输入目录。在 ruoyi-ui 下运行 `node scripts/bake-verge.cjs <输入目录>`。离线工具可通过 NODE_PATH 指定，站点运行和常规构建均无需安装。
 
 要单独生成林带图集，在同一环境执行 `node scripts/bake-verge.cjs <输入目录> --forest-only`。草甸使用程序生成的草叶几何，沿地形布置，不需要额外贴图。
+
+## 山谷高程与树木分级
+
+`alps.dem` 使用 [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) 的 [N46 E009 原始瓦片](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E009_00_DEM/Copernicus_DSM_COG_10_N46_00_E009_00_DEM.tif)。依据[授权说明](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)标注来源。
+
+produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+[Alps Field 拍摄点](https://api.polyhaven.com/info/alps_field) 为 46.609194°N、9.429675°E。以摄影点为原点，在当地切平面上对 450 米至 24 公里范围进行双线性采样。384 个方位、145 个对数间距环带，按半径由近到远逐行保存小端无符号 16 位分米值。原始数据是包含植被和建筑的地表模型，重采样后间隔随距离增加。全景起始方位约 275°、摄影点高程约 980 米，均为配准估值。山脚和天空接缝处渐变投影，近处保留人工场站与草甸。该地形不代表业务地图上各个站点的实测地形。
+
+在 ruoyi-ui 目录用安装了 NumPy、SciPy、Pillow 的 Python 运行 `python3 scripts/bake-alps.py <原始瓦片路径>` 可重建网格。脚本核对瓦片摘要，浏览器无需访问外部服务。
+
+同一 [Tree Small 02](https://polyhaven.com/a/tree_small_02) 模型分三档加载。在上面的树木烘焙命令中增加 `--detail` 可重建 `canopy.glb`，从原叶面三角形估算簇内深度并保留更多枝干。增加 `--distant` 可重建 `copse.glb` 和 `copse.webp`。标准档沿用 `verge.glb`。植被位置和树种分布为场景设计，叶片使用压缩后的叶簇表面。部分 1K 贴图重新编码为渐进式 JPEG，保留原分辨率。
+
+构建时 `build/scene-payloads.js` 将高分辨率全景、控制柜模型和 CAD 解析器按内容分块。部署时需完整发布 dist 中的清单和二进制块，清单应与入口一起更新。

@@ -1,3 +1,4 @@
+import { payload } from '../../public/cad/payload.js'
 import { shrubWind } from './breeze'
 import * as T from 'three'
 import { idle } from './idle'
@@ -5,6 +6,10 @@ import { idle } from './idle'
 const base = (process.env.BASE_URL || '/')+'atlas/'
 
 export async function localModel(name) {
+  if(name==='control-panel') {
+    const [module,bytes]=await Promise.all([import('./assetPreview'),payload(base+name+'.glb')])
+    return module.preview(bytes)
+  }
   const [module,response] = await Promise.all([import('./assetPreview'),fetch(base+name+'.glb')])
   if (!response.ok) throw Error('模型加载失败')
   return module.preview(await response.arrayBuffer())

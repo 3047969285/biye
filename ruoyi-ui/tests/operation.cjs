@@ -804,7 +804,7 @@ test('实景植被和树根共用世界坐标，昼夜变换只影响光照', {s
   for (const economy of [false,true]) {
     const scene=landscape(true,economy)
     const asset=await preview(Uint8Array.from(bytes).buffer)
-    plantVerge(scene,asset.root,new Texture(),new Texture(),null,!economy)
+    plantVerge(scene,asset.root,new Texture(),new Texture(),{shadows:!economy})
     const wood=scene.getObjectByName('实景枝干')
     const leaves=scene.getObjectByName('实景树冠')
     const grass=scene.getObjectByName('实景草簇')
@@ -992,21 +992,54 @@ test('碎石和草坡共享树冠遮罩及太阳、云量和风的实时状态',
   assert.equal(links.groundShade.value,data.canopy.groundShade.value)
 })
 
-test('近山和天际线有不同景深，水平接缝连续，天空不随巡检平移', {skip:!registerHooks},t=>{
+test('阿尔卑斯高程网格方位闭合，低配沿用相同的实测采样点', {skip:!registerHooks},t=>{
   resolveScene(t)
-  const {reliefSky,foothillDepth}=require('../src/gridAtlas/skyline.js')
-  for(const low of [true,false]){
-    const sky=reliefSky(low)
-    const {position,inverseRange}=sky.attributes
-    const stride=sky.parameters.widthSegments+1
-    assert.ok(inverseRange.array.every(Number.isFinite))
-    for(let i=0;i<position.count;i++){
-      if(position.getY(i)>.72) assert.equal(inverseRange.getX(i),0)
-      if(position.getY(i)<0) assert.ok(Math.abs(inverseRange.getX(i)-1/foothillDepth)<1e-7)
-      if(i%stride===0) assert.ok(Math.abs(inverseRange.getX(i)-inverseRange.getX(i+stride-1))<1e-7)
+  const {alpsGeometry}=require('../src/gridAtlas/skyline.js')
+  const file=require('node:path').join(__dirname,'../public/atlas/alps.dem')
+  const data=Uint8Array.from(require('node:fs').readFileSync(file)).buffer
+  assert.throws(()=>alpsGeometry(data.slice(2),false))
+  const heights=new Uint16Array(data)
+  assert.equal(Math.max(...heights),32641)
+  assert.equal(Math.min(...heights),5861)
+  for(const step of [1,2]){
+    const mesh=alpsGeometry(data,step===2)
+    const cols=384/step,rows=144/step,p=mesh.attributes.position
+    assert.equal(p.count,cols*(rows+1))
+    assert.equal(mesh.index.count,6*cols*rows)
+    assert.ok(p.array.every(Number.isFinite))
+    for(let row=0;row<=rows;row++){
+      for(const col of [0,cols/2,cols-1]){
+        const altitude=heights[(row*384+col)*step]/10
+        assert.ok(Math.abs(p.getY(row*cols+col)-(1+.55*(altitude-980)))<.001)
+      }
     }
-    assert.ok(inverseRange.array.some(n=>n>.0006 && n<.002))
-    sky.dispose()
+    assert.equal(mesh.index.array.at(-1),cols)
+    mesh.dispose()
+  }
+})
+
+test('近距树冠和远林使用独立网格，替换后树木总数保持不变', {skip:!registerHooks},async t=>{
+  resolveScene(t)
+  const {preview}=require('../src/gridAtlas/assetPreview.js')
+  const {landscape}=require('../src/gridAtlas/landscape.js')
+  const {plantVerge}=require('../src/gridAtlas/verge.js')
+  const {Texture}=require('three')
+  const load=name=>preview(Uint8Array.from(require('node:fs').readFileSync(
+    require('node:path').join(__dirname,'../public/atlas/'+name+'.glb'))).buffer)
+  const [model,detail,copse]=await Promise.all(['verge','canopy','copse'].map(load))
+  const root=landscape(),get=name=>root.getObjectByName(name)
+  const count=get('树干').count+get('远景林带').count
+  plantVerge(root,model.root,new Texture(),new Texture(),{
+    detail:detail.root,copse:copse.root,copseMap:new Texture(),shadows:true
+  })
+  assert.equal(get('近距树冠').count,12)
+  assert.equal(get('近距树冠').count+get('实景树冠').count+get('林带树冠').count,count)
+  assert.ok(get('近距树冠').geometry.index.count>get('实景树冠').geometry.index.count)
+  assert.ok(get('林带树冠').geometry.index.count<get('实景树冠').geometry.index.count)
+  assert.equal(get('远景林带').visible,false)
+  assert.ok(get('近距树冠').customDepthMaterial)
+  for(const name of ['近距','实景','林带']) {
+    assert.deepEqual(get(name+'树冠').instanceMatrix.array,get(name+'枝干').instanceMatrix.array)
   }
 })
 

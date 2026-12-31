@@ -19,12 +19,14 @@ function copyReaders(args) {
     ['occt-import-js/dist/occt-import-js.*','step'],
     ['occt-import-js/dist/license*.txt','step'],
     ['dxf-parser/dist/dxf-parser.js','dxf'],
+    ['three/examples/jsm/libs/fflate.module.js','inflate'],
     ['@mlightcad/libredwg-web/dist/libredwg-web.js','dwg/dist'],
     ['@mlightcad/libredwg-web/wasm/libredwg-web.{js,wasm}','dwg/wasm']
   ]) args[0].push({from:resolve('node_modules/'+from),to:'cad/'+to+'/[name].[ext]',flatten:true})
   return args
 }
 
+const ScenePayloads = require('./build/scene-payloads')
 const CompressionPlugin = require('compression-webpack-plugin')
 
 const name = process.env.VUE_APP_TITLE || '智能电网运维系统' // 网页标题
@@ -105,6 +107,7 @@ module.exports = {
       }
     },
     plugins: [
+      new ScenePayloads(),
       // http://doc.ruoyi.vip/ruoyi-vue/other/faq.html#使用gzip解压缩静态文件
       new CompressionPlugin({
         cache: false,                                  // 不启用文件缓存

@@ -78,7 +78,7 @@
   .atlas .stage:not(.inspection) .numbers div,.atlas .spectrum button {
     display:flex;
     flex-direction:column-reverse;
-    align-items:start;
+    align-items:flex-start;
     gap:.45vh;
     font-size:var(--control);
     white-space:nowrap;
