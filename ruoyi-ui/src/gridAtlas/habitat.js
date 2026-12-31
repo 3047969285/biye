@@ -65,7 +65,7 @@ export function grove(count) {
 }
 
 // One instanced draw for dry seed heads and mixed grass at the edge of the access road.
-export function verge(root, random, economy = false) {
+export function verge(root, random, economy, elevation) {
   const points=[], colors=[]
   for (let i=0;i<10;i++) {
     const a = i*2.4
@@ -87,7 +87,7 @@ export function verge(root, random, economy = false) {
     const z = side ? random()*13-7 : 8.06+random()**1.9*(4.98+1.25*Math.sin(x*.92))
     const mass = .5+.24*Math.sin(4*x+z)+.23*Math.cos(9*z-x)
     const h = (.058+(.043+.142*mass)*random())*(1-.56*Math.min(1,Math.max(0,z-9)/4.6))
-    matrix.makeRotationY(random()*6.28).scale(scale.set(h,h,h)).setPosition(x,-.124,z)
+    matrix.makeRotationY(random()*6.28).scale(scale.set(h,h,h)).setPosition(x,elevation(x,z)-.007,z)
     grass.setMatrixAt(i,matrix)
     grass.setColorAt(i,tint.setHSL(.16+mass*.074,.29,.27+random()*.18))
   }

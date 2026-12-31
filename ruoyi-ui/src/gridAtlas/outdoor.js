@@ -67,6 +67,7 @@ function loadPaving(view,tile,pending,garden) {
   view.root.traverse(mesh => {
     const data = mesh.material?.userData
     if (!data?.family) return
+    if (data.family==='gravel_stones') data.canopy=garden.getObjectByName('山谷地形').material.uniforms
     const name = data.family === 'sump' ? 'gravel_stones' : data.family
     if (!groups.has(name)) groups.set(name,new Set())
     groups.get(name).add(data.surface)

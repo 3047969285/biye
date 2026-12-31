@@ -25,14 +25,29 @@ function exposed(shader) {
     float paint=1.-smoothstep(.48,.7,metalness);
     diffuseColor.rgb*=vec3(1.,.99,.95)*(.97+.125*grain+.038*wav*paint);
     diffuseColor.rgb*=mix(vec3(1.),vec3(.68,.625,.56),foot*paint);
-    float seam=pow(max(0.,sin(s*44.+.66*sin(s*92.))),10.);
-    float run=seam*(1.-smoothstep(0.,.86,abs(plant.y-2.12+wav*.19)));
+    // Fixed drainage paths fade below pixel size instead of sparkling in motion.
+    vec3 face=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
+    float vertical=1.-smoothstep(.38,.88,face.y);
+    float pixel=length(fwidth(plant));
+    float col=floor(s*25.);
+    float seed=fract(sin(col*71.31)*4132.81);
+    float line=abs(fract(s*25.)-.5+.18*seed+.047*wav);
+    float seam=(1.-smoothstep(.015,.12+.15*seed,line))*smoothstep(.46,.95,seed)
+      *(1.-smoothstep(.004,.023,pixel))*vertical;
+    float run=seam*(1.-smoothstep(.01,.97,abs(plant.y-2.12+wav*.19)));
+    float dust=clamp(.67*foot+.44*face.y+.11*wav,0.,1.);
+    float scuff=abs(fract(plant.y*57.+.065*wav)-.5);
+    float scrape=(1.-smoothstep(.01,.084,scuff))*smoothstep(.2,.47,noise)
+      *(1.-smoothstep(.002,.008,pixel))*vertical;
     vec2 local=vec2(abs(abs(plant.x+1.)-2.3),abs(plant.z-2.55));
     float tank=(1.-smoothstep(1.17,1.42,local.x))*(1.-smoothstep(1.,1.41,local.y));
     float under=tank*(1.-smoothstep(.48,1.02,plant.y));
     float lip=tank*smoothstep(2.02,2.18,plant.y)*(1.-smoothstep(2.18,2.21,plant.y));
-    diffuseColor.rgb*=1.-.39*under-.22*lip-.087*run;
-    roughnessFactor=clamp(roughnessFactor+.08*foot+.055*grain+.018*wav+.09*run,.16,1.);
+    diffuseColor.rgb*=1.-.39*under-.22*lip;
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.78,.68,.56),run);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.184,.136),.115*dust);
+    diffuseColor.rgb+=vec3(.055,.053,.047)*scrape;
+    roughnessFactor=clamp(roughnessFactor+.08*foot+.055*grain+.018*wav+.14*run+.15*dust-.16*scrape,.16,1.);
   `)
 }
 
@@ -146,7 +161,13 @@ function pressedSteel(shader) {
       float cavity=.29+.65*max(ridge,flange);
       float dx=min(abs(bank.x+3.9816),abs(bank.x+3.0941));
       float rotor=1.-smoothstep(.27,.48,length(vec2(dx,bank.y-1.415)));
-      float streak=.96+.04*sin(111.*bank.x+.9*sin(23.*bank.x)+bank.y);
-      outgoingLight*=streak*cavity*(1.-.46*rotor);
+      float seam=1.-smoothstep(.003,.018,abs(abs(fin.y)-.58));
+      float base=1.-smoothstep(-.83,-.52,fin.y);
+      float streak=.5+.5*sin(111.*bank.x+.9*sin(23.*bank.x)+bank.y);
+      float grime=clamp(.39*base+.33*seam+.18*streak+.13*rotor,0.,1.);
+      float drain=smoothstep(.41,.79,abs(fin.y))*smoothstep(.6,.99,streak);
+      outgoingLight*=mix(vec3(1.),vec3(.48,.39,.31),grime);
+      outgoingLight*=mix(vec3(1.),vec3(.87,.68,.51),drain);
+      outgoingLight*=cavity*(1.-.46*rotor);
       #include <opaque_fragment>`)
 }

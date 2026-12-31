@@ -1,3 +1,6 @@
+import { leafShade, shadeLinks } from './leafShade'
+import { breeze } from './breeze'
+
 // World-scale projection keeps adjacent strips of concrete continuous. All
 // three maps are optional so the first frame can draw before image decode.
 export function pavingMaterial(material, family) {
@@ -11,14 +14,17 @@ export function pavingMaterial(material, family) {
   const wall = family === 'concrete_wall_004'
   const pit = family === 'sump'
   const road = family === 'asphalt_02'
+  const gravel = family === 'gravel_stones'
   material.customProgramCacheKey = () => 'yard-' + family
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms,surface)
+    if (gravel) Object.assign(shader.uniforms,shadeLinks(material.userData))
     shader.vertexShader = 'varying vec3 sitePoint; varying vec3 faceAxis;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
        sitePoint=(instanceMatrix*vec4(position,1.)).xyz;
        faceAxis=abs(normalize(mat3(instanceMatrix)*normal));`)
     shader.fragmentShader = `
+      ${gravel ? breeze+leafShade+'uniform float cloud;' : ''}
       varying vec3 sitePoint; varying vec3 faceAxis;
       uniform sampler2D albedo,reliefMap,packedMap;
       uniform float ready,wet,reliefReady,packedReady;
@@ -32,6 +38,7 @@ export function pavingMaterial(material, family) {
       diffuseColor.rgb*=mix(vec3(1.),clamp(.35+texel*${road ? '6.' : wall ? '2.6' : '9.5'},.32,1.9),ready);
       diffuseColor.rgb*=mix(.22,1.,orm.r);
       ${wear(wall,pit,road)}
+      ${gravel ? vergeShadow : ''}
       float damp=wet*smoothstep(-1.,.65,variation+.34*(1.-orm.g)+.18*lum);
       diffuseColor.rgb*=1.-.38*damp;`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
@@ -83,3 +90,11 @@ function wear(wall,pit,road) {
     diffuseColor.rgb*=mix(vec3(.29,.26,.21),vec3(1.),smoothstep(-.015,.16+.045*variation,foot));
     diffuseColor.rgb*=(.88+.08*variation)*mix(.31,1.,smoothstep(0.,.32,edge));`
 }
+
+const vergeShadow = `
+  float footprint=length(fwidth(yardUv));
+  if (leafReady>.5 && (abs(yardUv.x)>5. || yardUv.y< -3.5)) {
+    float sway=gust(yardUv)*smoothstep(0.,.8,windTime);
+    float cover=crownShadow(yardUv,sway,footprint);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.36,.43,.53),cover*(1.-.78*cloud));
+  }`

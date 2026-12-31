@@ -16,7 +16,7 @@ export function steelFinish(material, finish) {
     cavity:{value:null}, cavityReady:{value:0},
     plate:{value:null}, plateReady:{value:0}, satin:{value:null}, satinReady:{value:0}
   }
-  material.customProgramCacheKey = () => 'outdoor-steel-v1'
+  material.customProgramCacheKey = () => 'outdoor-steel-v2'
   material.onBeforeCompile = shader => {
     finish(shader)
     Object.assign(shader.uniforms,maps)
@@ -35,6 +35,14 @@ export function steelFinish(material, finish) {
       float coat=mix(.25,.68,smoothstep(.22,.65,metalness));
       diffuseColor.rgb*=mix(vec3(1.),clamp(.62+1.15*sheet,.56,1.38),plateReady*coat);
       roughnessFactor=clamp(roughnessFactor+satinReady*(rolled-.48)*coat,.23,.86);
+      // Water follows the vertical casing. Use a second aspect ratio of the
+      // existing satin map for runoff, with no extra material or file.
+      vec2 drainUV=vec2(plant.x+plant.z,plant.y)*vec2(2.61,.24);
+      float residue=texture2D(satin,drainUV).r;
+      float streak=smoothstep(.41,.72,residue)*vertical*satinReady;
+      float dull=streak*(.18+.47*foot+.33*run);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.76,.68,.54),dull);
+      roughnessFactor=min(.94,roughnessFactor+.12*streak);
       vec3 localTank=plant-vec3(plant.x < -1. ? -3.3 : 1.3,1.41485,2.55);
       vec3 samplePos=(localTank/.71+vec3(2.65,1.84,2.65)+nWorld*.108)/5.3;
       float access=texture(cavity,samplePos).r;

@@ -33,6 +33,15 @@ export function landscape(terrain = true, economy = false) {
     }
     for (let i=0;i<7;i++) tree(side*(4.4+i*.91),-8.46+random()*.35,1.12+random()*.63)
   }
+  // A few full branch models at the edge break up the distant silhouettes.
+  // Preserve the seed sequence used for the rest of the valley.
+  const savedSeed=seed
+  tree(-10.54,4.7,2.74)
+  tree(10.31,3.06,2.21)
+  for (const [x,z,h] of [[-18.9,-2.8,2.6],[19.7,1.1,2.5],[18.3,-4.4,2.74],[-20.9,10.4,1.96]]) {
+    tree(x,z,h)
+  }
+  seed=savedSeed
   if (economy) {
     // Drop the same alternating stems from geometry, fallback and ground shading.
     for (let i=trunks.length-1;i>=0;i--) if (i%2) {
@@ -51,7 +60,7 @@ export function landscape(terrain = true, economy = false) {
   siteLighting(root)
   contact(root)
   woodland(root, random, leaves, economy)
-  verge(root, random, economy)
+  verge(root, random, economy, elevation)
   meadow(root,random,economy)
   approach(root)
   if (terrain) valley(root,economy)
@@ -128,11 +137,20 @@ function woodland(root, random, leaves, economy) {
       const angle=random()*Math.PI*2,distance=radius*Math.sqrt(random())
       const x=cx+Math.cos(angle)*distance,z=cz+Math.sin(angle)*distance*.65
       if (Math.abs(z-serviceZ(x))<1.18 || (z<0 && Math.abs(x+1)<4)) continue
-      const h=(1.32+random()*2.65)*(1-.47*distance/radius)
-      const width=h*(.88+random()*.64)
-      const color=[0x855c31,0x605033,0x465042,0x74704b][j%4]
+      const core=1-distance/radius
+      const h=(1.22+random()*2.74)*(.52+core*.8)
+      const width=h*(.78+random()*.8)
+      const color=[0x798351,0x4d644b,0x495847,0x93855a][j%4]
       if(economy && j%2) continue
-      rows.push({x,z,h,y:elevation(x,z)-h*.05,w:width,d:width,color,turn:angle})
+      const y=elevation(x,z)-h*.066
+      rows.push({x,z,h,y,w:width,d:width*.79,color,turn:angle})
+      // Short, broad coppice growth hides the identical stems at the forest edge.
+      if (economy && j%4) continue
+      const u=x+.52*Math.sin(angle),v=z+.47*Math.cos(angle)
+      if (Math.abs(v-serviceZ(u))<1.22 || (v<0 && Math.abs(u+1)<4)) continue
+      const height=.39+h*(.24+.17*Math.sin(j*13))
+      rows.push({x:u,z:v,y:elevation(u,v)-height*.23,h:height,w:height*2.13,
+        d:height*1.46,color:0x656438,turn:angle+1.25})
     }
   }
   const forest=batch(root,rows,grove(economy ? 2 : 3),leaves)

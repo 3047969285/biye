@@ -932,3 +932,49 @@ test('场站网片保留车辆入口，允许透网点选且不投射实墙阴�
   assert.equal(ray.intersectObject(panel).length,0)
   assert.equal(root.getObjectByName('站坪碎石').material.userData.family,'gravel_stones')
 })
+
+test('坡地随草根同步起伏，两档地形保留道路平面和原网格预算', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {landscape}=require('../src/gridAtlas/landscape.js')
+  const {elevation,serviceZ}=require('../src/gridAtlas/valley.js')
+  for(const low of [true,false]){
+    const scene=landscape(true,low)
+    const geo=scene.getObjectByName('山谷地形').geometry
+    const positions=geo.attributes.position
+    assert.equal(positions.count,low ? 97**2 : 161**2)
+    for(let i=0;i<positions.count;i++){
+      const x=positions.getX(i),z=positions.getZ(i)
+      if(Math.abs(z-serviceZ(x))<.9 || (Math.abs(x)<9.1 && Math.abs(z)<6.4))
+        assert.ok(Math.abs(positions.getY(i)+.124)<1e-5)
+    }
+    let highest=-Infinity
+    for(const [name,sink] of [['路肩草丛',.007],['坡地草甸',.018]]){
+      const m=scene.getObjectByName(name).instanceMatrix.array
+      for(let i=12;i<m.length;i+=16){
+        assert.ok(Math.abs(m[i+1]+sink-elevation(m[i],m[i+2]))<1e-5)
+        highest=Math.max(highest,m[i+1])
+      }
+    }
+    assert.ok(highest>.2)
+  }
+})
+
+test('碎石和草坡共享树冠遮罩及太阳、云量和风的实时状态', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {landscape}=require('../src/gridAtlas/landscape.js')
+  const {shadeLinks}=require('../src/gridAtlas/leafShade.js')
+  const scene=landscape()
+  const data={},links=shadeLinks(data)
+  assert.equal(links.leafReady.value,0)
+  data.canopy=scene.getObjectByName('山谷地形').material.uniforms
+  const trees=scene.getObjectByName('远景林带').material.uniforms
+  assert.equal(data.canopy.leafMask,trees.leaves)
+  trees.ready.value=1
+  scene.userData.wind.value=12
+  data.canopy.cloud.value=.4
+  assert.equal(links.leafReady.value,1)
+  assert.equal(links.windTime.value,12)
+  assert.equal(links.cloud.value,.4)
+  assert.equal(links.sunDir.value,data.canopy.sunDir.value)
+  assert.equal(links.groundShade.value,data.canopy.groundShade.value)
+})

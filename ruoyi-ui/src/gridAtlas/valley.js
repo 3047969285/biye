@@ -1,3 +1,4 @@
+import { leafShade } from './leafShade'
 import { breeze } from './breeze'
 import * as T from 'three'
 import { sun } from './daylight'
@@ -13,11 +14,18 @@ export function elevation(x, z) {
   const d = Math.hypot(x, z)
   const ridge = Math.sin(.074*x + .036*z) + .55*Math.cos(.094*z - .06*x)
   const crag = Math.sin(.44*x + .38*z) * Math.cos(.73*z) + .34*Math.sin(1.8*x - z)
-  const near = T.MathUtils.smoothstep(d, 16, 37)
+  const near = T.MathUtils.smoothstep(d, 14, 31)
   const far = T.MathUtils.smoothstep(d, 31, 82)
   const corridor = T.MathUtils.smoothstep(Math.abs(z - serviceZ(x)), 1, 6)
   const clearing = z < 0 ? T.MathUtils.smoothstep(Math.abs(x+1), 3.8, 12) : 1
-  return -.124 + corridor * (.54 + .46*clearing) * (near * (.45 + .25*ridge + .09*crag) + far * (1.1 + .73*ridge + .18*crag))
+  // Uneven banks rise outside the perimeter, with a shallow drainage swale
+  // beside the road. Keep the central approach to the towers unobstructed.
+  const edge = Math.max(Math.abs(x)-10,Math.abs(z)-9)
+  const bank = T.MathUtils.smoothstep(edge,0,4.8)*(1-T.MathUtils.smoothstep(d,24,44))
+  const roll = Math.sin(.49*x+.28*z+.88*Math.cos(.65*z))+.63*Math.cos(.87*z-.14*x)
+  const turf = bank*(.21+.118*roll+.058*crag)
+  const hills = near*(.58+.31*ridge+.12*crag) + far*(1.1+.73*ridge+.18*crag)
+  return -.124 + corridor*(.54+.46*clearing)*(turf+hills)
 }
 
 // Sample the same photographed horizon on the terrain perimeter and at infinity.
@@ -49,8 +57,7 @@ const horizon = `
 const groundFragment = `
       ${horizon}
       ${breeze}
-      uniform sampler2D groundShade;
-      uniform vec3 sunDir;
+      ${leafShade}
       varying vec3 world;
       varying float light;
       uniform sampler2D albedo;
@@ -80,7 +87,11 @@ const groundFragment = `
         float meadowMix=photoReady*(1.-.56*aerialView)*mix(.085,1.,smoothstep(12.,33.,d));
         base=mix(base,turf*vec3(.63,.93,.42),.62*ready);
         vec3 land=mix(base,field,meadowMix);
-        land*=mix(1.,.76+.39*light,detail);
+        float slope=mix(.54+.73*light,.94,cloud);
+        float grassTone=dot(mulch,vec3(.24,.65,.11));
+        land*=mix(1.,slope,detail);
+        land*=mix(vec3(1.),mix(vec3(.83,.89,.84),vec3(1.12,1.03,.89),
+          smoothstep(.11,.33,grassTone)),ready*detail);
         land*=1.+detail*(.94*fleck*ready+.13*grain+.085*sweep);
         float curve=smoothstep(${bendStart}.0,${bendStart+bendLength}.0,abs(p.x));
         float road=abs(p.y-7.22+${bendDepth}.0*curve);
@@ -93,15 +104,8 @@ const groundFragment = `
         float stripe=abs(fract((p.x+curve*2.8)/.8+.5)-.5);
         asphalt+=.42*paint*(1.-smoothstep(.2,.27,stripe))*(1.-smoothstep(.045,.21,px));
         land=mix(asphalt,land,smoothstep(.65-aa,.7+aa,road));
-        // The four channels store roots and three height bands. Project the
-        // crowns separately so taller groups cast longer shadows at dusk.
-        vec2 groundUv=p/144.+.5;
-        vec2 ray=sunDir.xz/(144.*max(.38,sunDir.y));
-        float contact=texture2D(groundShade,groundUv).r;
-        vec2 jitter=(mulch.rg-.2)*.0032;
-        float shadow=texture2D(groundShade,groundUv+ray*.72+jitter).g;
-        shadow=max(shadow,texture2D(groundShade,groundUv+ray*1.46+jitter).b);
-        shadow=max(shadow,texture2D(groundShade,groundUv+ray*2.23+jitter).a);
+        float contact=texture2D(groundShade,p/144.+.5).r;
+        float shadow=crownShadow(p,sweep,px);
         land*=1.-.58*contact;
         land*=mix(vec3(1.),vec3(.32,.39,.51),shadow*(1.-.78*cloud));
         land=mix(land,vec3(.44,.54,.65),aerial(range)*(1.-.9*meadowMix));
@@ -114,7 +118,12 @@ function hills(economy, shared, shade) {
   const divisions = economy ? 96 : 160
   const geo = new T.PlaneGeometry(216,216,divisions,divisions).rotateX(-Math.PI/2)
   const p = geo.attributes.position
-  for (let i=0; i<p.count; i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
+  // Concentrate the existing triangles around the inspection path.
+  const axis=v=>v*(.35+.65*(v/108)**2)
+  for (let i=0; i<p.count; i++) {
+    const x=axis(p.getX(i)),z=axis(p.getZ(i))
+    p.setXYZ(i,x,elevation(x,z),z)
+  }
   geo.computeVertexNormals()
   const mesh = new T.Mesh(geo,new T.ShaderMaterial({
     uniforms:{ ...shared, groundShade:{value:shade}, sunDir:{value:sun.clone()}, grade:{value:new T.Color(0xffffff)}, albedo:{value:null}, ready:{value:0} },
@@ -177,7 +186,8 @@ function atmosphere(shared) {
 export function valley(root,economy = false) {
   const shared={windTime:root.userData.wind,panorama:{value:null},photoReady:{value:0},cloud:{value:0}}
   const shade=forestShade(root,economy ? 512 : 1024)
-  const ground=hills(economy,shared,shade)
+  const foliage=root.getObjectByName('远景林带').material.uniforms
+  const ground=hills(economy,{...shared,leafMask:foliage.leaves,leafReady:foliage.ready},shade)
   ground.material.addEventListener('dispose',()=>shade.dispose())
   root.add(ground,atmosphere(shared))
 }
@@ -201,10 +211,15 @@ export function canopy(windTime) {
         tip=uv.y;
         world=bend(world,root,tip*tip,.046*instanceMatrix[1].y,.25);
         haze=aerial(distance(world,cameraPosition));
-        float variant=floor(4.*fract(root.x*12.35+root.z*7.4));
+        float seed=fract(root.x*12.35+root.z*7.4);
+        float variant=floor(4.*seed);
         st=(clamp(uv,.006,.994)+vec2(mod(variant,2.),floor(variant*.5)))*.5;
-        float light=.54+.63*tip+.22*dot(normalize(instanceMatrix[0].xyz),sunDir)*(uv.x-.5);
-        tint=(vec3(.47,.46,.5)+instanceColor)*light;
+        vec3 radial=world-root;
+        radial.y=(tip-.63)*instanceMatrix[1].y;
+        float facing=dot(normalize(radial+vec3(.001)),sunDir);
+        float light=.43+.43*tip+.54*max(0.,facing);
+        light*=.87+.26*fract(seed*31.);
+        tint=(vec3(.54,.57,.55)+instanceColor)*light;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`
@@ -221,7 +236,7 @@ export function canopy(windTime) {
         float fringe=smoothstep(.48,.95,tip);
         vec3 color=texel.rgb*tint*mix(.46,1.,texel.a);
         color*=mix(vec3(.65,.73,.77),vec3(1.23,1.14,.91),fringe);
-        color=mix(color,vec3(dot(color,vec3(.21,.72,.07))),.48);
+        color=mix(color,vec3(dot(color,vec3(.21,.72,.07))),.31);
         gl_FragColor=vec4(grade*mix(color,vec3(.44,.54,.65),haze),1.);
         #include <colorspace_fragment>
       }`
@@ -235,18 +250,18 @@ function forestShade(root,size) {
   const scale=size/144
   function stamp(x,z,w,h) {
     const cx=x*scale+size/2,cy=z*scale+size/2
-    const radius=Math.max(1,.54*w*scale)
+    const radius=Math.max(1,.63*w*scale)
     const radius2=radius*radius
     for (let j=Math.max(0,Math.floor(cy-radius));j<Math.min(size,cy+radius);j++) {
       for (let i=Math.max(0,Math.floor(cx-radius));i<Math.min(size,cx+radius);i++) {
         const r2=((i+.5-cx)**2+(j+.5-cy)**2)/radius2
         if (r2>=1) continue
         const k=4*(j*size+i)
-        pixels[k]=Math.max(pixels[k],255*(1-r2)**5)
-        const leaves=.76+.18*Math.sin(2.82*i+.23*j)+.06*Math.cos(3.7*j)
+        pixels[k]=Math.max(pixels[k],255*(1-r2)**3)
+        const leaves=.91+.07*Math.sin(2.82*i+.23*j)+.02*Math.cos(3.7*j)
         for(let layer=1;layer<4;layer++){
           const y=layer*.74/h
-          const density=1-r2*1.6-((y-.71)/.41)**2
+          const density=1-r2*1.31-((y-.71)/.41)**2
           if(density>0) pixels[k+layer]=Math.max(pixels[k+layer],255*leaves*Math.min(1,density*2.8))
         }
       }
