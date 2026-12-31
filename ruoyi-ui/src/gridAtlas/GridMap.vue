@@ -11,6 +11,7 @@
         viewBox="0 0 760 650"
         @pointerdown="begin"
         @pointermove="rotate"
+        @pointerleave="hover = ''"
         @pointerup="end"
         @pointercancel="end"
         @lostpointercapture="end"
@@ -36,9 +37,8 @@
               :d="a.path"
               fill-rule="evenodd"
               class="province"
+              :data-area="a.name"
               :class="{ flat: !ready, active: a.name === active }"
-              @mouseenter="hover = a.name"
-              @mouseleave="hover = ''"
               @click="pick(a)"
             />
           </g>
@@ -50,8 +50,6 @@
             fill="transparent"
             cursor="pointer"
             :data-area="raised.name"
-            @mouseenter="hover = $event.target.dataset.area"
-            @mouseleave="hover = ''"
             @click="pick(raised)"
           />
           <g v-if="ready && routes" pointer-events="none" fill="none" aria-hidden="true">
@@ -72,14 +70,13 @@
           <g
             v-for="a in labels"
             :data-index="areas.indexOf(a)"
+            :data-area="a.name"
             :key="'pin' + a.code"
             :transform="'translate(' + a.point + ')'"
             :class="{ alarm: destinations.has(a.name) }"
             role="button"
             tabindex="0"
             :aria-label="a.name + ' ' + (totals[a.name] || 0) + ' 台'"
-            @mouseenter="hover = a.name"
-            @mouseleave="hover = ''"
             @focus="hover = a.name"
             @blur="hover = ''"
             @click="pick(a)"
@@ -98,6 +95,7 @@
               <circle r="4.6" fill="#4affa9" stroke="#fff" stroke-width="2" />
             </g>
             <g v-if="active === a.name" class="tag" :data-width="width(a)">
+              <path d="M0 0V-23" stroke="transparent" stroke-width="24" pointer-events="stroke" />
               <path d="M0 -6V-23" stroke="#a4fff9" />
               <g>
                 <rect
@@ -224,13 +222,16 @@ export default {
       return totals
     },
     labels() {
-      return this.city || this.single ? [] : this.areas.filter((a) => a.name)
+      if (this.city || this.single) return []
+      const pins = this.areas.filter(a => a.name)
+      if (!this.raised) return pins
+      return [...pins.filter(a => a !== this.raised), this.raised]
     },
     raised() {
       return this.active && this.areas.find((a) => a.name === this.active)
     },
     active() {
-      return this.single ? '' : this.pending || this.hover || (this.region ? this.city : this.selected)
+      return this.single ? '' : this.pending || this.hover || this.city || this.selected
     },
     route() {
       return JSON.stringify([this.region, this.city])
@@ -294,7 +295,12 @@ export default {
     },
     rotate(e) {
       const drag = this.drag
-      if (!drag || drag.id !== e.pointerId) return
+      if (!drag) {
+        // Extrusion can move a boundary under a stationary pointer. Only user movement changes focus.
+        if (!this.pending && e.pointerType !== 'touch') this.hover = e.target.closest('[data-area]')?.dataset.area || ''
+        return
+      }
+      if (drag.id !== e.pointerId) return
       const dx = e.clientX - drag.x
       const dy = e.clientY - drag.y
       if (!this.suppress && Math.hypot(dx, dy) < 6) return

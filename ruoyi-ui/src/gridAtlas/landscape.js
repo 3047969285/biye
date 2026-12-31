@@ -1,3 +1,5 @@
+import { approach } from './approach'
+import { valley, elevation, canopy } from './valley'
 import { contact, foliage, paving, firCrown } from './habitat'
 import * as T from 'three'
 
@@ -49,6 +51,9 @@ export function landscape() {
   batch(root, crowns, leaves.geometry, leaves.material)
   batch(root,firs,firCrown(),leaves.material)
   contact(root,trunks)
+  woodland(root, random)
+  approach(root)
+  valley(root)
   return root
 }
 
@@ -106,4 +111,25 @@ function roadside(blocks, add) {
     for (let i=-4;i<=4;i++) add(blocks,0x778187,x+i*.046,-.037,6.775,.021,.009,.12)
   }
   for (const z of [6.94,7.51]) add(blocks,0x364049,0,-.051,z,21.61,.002,.17)
+}
+
+// Distant copses share a single draw. The entrance, road and line approach stay clear.
+function woodland(root, random) {
+  const rows = []
+  for (let i=0; i<135; i++) {
+    const angle=random()*Math.PI*2
+    const radius=17+random()*28
+    for (let j=0; j<19; j++) {
+      const x=Math.cos(angle)*radius+random()*6-3
+      const z=Math.sin(angle)*radius+random()*6-3
+      if (Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
+      const h=.75+random()*1.45
+      const color=[0x435f41,0x435c37,0x385444,0x577047][j%4]
+      rows.push({x,z,h,y:elevation(x,z)-h*.22,w:h*1.36,d:h*1.42,color,turn:angle})
+    }
+  }
+  batch(root,rows,firCrown(),canopy())
+  const forest=root.children[root.children.length-1]
+  forest.castShadow=forest.receiveShadow=false
+  forest.name='远景林带'
 }

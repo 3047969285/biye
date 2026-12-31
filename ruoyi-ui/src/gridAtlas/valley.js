@@ -1,0 +1,134 @@
+import * as T from 'three'
+import { sun } from './daylight'
+
+// Seeded relief in station coordinates. Keep the switchyard and road level.
+export function elevation(x, z) {
+  const d = Math.hypot(x, z)
+  const ridge = Math.sin(.14*x + .047*z) + .55*Math.cos(.31*z - .16*x)
+  const crag = Math.sin(.44*x + .38*z) * Math.cos(.73*z) + .34*Math.sin(1.8*x - z)
+  const near = T.MathUtils.smoothstep(d, 16, 37)
+  const far = T.MathUtils.smoothstep(d, 31, 82)
+  const corridor = T.MathUtils.smoothstep(Math.abs(z - 7.22), 1, 6)
+  const clearing = z < 0 ? T.MathUtils.smoothstep(Math.abs(x+1), 3.8, 12) : 1
+  return -.124 + corridor * (.14 + .86*clearing) * (near * (1.9 + .72*ridge + .21*crag) + far * (6.6 + 2.65*ridge + .78*crag))
+}
+
+function hills() {
+  const geo = new T.PlaneGeometry(216,216,160,160).rotateX(-Math.PI/2)
+  const p = geo.attributes.position
+  for (let i=0; i<p.count; i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
+  geo.computeVertexNormals()
+  const mesh = new T.Mesh(geo,new T.ShaderMaterial({
+    uniforms:{ sunDir:{value:sun} },
+    vertexShader:`
+      varying vec3 world;
+      varying float light;
+      uniform vec3 sunDir;
+      void main(){
+        world=position;
+        light=max(0.,dot(normal,sunDir));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 world;
+      varying float light;
+      float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return fract((q.x+q.y)*q.z);}
+      void main(){
+        vec2 p=world.xz;
+        float d=length(p);
+        float px=length(fwidth(p));
+        float m=.46*sin(p.x*.43+sin(p.y*.54))*cos(p.y*.76+p.x*.18)
+          +.36*sin(dot(p,vec2(.18,.39)))+.18*cos(dot(p,vec2(.87,-.55)));
+        float grain=(hash(floor(p*19.))-.5)*(1.-smoothstep(.02,.12,px));
+        float grove=(hash(floor(p*4.7+grain))-.5)*(1.-smoothstep(.15,.42,px));
+        vec3 meadow=mix(vec3(.087,.135,.052),vec3(.245,.257,.104),.5+.45*m);
+        vec3 forest=mix(vec3(.021,.068,.043),vec3(.092,.16,.082),.5+m*.4+grove*.45);
+        vec3 land=mix(meadow,forest,smoothstep(14.,27.,d+4.*m));
+        land*=(.54+.78*light)*(1.+.49*grain+.38*grove);
+        float road=abs(p.y-7.22);
+        float stripe=1.-smoothstep(.015,.015+px,road);
+        vec3 asphalt=vec3(.063,.078,.09)*(1.+.32*grain);
+        asphalt+=.41*stripe*step(.5,fract(p.x/.8+.25))*(1.-smoothstep(.05,.24,px));
+        land=mix(asphalt,land,smoothstep(.65,.76+px,road));
+        float haze=smoothstep(14.,118.,d);
+        land=mix(land,vec3(.49,.64,.74),sqrt(haze)*.94);
+        gl_FragColor=vec4(land,1.);
+        #include <colorspace_fragment>
+      }`
+  }))
+  mesh.name='山谷地形'
+  return mesh
+}
+
+function atmosphere() {
+  const sky = new T.Mesh(new T.SphereGeometry(1,24,12),new T.ShaderMaterial({
+    side:T.BackSide, depthWrite:false, uniforms:{sunDir:{value:sun}},
+    vertexShader:`
+      varying vec3 ray;
+      void main(){
+        ray=position;
+        vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+        gl_Position=clip.xyww;
+      }`,
+    fragmentShader:`
+      varying vec3 ray;
+      uniform vec3 sunDir;
+      float noise(vec2 p){
+        vec2 i=floor(p),f=fract(p);
+        f=f*f*(3.-2.*f);
+        vec4 h=fract(52.982*fract(dot(i,vec2(.06711,.00584))+vec4(0.,.06711,.00584,.07295)));
+        return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+      }
+      void main(){
+        vec3 d=normalize(ray);
+        float h=max(d.y,0.);
+        float glow=max(dot(d,sunDir),0.);
+        vec3 color=mix(vec3(.68,.8,.86),vec3(.065,.31,.66),smoothstep(0.,.27,h));
+        vec2 p=d.xz*2.4/(h+.12);
+        float n=.56*noise(p)+.26*noise(p*2.3)+.12*noise(p*5.8)+.06*noise(p*12.);
+        color=mix(color,vec3(.96,.97,.96),smoothstep(.5,.76,n)*smoothstep(.01,.14,h));
+        color+=vec3(1.,.86,.64)*(.38*pow(glow,10.)+pow(glow,400.));
+        gl_FragColor=vec4(color,1.);
+        #include <colorspace_fragment>
+      }`
+  }))
+  sky.frustumCulled=false
+  sky.renderOrder=10
+  sky.name='自然天光'
+  return sky
+}
+
+export function valley(root) {
+  root.add(hills(),atmosphere())
+}
+
+// Apply the same distance haze as the hillside and soften the tree line at its base.
+export function canopy() {
+  return new T.ShaderMaterial({
+    vertexColors:true,
+    uniforms:{sunDir:{value:sun}},
+    vertexShader:`
+      uniform vec3 sunDir;
+      varying vec3 tint;
+      varying vec3 world;
+      void main(){
+        world=(instanceMatrix*vec4(position,1.)).xyz;
+        float sunlit=max(0.,dot(normalize(mat3(instanceMatrix)*normal),sunDir));
+        float d=length(world.xz);
+        float haze=sqrt(smoothstep(14.,118.,d))*.94;
+        tint=mix(instanceColor*color*(.82+.87*sunlit),vec3(.49,.64,.74),haze);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 tint;
+      varying vec3 world;
+      void main(){
+        vec3 p=floor(world*24.);
+        float n=fract(sin(dot(p,vec3(13.7,29.1,4.8)))*4731.);
+        gl_FragColor=vec4(tint*(.84+n*.32),1.);
+        #include <colorspace_fragment>
+      }`
+  })
+}

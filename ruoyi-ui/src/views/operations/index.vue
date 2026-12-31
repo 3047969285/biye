@@ -9,9 +9,10 @@
     <p v-if="notice" role="alert">{{ notice }}</p>
     <template v-if="devices.length">
       <nav>
-        <el-select v-model="id" filterable placeholder="选择设备" @change="select">
+        <el-select v-model="id" filterable placeholder="选择设备" @change="changeRecord">
           <el-option v-for="d in devices" :key="d.deviceId" :label="(d.deviceName || '未命名') + ' · ' + (d.deviceNo || d.deviceId)" :value="String(d.deviceId)" />
         </el-select>
+        <button v-if="device" class="trace" @click="$refs.atlas.showRecord(device, true)">三维定位 ↗</button>
         <span v-if="device">{{ device.location || '位置未登记' }} · {{ device.statusName || '状态未知' }}</span>
         <el-radio-group v-model="mode" size="small">
           <el-radio-button label="date">日报</el-radio-button>
@@ -80,7 +81,8 @@
 </template>
 <script>
 import {listDeviceStatus} from '@/api/equipment/deviceStatus'
-import {reading} from '@/gridAtlas/links'
+import {reading, locate} from '@/gridAtlas/links'
+import { modelOf } from '@/gridAtlas/catalogue'
 import Atlas from '@/gridAtlas/Atlas'
 import { getDeviceDashboardData } from '@/api/equipment/device'
 import socket from '@/utils/websocket'
@@ -181,7 +183,8 @@ export default {
           })
         }
         this.ready = true
-        this.id = String(this.$route.query.deviceId || (this.devices[0] || {}).deviceId || '')
+        const first = this.devices.find(d => modelOf(d) && locate(d.location).region) || this.devices[0]
+        this.id = String(this.$route.query.deviceId || first?.deviceId || '')
         if (this.device) return this.readDevice()
         this.id = ''
         this.notice = this.devices.length ? '指定设备不在列表中，请重新选择' : '暂无在册设备'
@@ -204,6 +207,10 @@ export default {
       if (this.device === device) return
       this.id = String(device.deviceId)
       this.select()
+    },
+    changeRecord() {
+      this.select()
+      this.$refs.atlas.showRecord(this.device)
     },
     select() {
       this.notice = ''

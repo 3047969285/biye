@@ -475,3 +475,38 @@ test('瓷釉、烤漆和金属使用独立材质，简化场景跳过微纹理',
     for (const color of [silver, enamel]) assert.equal(materials.get(color).onBeforeCompile === industrialFinish, !compact)
   }
 })
+
+test('同型设备按回路定位，回路不明或三相歧义时保留场站视角', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { stationAnchor } = require('../src/gridAtlas/yard.js')
+  const { bays } = require('../src/gridAtlas/routes.js')
+  for (const type of ['transformer', 'breaker', 'disconnect']) {
+    assert.equal(stationAnchor(type, 0), null)
+    assert.equal(stationAnchor(type, 1).x, bays[0])
+    assert.equal(stationAnchor(type, 2).x, bays[1])
+  }
+  assert.equal(stationAnchor('arrester', 1), null)
+  assert.equal(stationAnchor('solar', 0), null)
+  assert.equal(stationAnchor('unknown', 0), null)
+})
+
+test('室外地形保持站坪平整，双回三相进线与场站接线点吻合', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { landscape } = require('../src/gridAtlas/landscape.js')
+  const { elevation } = require('../src/gridAtlas/valley.js')
+  const { bays, phases, span } = require('../src/gridAtlas/routes.js')
+  const root = landscape()
+  assert.ok(root.getObjectByName('远景林带').isInstancedMesh)
+  assert.ok(root.getObjectByName('进线走廊').isInstancedMesh)
+  assert.ok(root.getObjectByName('山谷地形').geometry.attributes.position.count < 30000)
+  for (const x of [-10,0,10]) for (const z of [-9,0,7]) assert.equal(elevation(x,z), -.124)
+  const lines = root.children.find(m => m.isLineSegments).geometry.attributes.position
+  let index = 0
+  for (const x of bays) for (const phase of phases) {
+    const start = span(x,phase)[0][0]
+    assert.ok(Math.abs(lines.getX(index)-start[0]) < .00001)
+    assert.ok(Math.abs(lines.getY(index)-start[1]) < .00001)
+    assert.ok(Math.abs(lines.getZ(index)-start[2]) < .00001)
+    index += lines.count/6
+  }
+})

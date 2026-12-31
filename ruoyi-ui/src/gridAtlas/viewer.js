@@ -3,9 +3,9 @@ import { detail } from './detail'
 import { landscape } from './landscape'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { daylight } from './daylight'
+import { daylight, sun } from './daylight'
 import { assembly, prepareAssembly } from './kit'
-import { yard, builders } from './yard'
+import { yard, builders, stationAnchor } from './yard'
 import { play, preview, stopPreview } from './dynamics'
 import { showcase } from './showcase'
 import { navigation, frame, settle, zoomTo, draw } from './motion'
@@ -16,7 +16,7 @@ function release(root) {
   detail(root, false)
   const items = new Set()
   root.traverse((m) => {
-    if (!m.isMesh) return
+    if (!m.isMesh && !m.isLine) return
     items.add(m.geometry)
     items.add(m.material)
     if (m.isInstancedMesh) items.add(m)
@@ -122,6 +122,36 @@ function preloading(view) {
   }
 }
 
+function stationControls(view, canvas) {
+  return {
+    vantage(aerial) {
+      if (!view.yard) return
+      view.aerial = aerial
+      view.arriving = false
+      zoomTo(view)
+    },
+    anchor(type, branch) {
+      const point = stationAnchor(type, branch)
+      if (!view.yard || !point || !view.garden) return
+      point.project(view.camera)
+      if (Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) > 1) return
+      const rect = canvas.getBoundingClientRect()
+      return {x:rect.left + (1+point.x)*rect.width/2, y:rect.top + (1-point.y)*rect.height/2}
+    },
+    warn(branch) {
+      view.warning = branch
+      view.indicate?.(branch)
+    },
+    feed(mode) {
+      if (!view.yard || !view.feed) return
+      view.feed(mode)
+      view.selectedBay = mode
+      view.arriving = false
+      zoomTo(view)
+    },
+  }
+}
+
 export function createViewer(canvas, choose) {
   const { view, key, tour, dispose } = createSurface(canvas, choose)
   return {
@@ -155,13 +185,7 @@ export function createViewer(canvas, choose) {
         if (!view.stopped && view.arriving && !view.yard) view.arrive()
       })
     },
-    warn(branch) {
-      view.warning = branch
-      view.indicate?.(branch)
-    },
-    feed(mode) {
-      if (view.feed) view.feed(mode)
-    },
+    ...stationControls(view, canvas),
     run(type) {
       play(view, type)
     },
@@ -169,10 +193,25 @@ export function createViewer(canvas, choose) {
       view.arriving = false
       clearSection(view)
       play(view, null)
+      if (view.yard && view.selectedBay) {
+        view.selectedBay = 0
+        zoomTo(view)
+      }
       arrange(view, explode, index, reset, sub, inside)
     },
     dispose
   }
+}
+
+function configureCamera(view, type) {
+  view.yard = type === 'yard'
+  view.selectedBay = 0
+  view.aerial = false
+  view.camera.fov = view.yard ? 44 : 32
+  view.camera.near = view.yard ? .08 : .01
+  view.camera.updateProjectionMatrix()
+  view.controls.maxPolarAngle = view.yard ? Math.PI * .49 : Math.PI
+  view.type = type
 }
 
 function replaceModel(view, type, key) {
@@ -198,8 +237,7 @@ function replaceModel(view, type, key) {
     view.ground = view.garden
     view.garden = null
   }
-  view.yard = type === 'yard'
-  view.type = type
+  configureCamera(view, type)
   if (view.yard) view.root = view.prepared || view.warm?.take() || yard()
   else {
     if (view.saved?.type === type) view.root = view.saved.root
@@ -228,9 +266,10 @@ function replaceModel(view, type, key) {
     view.ground = null
     scene.add(view.garden)
   }
-  key.position.set(...(view.yard ? [-9, 8, 4] : [-5, 10, 6]))
-  scene.environmentIntensity = view.yard ? .58 : .72
-  key.intensity = view.yard ? 2.64 : 2.19
+  if (view.yard) key.position.copy(sun).multiplyScalar(13)
+  else key.position.set(-5, 10, 6)
+  scene.environmentIntensity = view.yard ? .53 : .72
+  key.intensity = view.yard ? 2.38 : 2.19
   scene.add(view.root)
   view.arriving = view.yard
   frame(view, true)

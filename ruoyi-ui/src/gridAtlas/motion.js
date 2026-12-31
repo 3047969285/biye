@@ -1,3 +1,4 @@
+import { bays } from './routes'
 import { detail } from './detail'
 import { quality, bufferRatio } from './resolution'
 import * as T from 'three'
@@ -104,22 +105,28 @@ function target(view, reset) {
   const bounds = new T.Box3()
   for (const g of root.children) if (g.visible) bounds.expandByObject(g)
   const size = bounds.getSize(new T.Vector3())
-  const home = view.yard ? new T.Vector3(2.15, 7.7, 8) : new T.Vector3(4, 2.6, 7)
+  if (view.yard) {
+    const home = view.aerial ? new T.Vector3(2.15, 7.7, 8) : new T.Vector3(2.65, 2.55, 10)
+    const dir = reset ? home : camera.position.clone().sub(controls.target)
+    const center = new T.Vector3(0, view.aerial ? .42 : 1.8, -.35)
+    const width = (size.x + .38 * size.z) / camera.aspect
+    const distance = Math.max(width, view.aerial ? 19 : 14) * 1.22 + size.z * .19
+    const bay = !view.aerial && view.selectedBay
+    if (bay) center.x = bays[bay-1]
+    return {center, dir:dir.normalize(), distance:distance * (bay ? .78 : 1)}
+  }
+  const home = new T.Vector3(4, 2.6, 7)
   const dir = reset ? home : camera.position.clone().sub(controls.target)
-  const width = (size.x + (view.yard ? 0.43 : 0.36) * size.z) / camera.aspect
-  const height = size.y + (view.yard ? 0.88 : 0.34) * size.z
-  const distance = Math.max(width, height) * (view.yard ? 1.69 : 1.96) + size.z * 0.18
-  if (!view.yard && view.active === null && !view.inside) {
+  const width = (size.x + 0.36 * size.z) / camera.aspect
+  const height = size.y + 0.34 * size.z
+  const distance = Math.max(width, height) * 1.96 + size.z * 0.18
+  if (view.active === null && !view.inside) {
     // 用默认俯视角下的投影高度定位底座，避免高柜穿过光圈。
     const projected = (0.95 * size.y + 0.28 * size.z) / (2 * distance * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
     const offset = T.MathUtils.clamp(42 - projected * 50, 3, 23)
     view.canvas.parentElement.style.setProperty('--base-offset', offset + '%')
   }
   const center = bounds.getCenter(new T.Vector3())
-  if (view.yard) {
-    center.y -= 2.65
-    center.z += 0.45
-  }
   return { center, dir: dir.normalize(), distance }
 }
 

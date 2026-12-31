@@ -12,13 +12,13 @@
         <button :aria-pressed="!expanded" @click="national">
           <i class="el-icon-map-location" aria-hidden="true" /> 全国分布
         </button>
-        <button :aria-pressed="kind === 'yard'" @click="visit('yard')">
+        <button :aria-pressed="kind === 'yard'" @click="enterStation">
           <i class="el-icon-office-building" aria-hidden="true" /> 三维场站
         </button>
         <button :aria-pressed="expanded && kind !== 'yard'" @click="expand">
           <i class="el-icon-box" aria-hidden="true" /> 三维设备
         </button>
-        <button @click="$emit('analysis')"><i class="el-icon-data-line" aria-hidden="true" /> 运维分析</button>
+        <button @click="openAnalysis"><i class="el-icon-data-line" aria-hidden="true" /> 运维分析</button>
       </div>
       <AlarmList
         v-if="monitor"
@@ -67,6 +67,9 @@
               <span>{{ item.name }}</span><b>{{ item.count }}</b>
             </button>
           </div>
+          <button v-if="unknown && !filterKey" class="unplaced" @click="pendingLocations">
+            <span>待定位</span><b>{{ unknown }}</b>
+          </button>
         </template>
         <div v-if="expanded && bound && monitor" class="score" title="按未解决告警计分，一般扣10分、严重扣25分、紧急扣40分">
           告警健康分 · {{ score(device) }} {{ change(device) }}
@@ -85,8 +88,9 @@
           :device-id="String(device.deviceId)" :alert="care ? focusedAlert : null"
           :part="care && care.part" :diagnose="diagnose" />
         <button class="browse" aria-haspopup="dialog" @click="openPanel">
-          <i class="el-icon-menu" /> {{ expanded ? '模型库' : '设备' }}
+          <i class="el-icon-menu" /> {{ expanded ? '模型库' : '设备清单' }}
         </button>
+        <button v-if="expanded && fromStation" class="back" @click="visit('yard')">← 返回场站</button>
         <button v-if="expanded" class="back" @click="expanded = false">← 返回地图</button>
         <button v-if="expanded && bound && diagnose" class="ai" @click="assistant">
           {{ care ? '继续问 AI' : 'AI 诊断' }} ↗
@@ -94,8 +98,8 @@
       </div>
       <GridMap ref="geography"
         v-if="!expanded"
-        :counts="counts"
-        :events="events"
+        :counts="filterKey === 'unknown' ? {} : counts"
+        :events="filterKey === 'unknown' ? [] : events"
         :orientations="mapViews"
         @orientation="rememberView"
         :selected="selectedRegion"
@@ -107,6 +111,13 @@
         @station="openStation"
         @prepare="prepareDevice"
       />
+      <div v-if="!expanded && shown" class="context"
+           @mouseenter="holding = true" @mouseleave="holding = false"
+           @focusin="holding = true" @focusout="holding = false">
+        <button @click="currentPlace.region ? locatePreview() : pendingLocations()">
+          <i class="el-icon-location-outline" /> {{ placeTitle }} <i v-if="currentPlace.region" class="el-icon-arrow-right" />
+        </button>
+      </div>
       <Model
         :station-alert="stationEvents[0] && stationEvents[0].alert"
         :circuits="circuits"
@@ -118,7 +129,7 @@
         :kind="kind"
         :title="title"
         :expanded="expanded"
-        :presenting="!expanded && !panelOpen && !holding && !!shown && visible.includes(shown)"
+        :presenting="!expanded && !panelOpen && !holding && !pinned && !planning && !!shown && visible.includes(shown)"
         :operating="!expanded && !!shown && Number(shown.status) === 1"
         :cycling="!expanded && lineup.length > 1"
         @advance="advance"
@@ -146,8 +157,12 @@
         @focusin="holding = true"
         @focusout="holding = false"
       >
-        <button v-if="shown === device && device && alerts && alerts.length" class="warning" @click="trace(alerts[0])">
-          {{ alerts.length }} 条告警 ↗
+        <div v-if="visible.length > 1" class="step-model">
+          <button aria-label="上一台设备" @click="advance(-1)"><i class="el-icon-arrow-left" /></button>
+          <button aria-label="下一台设备" @click="advance(1)"><i class="el-icon-arrow-right" /></button>
+        </div>
+        <button v-if="previewEvents.length" class="warning" @click="trace(previewEvents[0].alert)">
+          {{ previewEvents.length }} 条告警 ↗
         </button>
         <button v-if="monitor && shown && scores.has(String(shown.deviceId))" class="score" @click="expand">
           告警健康分<b>{{ score(shown) }}</b>
@@ -257,7 +272,7 @@ import { locate } from './links'
 import GridMap from './GridMap'
 import Model from './Model'
 import { catalogue, modelOf } from './catalogue'
-import { province } from './region'
+
 
 export default {
   components: { Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
@@ -304,6 +319,9 @@ export default {
     preview: null,
     panelOpen: false,
     holding: false,
+    pinned: false,
+    planning: false,
+    fromStation: false,
     sample: null
   }),
   computed: {
@@ -320,7 +338,7 @@ export default {
       return groups
     },
     displayedNormal() {
-      if (!this.filterKey && !this.type) return this.normal
+      if (!this.filterKey && !this.type && !this.city && !this.site) return this.normal
       return this.visible.filter((d) => Number(d.status) === 1).length
     },
     records() {
@@ -361,8 +379,19 @@ export default {
       if (this.focusedId != null && this.expanded) return this.alerts.find((a) => a.alertId === this.focusedId) || null
       return this.alerts[0] || null
     },
+    currentPlace() {
+      return locate(this.shown?.location)
+    },
+    placeTitle() {
+      const { region, city, site } = this.currentPlace
+      return [...new Set([city || region, site].filter(Boolean))].join(' · ') || '待定位'
+    },
+    previewEvents() {
+      return this.shown ? this.events.filter(e => e.d === this.shown) : []
+    },
     selectedRegion() {
-      return this.device ? province(this.device.location) : ''
+      if (this.filterKey === 'unknown') return ''
+      return this.filterKey ? this.currentPlace.city : this.currentPlace.region
     },
     counts() {
       const totals = {}
@@ -414,7 +443,9 @@ export default {
       return this.type ? this.regional.filter((d) => (d.deviceType || '未分类') === this.type) : this.regional
     },
     shown() {
-      return !this.expanded && this.visible.includes(this.preview) ? this.preview : this.device
+      if (this.expanded) return this.device
+      if (this.visible.includes(this.preview)) return this.preview
+      return this.visible.includes(this.device) ? this.device : this.visible[0]
     },
     lineup() {
       const models = new Map()
@@ -439,6 +470,7 @@ export default {
     },
     expanded(value) {
       if (!value) {
+        this.fromStation = false
         this.patrolDraft = null
         this.focusedId = null
         this.located = null
@@ -464,13 +496,67 @@ export default {
       if (pose) this.mapViews.set(level, pose)
       else this.mapViews.delete(level)
     },
-    advance() {
-      if (this.lineup.length < 2 || this.expanded) return
-      const index = this.lineup.findIndex((d) => modelOf(d) === this.kind)
-      this.$refs.model.crossfade()
-      this.preview = this.lineup[(index + 1) % this.lineup.length]
+    pendingLocations() {
+      const pending = this.shown && !this.currentPlace.region ? this.shown : null
+      this.filter('unknown')
+      if (pending) this.preview = pending
+      this.openPanel()
+    },
+    commitPreview() {
+      if (!this.expanded && this.shown && this.shown !== this.device) this.$emit('pick', this.shown)
+    },
+    openAnalysis() {
+      this.commitPreview()
+      this.$nextTick(() => this.$emit('analysis'))
+    },
+    locatePreview() {
+      const {region,city,site} = this.currentPlace
+      if (site.endsWith('变电站')) return this.enterStation()
+      this.commitPreview()
+      this.filterKey = region
+      this.city = city
+      this.type = this.site = ''
+    },
+    enterStation() {
+      if (this.kind === 'yard') return
+      const {region,city,site} = this.currentPlace
+      if (site.endsWith('变电站') && region) {
+        this.commitPreview()
+        this.filterKey = region
+        this.city = city
+        this.site = site
+        this.type = ''
+      }
+      this.visit('yard')
+    },
+    showRecord(d, open = false) {
+      if (!d) return
+      const {region, city, site} = locate(d.location)
+      this.expanded = false
+      this.filterKey = region || 'unknown'
+      this.city = city
+      this.site = site
+      this.type = ''
+      this.focusedId = this.located = null
+      this.linked = true
+      this.preview = d
+      if (open) {
+        if (modelOf(d)) this.expand()
+        this.$el.scrollIntoView({block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
+      }
+    },
+    advance(step) {
+      const manual = step === 1 || step === -1
+      const options = manual ? this.visible : this.lineup
+      if (options.length < 2 || this.expanded) return
+      const index = manual ? options.indexOf(this.shown) : options.findIndex(d => modelOf(d) === this.kind)
+      const next = options[(index + (step === -1 ? -1 : 1) + options.length) % options.length]
+      if (modelOf(next) !== this.kind && this.kind) this.$refs.model.crossfade()
+      this.preview = next
+      if (manual) this.commitPreview()
     },
     openPanel() {
+      if (this.preview) this.commitPreview()
       this.panelOpen = true
       this.preview = null
       this.$refs.panel.showModal()
@@ -534,7 +620,19 @@ export default {
       else if (this.kind === 'yard') this.flight = bridge(this.$refs.model.$refs.canvas, this.$el, point?.x, point?.y)
     },
     visit(kind, point) {
+      this.fromStation = this.kind === 'yard' && kind !== 'yard'
       if (kind !== this.kind) this.transfer(null, point)
+      if (this.fromStation && this.site.endsWith('变电站')) {
+        const matches = this.regional.filter(d => modelOf(d) === kind)
+        if (matches.length === 1) {
+          this.$emit('pick', matches[0])
+          this.$refs.panel.close()
+          this.linked = true
+          this.sample = kind
+          this.focusedId = this.located = null
+          return
+        }
+      }
       this.located = null
       this.focusedId = null
       this.$refs.panel.close()
@@ -557,8 +655,11 @@ export default {
         (e) => e.alert.alertId === alert.alertId && String(e.d.deviceId) === String(alert.deviceId)
       )
       if (!row) return Message.info('告警已更新')
-      this.transfer(row)
       const { d, region, city, site } = row
+      const sameStation = this.kind === 'yard' && this.stationEvents.includes(row)
+      this.fromStation = sameStation
+      const point = sameStation && this.$refs.model.viewer?.anchor(modelOf(d), circuitOf(alert))
+      this.transfer(row, point)
       this.preview = null
       this.type = ''
       this.filterKey = region || 'unknown'
@@ -579,6 +680,7 @@ export default {
       })
     },
     expand() {
+      this.fromStation = this.kind === 'yard'
       this.located = null
       this.focusedId = null
       const selected = this.shown

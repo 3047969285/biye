@@ -146,10 +146,26 @@ function fan({ cyl, box, put, compact }, x, s) {
   }
 }
 
+// Shut-off valves sit on the top and bottom return pipes, facing the service aisle.
+function radiatorValves({cyl, box, put, compact}, s) {
+  for (const y of [-.77,.73]) {
+    const x = 1.04
+    cyl(iron,[x,y,s*1.28],.076,.24,X)
+    for (const end of [.98,1.095]) cyl(enamel,[end,y,s*1.28],.115,.027,X)
+    cyl(silver,[x,y,s*1.46],.027,.28,Z)
+    put('radiatorWheel', () => new T.TorusGeometry(.093,.014,compact ? 4 : 8,compact ? 12 : 28),
+      0xb7432b,[x,y,s*1.61],undefined,'散热器阀门手轮')
+    if (compact) continue
+    for (let j=0; j<3; j++) box(iron,[x,y,s*1.61],[.18,.013,.013],0,[0,0,j*Math.PI/3])
+    cyl(gold,[x,y,s*1.62],.026,.026,Z,.026,6)
+  }
+}
+
 function cooling(kit) {
   const { part, box, cyl, tube } = kit
   for (const s of [-1, 1]) {
     part((s < 0 ? '后' : '前') + '侧散热器', '成排薄片扩大散热面积，上下集管与油箱相连。', [0, 0, s * 2])
+    radiatorValves(kit,s)
     for (const x of [-0.96, 0.29]) fan(kit, x, s)
     for (const y of [-0.77, 0.73]) {
       cyl(silver, [-0.29, y, s * 1.28], 0.079, 2.64, X)

@@ -31,7 +31,9 @@ function positionTag(tag, x, y) {
   const below = y < 64 * scale + 8
   const dy = below ? 86 * scale : 0
   tag.lastElementChild.setAttribute('transform', 'translate(' + dx + ' ' + dy + ') scale(' + scale + ')')
-  tag.firstElementChild.setAttribute('d', 'M0 0L' + dx + ' ' + (below ? 23 : -23) * scale)
+  const stem = 'M0 0L' + dx + ' ' + (below ? 23 : -23) * scale
+  tag.firstElementChild.setAttribute('d',stem)
+  tag.firstElementChild.nextElementSibling.setAttribute('d',stem)
 }
 
 // 使用与 WebGL 正面相同的正交投影，文字保持直立，基础命中面不随悬浮高度跳动。

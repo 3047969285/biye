@@ -40,6 +40,14 @@ for (const x of bays) {
   for (const p of phases) layout.push(['instrument', x + p, -0.14, 0.34, 0.835], ['arrester', x + p, 1.03, 0.44, 0])
 }
 
+// Only project a unique placement. A three-phase row without a phase is ambiguous.
+export function stationAnchor(type, branch) {
+  const matches = layout.filter(([kind, x]) => kind === type && (!branch || Math.abs(x - bays[branch-1]) <= 1.01))
+  if (matches.length !== 1) return null
+  const [, x, z, scale, base] = matches[0]
+  return new T.Vector3(x, base + scale * 2, z)
+}
+
 // One instance batch per fitting and equipment type, including repeated three-phase rows.
 function place(type, placements) {
   const source = assembly(builders[type], true)

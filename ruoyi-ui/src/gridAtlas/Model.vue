@@ -22,6 +22,9 @@
           </button>
         </template>
       </div>
+      <button v-if="parts.length" class="vantage" @click="toggleView">
+        <i class="el-icon-view" /> {{ aerial ? '返回近景' : '俯瞰全站' }}
+      </button>
       <slot name="navigation" />
     </div>
     <div key="viewport" class="frame">
@@ -129,6 +132,7 @@ export default {
     wholeChat: false,
     spinning: false,
     feed: 0,
+    aerial: false,
     inside: false,
     playing: false,
     parts: [],
@@ -256,6 +260,10 @@ export default {
     label(key) {
       return (catalogue.find((r) => r[0] === key) || [])[1]
     },
+    toggleView() {
+      this.aerial = !this.aerial
+      this.viewer.vantage(this.aerial)
+    },
     selectFeed(i) {
       this.feed = i
       this.viewer.feed(i)
@@ -321,6 +329,7 @@ export default {
       }
     },
     load() {
+      this.aerial = false
       this.spinning = this.wholeChat = false
       this.inside = false
       this.mode = ''
@@ -647,6 +656,22 @@ summary {
   }
 }
 .previous { object-fit:contain; }
+.stationView .frame {
+  border-radius:clamp(12px,1.3vw,28px);
+  overflow:hidden;
+  box-shadow:0 16px 54px #010d1d42;
+}
+.vantage {
+  display:flex;
+  justify-content:center;
+  gap:.55em;
+  align-items:center;
+  font-size:clamp(16px,1.3vw,28px);
+  padding:.62em;
+  border-radius:10px;
+  background:#75e4d611;
+  color:#8eefdf;
+}
 .site-controls { align-self:center; min-width:0; display:grid; gap:clamp(18px,3.5vh,50px); }
 .station-alert { text-align:left; color:#ffb976; font-size:var(--control); line-height:1.55; overflow-wrap:anywhere; }
 .sim { display:grid; grid-template-columns:repeat(3,1fr); border-block:1px solid #abcdee32; padding:18px 0; gap:6px; }
@@ -680,6 +705,6 @@ summary {
   .sim { display:flex; align-items:center; justify-content:space-between; padding:6px 0; }
   .sim button { flex:1; font-size:16px; }
   .sim button:first-child { flex:1.8; }
-  .stationView .frame { height:clamp(300px,53svh,580px); }
+  .stationView .frame { height:clamp(280px,46svh,560px); }
 }
 </style>

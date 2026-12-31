@@ -1,11 +1,13 @@
 import * as T from 'three'
 
+export const sun = new T.Vector3(-9, 8, 4).normalize()
+
 // A low-resolution HDR sky for reflections only. Reuse one filtered environment
 // for the yard and its equipment, without a per-frame reflection capture.
 export function daylight(renderer) {
   const sky = new T.Scene()
   const dome = new T.Mesh(new T.SphereGeometry(8, 16, 8), new T.ShaderMaterial({
-    side: T.BackSide,
+    side: T.BackSide, uniforms: { sunDir: { value: sun } },
     vertexShader: `
       varying vec3 ray;
       void main(){
@@ -13,6 +15,7 @@ export function daylight(renderer) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader: `
+      uniform vec3 sunDir;
       varying vec3 ray;
       void main(){
         vec3 d=normalize(ray);
@@ -24,7 +27,7 @@ export function daylight(renderer) {
         sky+=vec3(.77,.79,.82)*smoothstep(.62,1.9,bank)*smoothstep(.05,.23,h);
         float ridge=.026+.013*sin(d.x*38.)+.008*cos(d.z*51.);
         vec3 light=mix(ground,sky,smoothstep(ridge-.014,ridge+.014,d.y));
-        float sun=max(dot(d,normalize(vec3(-9.,8.,4.))),0.);
+        float sun=max(dot(d,sunDir),0.);
         light+=vec3(1.,.88,.68)*(4.*pow(sun,18.)+32.*pow(sun,380.));
         gl_FragColor=vec4(light,1.);
       }`

@@ -14,7 +14,7 @@
         <b>{{ atlas.score(row.d) }} ↗</b>
       </button>
     </div>
-    <form @submit.prevent="run(input)">
+    <form @submit.prevent="run(input)" @focusin="atlas.pinned = true" @focusout="atlas.pinned = false">
       <button type="button" class="spark" :data-phase="phase" :title="'AI · ' + phase" @click="help = !help" :disabled="busy" aria-label="指令示例">
         <svg viewBox="-22 -22 44 44" width="38" height="38" fill="none" stroke="currentColor" aria-hidden="true">
           <circle r="19" opacity=".44" stroke-dasharray="1 3" stroke-width="2.8"/>
@@ -57,6 +57,7 @@ export default {
     }
   },
   watch: {
+    busy(value) { this.atlas.planning = value },
     'atlas.fleet'(next, old) {
       this.rows = []
       this.advice = ''
@@ -80,6 +81,7 @@ export default {
   beforeDestroy() {
     document.removeEventListener('visibilitychange', this.resume)
     this.cancel()
+    this.atlas.planning = this.atlas.pinned = false
   },
   methods: {
     async forecast(id) {
@@ -169,6 +171,8 @@ export default {
       const text = raw.trim()
       if (!text || this.busy || this.listening || !this.atlas.ready) return
       const a = this.atlas
+      a.commitPreview()
+      await this.$nextTick()
       this.$refs.background.open = false
       const context = () => [a.device, a.focusedId, a.expanded, a.expanded && a.kind, a.filterKey, a.city, a.site,
         a.expanded && a.$refs.model?.current, a.expanded && a.$refs.model?.sub]
