@@ -13,6 +13,18 @@ const atlasBoundary = {
   enforce: true
 }
 
+// These readers run exclusively in a worker. Keep their WASM and JS out of the entry bundle.
+function copyReaders(args) {
+  for (const [from,to] of [
+    ['occt-import-js/dist/occt-import-js.*','step'],
+    ['occt-import-js/dist/license*.txt','step'],
+    ['dxf-parser/dist/dxf-parser.js','dxf'],
+    ['@mlightcad/libredwg-web/dist/libredwg-web.js','dwg/dist'],
+    ['@mlightcad/libredwg-web/wasm/libredwg-web.{js,wasm}','dwg/wasm']
+  ]) args[0].push({from:resolve('node_modules/'+from),to:'cad/'+to+'/[name].[ext]',flatten:true})
+  return args
+}
+
 const CompressionPlugin = require('compression-webpack-plugin')
 
 const name = process.env.VUE_APP_TITLE || '智能电网运维系统' // 网页标题
@@ -105,8 +117,8 @@ module.exports = {
     ],
   },
   chainWebpack(config) {
-    config.plugins.delete('preload') // TODO: need test
-    config.plugins.delete('prefetch') // TODO: need test
+    config.plugin('copy').tap(copyReaders)
+    for (const name of ['preload','prefetch']) config.plugins.delete(name)
 
     // set svg-sprite-loader
     config.module

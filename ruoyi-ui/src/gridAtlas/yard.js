@@ -84,7 +84,9 @@ function* buildYard() {
   const rows = new Map()
   for (const [type, x, z, scale, y] of layout) {
     if (['disconnect', 'breaker', 'tower'].includes(type)) {
-      root.add(articulated(type, x, y, z, scale))
+      const group = articulated(type,x,y,z,scale)
+      group.userData.slot = slots.find(s => s.type === type && s.x === x && s.z === z).id
+      root.add(group)
       yield
       continue
     }
@@ -92,11 +94,25 @@ function* buildYard() {
     rows.get(type).push({ x, y, z, scale })
   }
   for (const [type, rowsOfType] of rows) {
-    root.add(place(type, rowsOfType))
+    const group = place(type,[rowsOfType[0]])
+    root.add(group)
     yield
   }
-  for (const group of root.children) {
+  for (const group of [...root.children]) {
     yield* batchGroup(group)
+    const type = group.userData.type
+    const positions = rows.get(type)
+    // Merge one prototype, then share geometry and materials across independently replaceable slots.
+    if (positions) positions.forEach(({x,z},i) => {
+      const slot = slots.find(s => s.type === type && s.x === x && s.z === z)
+      const instance = i ? group.clone() : group
+      instance.userData.slot = slot.id
+      instance.position.set(x-positions[0].x,0,z-positions[0].z)
+      instance.traverse(m => {
+        if (m.userData.branches) m.userData.branches.fill(slot.branch)
+      })
+      if (i) root.add(instance)
+    })
     yield
   }
   return root

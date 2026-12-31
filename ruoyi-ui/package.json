@@ -24,6 +24,9 @@
     "url": "https://gitee.com/y_project/RuoYi-Vue.git"
   },
   "dependencies": {
+    "@mlightcad/libredwg-web": "0.10.4",
+    "dxf-parser": "1.1.2",
+    "occt-import-js": "0.0.23",
     "@riophae/vue-treeselect": "0.4.0",
     "axios": "0.28.1",
     "clipboard": "2.0.8",

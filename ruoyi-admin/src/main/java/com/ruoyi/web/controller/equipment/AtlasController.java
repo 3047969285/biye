@@ -38,12 +38,20 @@ public class AtlasController extends BaseController {
             + " UNIX_TIMESTAMP(s.timestamp)*1000 AS observed, TIMESTAMPDIFF(SECOND,s.timestamp,NOW()) AS age" : "";
         String latest = samples ? " LEFT JOIN eq_device_status s ON s.status_id=(SELECT t.status_id"
             + " FROM eq_device_status t WHERE t.device_id=d.device_id ORDER BY t.timestamp DESC,t.status_id DESC LIMIT 1)" : "";
+        if (samples) {
+            fields += ",c.weather_condition AS weather, c.precipitation AS rain,"
+                + " TIMESTAMPDIFF(SECOND,c.timestamp,NOW()) AS weatherAge";
+            latest += " LEFT JOIN eq_climate_data c ON c.climate_id=(SELECT k.climate_id FROM eq_climate_data k"
+                + " WHERE k.device_id=d.device_id AND k.timestamp<=NOW() ORDER BY k.timestamp DESC,k.climate_id DESC LIMIT 1)";
+        }
         String placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
         return success(db.queryForList("SELECT d.device_id AS id,b.slot,m.filename AS model,m.revision,"
-            + " a.filename AS source,a.revision AS original" + fields
+            + " a.filename AS source,a.revision AS original, UNIX_TIMESTAMP() AS clock,"
+            + " IF(v.revision IN (m.revision,a.revision),v.revision,NULL) AS displayRevision" + fields
             + " FROM eq_device d LEFT JOIN eq_atlas_slot b ON b.device_id=d.device_id AND b.station=d.location"
             + " LEFT JOIN eq_atlas_asset m ON m.device_id=d.device_id AND m.kind='model'"
             + " LEFT JOIN eq_atlas_asset a ON a.device_id=d.device_id AND a.kind='source'"
+            + " LEFT JOIN eq_atlas_display v ON v.device_id=d.device_id"
             + latest + " WHERE d.device_id IN (" + placeholders + ")", ids.toArray()));
     }
 
@@ -63,6 +71,29 @@ public class AtlasController extends BaseController {
             }
         }
         return "";
+    }
+
+    @PostMapping("/display")
+    @PreAuthorize(WRITE)
+    @Transactional
+    public AjaxResult display(@RequestBody Map<String,String> body) {
+        String id = body.get("id");
+        String revision = body.get("revision");
+        if (revision == null || id == null) return error("缺少设备或版本");
+        List<String> devices = db.queryForList("SELECT device_id FROM eq_device WHERE device_id=? FOR UPDATE", String.class, id);
+        if (devices.isEmpty()) return error("设备不存在");
+        List<String> current = db.queryForList("SELECT v.revision FROM eq_atlas_display v JOIN eq_atlas_asset a"
+            + " ON v.device_id=a.device_id AND v.revision=a.revision WHERE v.device_id=?", String.class,id);
+        if (!(current.isEmpty() ? "" : current.get(0)).equals(body.get("previous"))) return error("展示版本已变更，请刷新");
+        if (revision.isEmpty()) db.update("DELETE FROM eq_atlas_display WHERE device_id=?",id);
+        else {
+            List<String> files = db.queryForList("SELECT revision FROM eq_atlas_asset WHERE device_id=? AND revision=? FOR UPDATE",
+                String.class,id,revision);
+            if (files.isEmpty()) return error("资产已更新，请重新预览");
+            db.update("INSERT INTO eq_atlas_display(device_id,revision) VALUES(?,?) ON DUPLICATE KEY UPDATE revision=?",
+                id,revision,revision);
+        }
+        return success();
     }
 
     @PostMapping("/slot")

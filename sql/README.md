@@ -36,3 +36,5 @@
 ### 三维场站机位和模型资产
 
 新库导入主脚本后、已有库升级前，执行 [migration_atlas_assets.sql](migration_atlas_assets.sql)。两张表依赖 InnoDB 的 `eq_device.device_id`，字符集和排序规则应与主脚本一致。迁移可重复执行。机位以台账中的完整位置和机位编号唯一，迁站后需要重新绑定。资产及机位随设备硬删除级联清理，请将两张表纳入备份。源图纸和 GLB 分开保存，各保留当前一份。替换前请先下载原件。
+
+在上述迁移之后执行 [migration_atlas_display.sql](migration_atlas_display.sql)。展示表按设备记录已选模型版本，资产版本不再匹配时自动显示通用模型。迁移不会自动替用户选用既有图纸。天气查询使用原有 `eq_climate_data` 的设备和采样时间索引。

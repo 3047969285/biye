@@ -39,8 +39,10 @@ export function prepare(view) {
   view.warm = prepareYard(root => {
     view.compiling = root
     view.lines = []
-    view.ground = landscape(false)
-    view.cancelUpload = idle(() => buildTerrain(view), 24)
+    view.cancelUpload = idle(() => {
+      view.ground = landscape(false)
+      view.cancelUpload = idle(() => buildTerrain(view), 24)
+    },24)
   })
 }
 
@@ -55,6 +57,7 @@ function buildTerrain(view) {
         if (!m.boundingBox) m.computeBoundingBox()
       } else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
     })
+    root.userData.shadowReady = true
     const { renderer, camera, scene } = view
     // Overlap the GPU linker with CPU work. Three polls program state until
     // linking completes, so disposal must also wait for these two promises.

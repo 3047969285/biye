@@ -1,3 +1,4 @@
+import { idle } from './idle'
 import * as T from 'three'
 
 // Load once for this viewer. The procedural surface remains usable offline or on a failed request.
@@ -6,12 +7,21 @@ export function outdoor(view) {
   const assets = view.assets = []
   const base = process.env.BASE_URL + 'atlas/'
   const garden = view.garden
-  function attach(texture, target, field) {
-    if (view.stopped) return texture.dispose()
-    assets.push(texture)
+  const queue = []
+  function upload() {
+    if (view.stopped) return
+    const {texture,target,field} = queue.shift()
+    view.renderer.initTexture(texture)
     target[field].value = texture
     target.ready.value = 1
     view.invalidate()
+    if (queue.length) requestAnimationFrame(() => idle(upload))
+  }
+  function attach(texture, target, field) {
+    if (view.stopped) return texture.dispose()
+    assets.push(texture)
+    queue.push({texture,target,field})
+    if (queue.length === 1) idle(upload)
   }
   function tile(url, uniforms) {
     new T.TextureLoader().load(base+url, texture => {

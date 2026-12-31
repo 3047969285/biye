@@ -39,10 +39,11 @@ export function navigation(view) {
     if (view.tween) advance(view, time)
     const moving = controls.update(view.turn(time))
     view.weather?.(time)
+    view.falling?.(time)
     view.animate?.(time)
     balance(view, time, adapt(time))
     try { draw(view) } finally { queued = 0 }
-    if (view.weather || view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
+    if (view.weather || view.falling || view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
   }
   controls.enableDamping = !reduced()
   controls.dampingFactor = 0.21
@@ -50,8 +51,7 @@ export function navigation(view) {
   controls.addEventListener('change', invalidate)
   controls.addEventListener('start', interrupt)
   const observer = new IntersectionObserver(entries => {
-    const entry = entries[entries.length - 1].isIntersecting
-    visible = entry
+    visible = entries[entries.length - 1].isIntersecting
     if (visible) invalidate()
   })
   observer.observe(view.canvas)
@@ -82,19 +82,18 @@ export function navigation(view) {
   }
 }
 
-// Sample the moving parts' shadows at 10 Hz while the camera keeps its full cadence.
+// Keep the shader variant stable during zoom and resolution changes. Throttle shadow updates instead.
 function balance(view, time, ratio) {
   const { controls, lastShadow = -Infinity } = view
   if (ratio) {
     view.ratio = ratio
     view.resize = view.resize || view.size
     if (!view.piece) detail(view.root, ratio < 1)
-    view.key.castShadow = ratio >= 1
     view.key.shadow.needsUpdate = true
     view.canvas.closest('.atlas')?.classList.toggle('economy', ratio < 1)
   }
   const running = view.animate || (view.previewKind && controls.autoRotate)
-  if (view.key.castShadow && ((running && time - lastShadow >= (view.yard ? 160 : 100)) || (!running && view.moved))) {
+  if (view.key.castShadow && ((running && time - lastShadow >= (view.ratio < 1 ? 320 : view.yard ? 160 : 100)) || (!running && view.moved))) {
     view.key.shadow.needsUpdate = true
     view.lastShadow = time
   }
@@ -104,7 +103,9 @@ function balance(view, time, ratio) {
 function target(view, reset) {
   const { camera, root, controls } = view
   const bounds = new T.Box3()
-  for (const g of root.children) if (g.visible) bounds.expandByObject(g)
+  const subject = view.asset?.root || root
+  if (view.asset) subject.updateMatrixWorld(true)
+  for (const g of subject.children) if (g.visible) bounds.expandByObject(g)
   const size = bounds.getSize(new T.Vector3())
   if (view.yard) {
     const home = view.aerial ? new T.Vector3(2.15, 7.7, 8) : new T.Vector3(2.65, 2.55, 10)

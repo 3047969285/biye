@@ -1,3 +1,4 @@
+import { replaceSlots, clearStation, stationHit } from './stationAssets'
 import { atmosphere, signals } from './atmosphere'
 import { nearest } from './placements'
 import { outdoor } from './outdoor'
@@ -61,7 +62,8 @@ function createSurface(canvas, choose) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, economy ? .88 : 2))
   const scene = new T.Scene()
   const { env, key, fill, rim } = lighting(renderer, scene)
-  renderer.shadowMap.enabled = true
+  key.castShadow = !economy && renderer.getPixelRatio() >= 1
+  renderer.shadowMap.enabled = key.castShadow
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const camera = new T.PerspectiveCamera(32, 1, 0.01, 200)
   const controls = new OrbitControls(camera, canvas)
@@ -74,6 +76,7 @@ function createSurface(canvas, choose) {
   const unbind = bindPick(view)
   return { view, key, tour,
     dispose() {
+      clearStation(view)
       clearAsset(view)
       clearSection(view)
       play(view, null)
@@ -101,6 +104,8 @@ function releaseSurface(view, env) {
   if (view.saved) release(view.saved.root)
   view.lines?.forEach(line => line.dispose())
   if (view.ground) release(view.ground)
+  view.drops?.geometry.dispose()
+  view.drops?.material.dispose()
   view.lights?.geometry.dispose()
   view.lights?.material.dispose()
   view.lights?.dispose()
@@ -133,6 +138,15 @@ function preloading(view) {
 
 function stationControls(view, canvas) {
   return {
+    replaceSlots(signature,load,failed) { replaceSlots(view,signature,load,failed) },
+    spread(amount,only) {
+      if (!view.asset) return
+      view.asset.expand(only < 0 ? amount : 0,only)
+      if (only !== view.asset.isolated) zoomTo(view)
+      view.asset.isolated = only
+      view.key.shadow.needsUpdate = true
+      view.invalidate()
+    },
     light(index, instant) { atmosphere(view,index,instant) },
     signals(rows) { signals(view,rows) },
     vantage(aerial) {
@@ -199,6 +213,7 @@ export function createViewer(canvas, choose) {
     load(type) {
       clearSection(view)
       clearAsset(view)
+      clearStation(view)
       replaceModel(view, type, key)
       return view.root.children.map((g) => (view.yard ? { type: g.userData.type } : describe(g)))
     },
@@ -234,7 +249,8 @@ export function createViewer(canvas, choose) {
 }
 
 function configureCamera(view, type) {
-  view.weather = null
+  view.weather = view.falling = null
+  if (view.drops) view.drops.visible = false
   if (view.lights) view.lights.count = 0
   view.key.color.setHex(0xffe9cd)
   view.fill.intensity = .47
@@ -302,13 +318,12 @@ function replaceModel(view, type, key) {
     view.cancelUpload?.()
     view.warm = view.prepared = null
   }
-  key.castShadow = view.ratio >= 1
-  detail(view.root, !key.castShadow)
+  detail(view.root, view.ratio < 1)
   const span = view.yard ? 12 : 5.6
   Object.assign(key.shadow.camera, { left:-span, right:span, bottom:-span, top:span })
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.needsUpdate = true
-  view.root.traverse(m => {
+  if (!view.root.userData.shadowReady) view.root.traverse(m => {
     if (m.isMesh) m.castShadow = m.receiveShadow = true
   })
   setEnvironment(view)
@@ -325,9 +340,12 @@ function mountAsset(view,asset,select) {
   asset.root.scale.multiplyScalar(scale)
   asset.root.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true })
   view.asset = asset
+  asset.isolated = -1
+  if (view.lights) view.lights.visible = false
   view.asset.select = select
   view.root.visible = false
   view.scene.add(asset.root)
+  zoomTo(view)
   view.key.shadow.needsUpdate = true
   view.invalidate()
 }
@@ -337,6 +355,7 @@ function clearAsset(view) {
   view.scene.remove(view.asset.root)
   view.asset.dispose()
   view.asset = null
+  if (view.lights) view.lights.visible = true
   view.root.visible = true
   view.key.shadow.needsUpdate = true
 }
@@ -406,11 +425,14 @@ function bindPick(view) {
           (!view.plane || view.plane.distanceToPoint(h.point) >= 0) &&
           (!view.shell || h.object.parent.userData.internal)
       )
+    const custom = stationHit(view,ray)
+    if (custom && (!hit || custom.distance < hit.distance)) return choose(view.root.children.indexOf(custom.group),
+      null,{x:e.clientX,y:e.clientY,installed:true,slot:custom.group.userData.slot})
     if (!hit || view.piece) return
     let group = hit.object.parent
     while (view.yard && group.parent !== view.root) group = group.parent
     const index = view.root.children.indexOf(group)
-    if (view.yard) return choose(index, null, { x:e.clientX, y:e.clientY, slot:nearest(group.userData.type, hit.point) })
+    if (view.yard) return choose(index, null, { x:e.clientX, y:e.clientY, slot:group.userData.slot || nearest(group.userData.type, hit.point) })
     if (index !== view.active) return choose(index)
     const before = group.children.slice(0, group.children.indexOf(hit.object))
     choose(

@@ -74,7 +74,7 @@
         <div v-if="expanded && bound && monitor" class="score" title="按未解决告警计分，一般扣10分、严重扣25分、紧急扣40分">
           告警健康分 · {{ score(device) }} {{ change(device) }}
         </div>
-        <AssetPanel v-if="expanded && kind !== 'yard' && bound && currentSample" :key="currentSample.id"
+        <AssetPanel ref="assetPanel" v-if="expanded && kind !== 'yard' && bound && currentSample" :key="currentSample.id"
           :row="currentSample" :offline="disconnected" @refresh="refreshStation" @asset="$refs.model.showAsset($event)" />
         <DeviceRecord v-if="expanded && bound && device && sources" :key="device.deviceId"
           :device="device" :sources="sources" :busy="busy" />
@@ -123,7 +123,8 @@
         </button>
       </div>
       <Model
-        :revision="currentSample && currentSample.revision" :marker="stationMarker" :indicators="indicators"
+        :revision="currentSample && [currentSample.revision,currentSample.original].join('/')"
+        :weather="weather" :station-models="stationModels" :marker="stationMarker" :indicators="indicators"
         @marker="openMarker"
         :station-alert="stationEvents[0] && stationEvents[0].alert"
         :circuits="circuits"
@@ -672,6 +673,11 @@ export default {
           this.linked = true
           this.sample = kind
           this.focusedId = this.located = null
+          if (point?.installed) this.$nextTick(() => {
+            const row = this.currentSample
+            if (row?.displayRevision && row.id === String(matches[0].deviceId))
+              this.$refs.assetPanel?.open(row.revision === row.displayRevision ? 'model' : 'source')
+          })
           return
         }
       }

@@ -1,3 +1,4 @@
+import { precipitation } from './precipitation'
 import * as T from 'three'
 import { sun } from './daylight'
 import { slots } from './placements'
@@ -9,10 +10,27 @@ const moods = [
   [.27,.13,.16,.25,0xa6c2ff,0x557599,.78]
 ]
 
+function lighting(mode) {
+  if (typeof mode === 'number') return [...moods[mode],mode === 1 ? 1 : 0]
+  const {minute,cloud} = mode
+  const daylight = 720-Math.abs(minute-720)
+  const night = daylight < 360
+  const t = T.MathUtils.smootherstep(daylight,night ? 300 : 360,night ? 360 : 420)
+  const color = (a,b,f) => new T.Color(a).lerp(new T.Color(b),f).getHex()
+  const values = moods[0].map((value,i) => {
+    const mix = i===4 || i===5 ? color : T.MathUtils.lerp
+    const sunlit = night ? mix(moods[3][i],moods[2][i],t) : mix(moods[2][i],value,t)
+    const cloudy = mix(moods[3][i],moods[1][i],T.MathUtils.smootherstep(daylight,300,420))
+    return mix(sunlit,cloudy,cloud)
+  })
+  return [...values,cloud]
+}
+
 export function atmosphere(view, index, instant) {
   const {key,fill,rim,scene,garden} = view
   if (!garden) return
-  const [direct,ambient,hemi,edge,warm,tone,altitude] = moods[index]
+  precipitation(view,index)
+  const [direct,ambient,hemi,edge,warm,tone,altitude,cloud] = lighting(index)
   const sky = garden.getObjectByName('自然天光').material.uniforms
   const from = [key.intensity,scene.environmentIntensity,fill.intensity,rim.intensity,sky.cloud.value]
   const start = performance.now()
@@ -20,6 +38,11 @@ export function atmosphere(view, index, instant) {
   const initial = sky.grade.value.clone(), grade = new T.Color(tone)
   const angle = key.position.clone().normalize()
   const direction = sun.clone()
+  if (typeof index !== 'number') {
+    const hour = index.minute / 60
+    const arc = T.MathUtils.clamp((hour-12)/6,-1,1)
+    direction.set(arc,.28+.7*(1-arc*arc),.52)
+  }
   direction.y *= altitude
   direction.normalize()
   const uniforms = []
@@ -34,7 +57,7 @@ export function atmosphere(view, index, instant) {
     scene.environmentIntensity = blend(1,ambient)
     fill.intensity = blend(2,hemi)
     rim.intensity = blend(3,edge)
-    sky.cloud.value = blend(4,index === 1 ? 1 : 0)
+    sky.cloud.value = blend(4,cloud)
     key.color.lerpColors(source,target,t)
     key.position.lerpVectors(angle,direction,t).normalize().multiplyScalar(13)
     for (const u of uniforms) {

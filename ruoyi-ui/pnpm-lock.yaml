@@ -11,6 +11,15 @@ importers:
 
   .:
     dependencies:
+      '@mlightcad/libredwg-web':
+        specifier: 0.10.4
+        version: 0.10.4
+      'dxf-parser':
+        specifier: 1.1.2
+        version: 1.1.2
+      'occt-import-js':
+        specifier: 0.0.23
+        version: 0.0.23
       '@riophae/vue-treeselect':
         specifier: 0.4.0
         version: 0.4.0(vue@2.6.12)
@@ -119,6 +128,15 @@ importers:
         version: 2.6.12
 
 packages:
+
+  '@mlightcad/libredwg-web@0.10.4':
+    resolution: {integrity: sha512-CooPI0xt3FyBhzVmeXkz9wYOTMipg0O9qE96Oklawf/LfCr6AV1KnKPdFnTFOWEr1aluRD2SsoGaLjdjfMCcCw==}
+
+  'dxf-parser@1.1.2':
+    resolution: {integrity: sha512-GPTumUvRkounlIazLIyJMmTWt+nlg+ksS0Hdm8jWvejmZKBTz6gvHTam76wRm4PQMma5sgKLThblQyeIJcH79Q==}
+
+  'occt-import-js@0.0.23':
+    resolution: {integrity: sha512-RFfYQXYFX5C1mB1Aywm0ShcUKzXOr/VzTnlzhBSDJOR6YCAPt1HYCzeXWg1vwwjn/cUxwqRNhhtf1dlewoZYCQ==}
 
   '@achrinza/node-ipc@9.2.2':
     resolution: {integrity: sha512-b90U39dx0cU6emsOvy5hxU4ApNXnE3+Tuo8XQZfiKTGelDwpMwBVgBP7QX6dGTcJgu/miyJuNJ/2naFBliNWEw==}
@@ -5544,6 +5562,14 @@ packages:
     resolution: {integrity: sha512-rOS09Z2HSVGFs2dn/TuYk5BlCaZcVe8UDLLjj1ySYF828LATKKdxuakSZMvrDz54yiKPDYVfjdKqcX8Jky3BIA==}
 
 snapshots:
+
+  '@mlightcad/libredwg-web@0.10.4': {}
+
+  'dxf-parser@1.1.2':
+    dependencies:
+      loglevel: 1.9.2
+
+  'occt-import-js@0.0.23': {}
 
   '@achrinza/node-ipc@9.2.2':
     dependencies:

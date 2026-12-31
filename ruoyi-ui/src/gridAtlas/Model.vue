@@ -22,8 +22,8 @@
           </button>
         </template>
       </div>
-      <select v-if="parts.length" class="light-mode" aria-label="场景光照" v-model.number="lighting"
-        @change="viewer.light(lighting,windowReduced())">
+      <select v-if="parts.length" class="light-mode" aria-label="场景光照" v-model.number="lighting">
+        <option :value="-1">自动 · {{ weather.weather || '昼夜' }}</option>
         <option v-for="(item,i) in ['晴日','阴天','暮色','夜景']" :key="item" :value="i">{{ item }}</option>
       </select>
       <button v-if="parts.length" class="vantage" @click="toggleView">
@@ -49,6 +49,15 @@
     <div class="inspector" v-if="expanded && !yard && kind">
       <template v-if="assetPath">
         <h2>装配模型</h2>
+        <template v-if="assemblyNames.length > 1">
+          <select class="light-mode component" v-model.number="isolated" @change="spread">
+            <option :value="-1">全部零件 · {{ assemblyNames.length }}</option>
+            <option v-for="(name,i) in assemblyNames" :key="i" :value="i">{{ i+1 }} · {{ name }}</option>
+          </select>
+          <label v-if="isolated < 0" class="slice">拆解
+            <input aria-label="装配拆解" type="range" min="0" max="100" v-model.number="fraction" @input="spread" />
+          </label>
+        </template>
         <div v-for="(part,i) in assetPath" :key="i">
           <button class="play" v-if="parts.some(p => p.name === part)" @click="openName(part)">{{ part }} ↗</button>
           <span v-else>{{ part }}</span>
@@ -127,6 +136,7 @@
   </section>
 </template>
 <script>
+import { loadStationAsset } from './stationSync'
 import Message from 'element-ui/lib/message'
 import { catalogue } from './catalogue'
 import { namedPart } from './links'
@@ -142,6 +152,8 @@ export default {
     stationAlert: Object,
     marker: Object,
     revision: String,
+    weather: Object,
+    stationModels: String,
     indicators: Array,
     circuits: Number,
     kind: String,
@@ -154,7 +166,10 @@ export default {
     wholeChat: false,
     spinning: false,
     feed: 0,
-    lighting: 0,
+    lighting: -1,
+    assemblyNames: [],
+    fraction:0,
+    isolated:-1,
     assetPath: null,
     aerial: false,
     exporting: false,
@@ -167,6 +182,7 @@ export default {
     failed: false
   }),
   computed: {
+    lightKey() { return this.lighting < 0 ? JSON.stringify(this.weather) : String(this.lighting) },
     hasInside() {
       return ['transformer', 'gis', 'breaker'].includes(this.kind)
     },
@@ -200,6 +216,8 @@ export default {
     }
   },
   watch: {
+    lightKey() { if (this.viewer && this.yard && this.parts.length) this.viewer.light(JSON.parse(this.lightKey),this.windowReduced()) },
+    stationModels() { if (this.yard && this.parts.length) this.replaceSlots() },
     revision() { if (this.assetPath) this.display(2) },
     indicators(rows) { this.viewer?.signals(rows) },
     marker() { this.markBay() },
@@ -392,7 +410,8 @@ export default {
         this.parts = this.viewer.load(this.kind)
         this.viewer.signals(this.indicators || [])
         if (this.yard) {
-          this.viewer.light(this.lighting,true)
+          this.viewer.light(JSON.parse(this.lightKey),true)
+          this.replaceSlots()
           this.markBay()
           this.viewer.warn(this.circuits)
           this.run()
@@ -421,10 +440,21 @@ export default {
       const next = this.sub === null ? (step < 0 ? count - 1 : 0) : step ? (this.sub + step + count) % count : null
       this.focus(this.index, next)
     },
+    replaceSlots() {
+      this.viewer.replaceSlots(this.stationModels,loadStationAsset,
+        row => Message.warning(row.name+' 加载失败，保留通用模型'))
+    },
+    spread() {
+      this.assetPath = []
+      this.viewer.spread(this.fraction/100,this.isolated)
+    },
     showAsset(asset) {
       if (!this.viewer || this.yard || !this.expanded || !this.parts.length) return asset.dispose()
       this.display(2)
       this.assetPath = []
+      this.assemblyNames = asset.components
+      this.fraction = 0
+      this.isolated = -1
       this.viewer.asset(asset,path => { this.assetPath = path })
     },
     focus(i, sub = null, point) {
@@ -753,6 +783,7 @@ summary {
   background:#75e4d611;
   color:#8eefdf;
 }
+.component { width:100%; min-width:0; }
 .light-mode { background:#0a2137; color:#e0edff; font:inherit; font-size:var(--control); padding:8px 12px; border:1px solid #abcdee32; border-radius:10px; }
 .site-controls { align-self:center; min-width:0; display:grid; gap:clamp(18px,3.5vh,50px); }
 .station-alert { text-align:left; color:#ffb976; font-size:var(--control); line-height:1.55; overflow-wrap:anywhere; }

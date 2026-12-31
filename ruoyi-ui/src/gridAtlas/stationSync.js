@@ -1,3 +1,4 @@
+import { conditions } from './climate'
 import { checkPermi } from '@/utils/permission'
 import request from '@/utils/request'
 import { assigned } from './placements'
@@ -9,7 +10,7 @@ export const atlasPost = (path,data) => request({
 })
 
 export default {
-  data: () => ({ snapshots:[], syncing:false, disconnected:false }),
+  data: () => ({ localTime:Date.now(), snapshots:[], syncing:false, disconnected:false }),
   computed:{
     canAssign() { return checkPermi(['equipment:device:edit']) },
     targets() {
@@ -27,6 +28,17 @@ export default {
         const saved = JSON.parse(localStorage.getItem(this.bindingKey) || '[]')
         return [...assigned(this.regional,saved,modelOf)].filter(([id]) => !this.bindings.has(id))
       } catch { return [] }
+    },
+    weather() { return conditions(this.kind === 'yard' && this.bindingKey ? this.snapshots : [],this.disconnected,this.localTime) },
+    stationModels() {
+      if (this.kind !== 'yard') return '[]'
+      const files = []
+      for (const row of this.snapshots) {
+        const slot = this.bindings.get(row.id)
+        const revision = row.displayRevision
+        if (slot && revision) files.push({slot,id:row.id,revision,name:revision === row.revision ? row.model : row.source})
+      }
+      return JSON.stringify(files)
     },
     currentSample() {
       return this.snapshots.find(s => s.id === String(this.shown?.deviceId))
@@ -47,9 +59,13 @@ export default {
       this.refreshStation()
     }}
   },
-  mounted() { document.addEventListener('visibilitychange', this.refreshStation) },
+  mounted() {
+    document.addEventListener('visibilitychange', this.refreshStation)
+    this._minute = setInterval(() => { if (!document.hidden) this.localTime = Date.now() },60000)
+  },
   beforeDestroy() {
     clearTimeout(this._poll)
+    clearInterval(this._minute)
     this._ticket = null
     document.removeEventListener('visibilitychange', this.refreshStation)
   },
@@ -87,4 +103,10 @@ export default {
       }
     }
   }
+}
+
+export async function loadStationAsset({id,revision,name}) {
+  const [lib,bytes] = await Promise.all([import('./assetPreview'),
+    request({url:'/equipment/atlas/asset',params:{id,revision},responseType:'arraybuffer'})])
+  return lib.preview(bytes,name)
 }

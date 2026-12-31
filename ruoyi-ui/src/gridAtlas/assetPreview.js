@@ -1,3 +1,4 @@
+import { geometry, readDrawing, expansion } from './cad'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
@@ -23,7 +24,7 @@ function release(scene) {
   objects.forEach(o => { o.image?.close?.(); o.dispose() })
 }
 
-export async function preview(bytes) {
+async function glb(bytes) {
   checkAsset(bytes)
   const manager = new T.LoadingManager()
   manager.setURLModifier(url => {
@@ -31,13 +32,21 @@ export async function preview(bytes) {
     return url
   })
   const {scene:root} = await new GLTFLoader(manager).parseAsync(bytes,'')
+  return root
+}
+
+export async function preview(bytes,name = 'model.glb') {
+  const ext = name.split('.').pop().toLowerCase()
+  const root = ext === 'glb' ? await glb(bytes) : geometry(await readDrawing(bytes,ext))
   const bounds = new T.Box3().setFromObject(root)
   const radius = bounds.getSize(new T.Vector3()).length()/2
   if (!Number.isFinite(radius) || !radius) { release(root); throw Error('无有效几何体') }
   return {
-    root, bounds, dispose:() => release(root),
+    root, bounds, components:root.children.map((child,i) => child.name || '部件 '+(i+1)),
+    expand:expansion(root), dispose:() => release(root),
     pick(ray) {
-      let node = ray.intersectObject(root)[0]?.object
+      ray.params.Line.threshold = .025
+      let node = ray.intersectObjects(root.children.filter(g => g.visible),true)[0]?.object
       const path = []
       while (node && node !== root) {
         if (node.name) path.unshift(node.name)
