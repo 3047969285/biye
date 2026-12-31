@@ -23,19 +23,25 @@ export function landscape(terrain = true, economy = false) {
     add(trees,0x96a386,x,-.118,z,diameter,h*1.38,diameter,random()*6)
   }
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 12; i++) tree(side * (9.9 + random() * 0.26), i * 1.12 - 7 + .16 * random(), 0.66 + random() * 0.77)
+    for (let i = 0; i < 12; i++) tree(side * (10.15 + random() * 2.41), i * 1.08 - 7 + .51 * random(), 1.24 + random() * 1.12)
     for (let i = 0; i < 7; i++) tree(side * (4.4 + i * 0.91), -8.46 + random() * 0.35, 1.12 + random() * 0.63)
+  }
+  if (economy) {
+    // Drop the same alternating stems from geometry, fallback and ground shading.
+    for (let i=trunks.length-1;i>=0;i--) if (i%2) {
+      trunks.splice(i,1)
+      trees.splice(i,1)
+    }
   }
   shrubs(trees, add, random)
   batch(root, blocks, new T.BoxGeometry(), paving())
-  batch(root, trunks, new T.CylinderGeometry(0.65, 1, 1, 6))
+  batch(root,trunks,new T.CylinderGeometry(.65,1,1,6)).name='树干'
   const leaves = canopy()
-  batch(root,trees,grove(3),leaves)
-  const belt = root.children[root.children.length-1]
+  const belt=batch(root,trees,grove(3),leaves)
   belt.name = '近景植被'
   belt.castShadow = false
   siteLighting(root)
-  contact(root,trunks)
+  contact(root)
   woodland(root, random, leaves, economy)
   verge(root, random, economy)
   approach(root)
@@ -53,6 +59,7 @@ function batch(root, rows, geometry, material = new T.MeshStandardMaterial({ rou
   })
   mesh.receiveShadow = mesh.castShadow = true
   root.add(mesh)
+  return mesh
 }
 
 function shrubs(crowns, add, random) {
@@ -72,7 +79,6 @@ function shrubs(crowns, add, random) {
 }
 
 function roadside(blocks, add) {
-  add(blocks, 0x526244, 0, -0.39, -0.8, 21.6, 0.56, 17.3)
   add(blocks, 0x414c54, 0, -0.085, 7.22, 21.64, 0.065, 1.32)
   add(blocks, 0x414c54, 4.66, -0.064, 6.49, 1.52, 0.091, 0.62)
   for (let i = -13; i <= 13; i++) add(blocks, 0xe9e4d1, i * 0.8, -0.048, 7.22, 0.38, 0.009, 0.034)
@@ -111,11 +117,10 @@ function woodland(root, random, leaves, economy) {
       if ((z>9 && Math.abs(x)<10+.37*z && z<26+6*Math.sin(.42*x)) || Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
       const h=(.65+random()*1.58)*(1+.28*Math.sin(x*.53+z*.2))
       const color=[0x435f41,0x435c37,0x385444,0x577047][j%4]
-      rows.push({x,z,h,y:elevation(x,z)-h*.045,w:h*.96,d:h*.96,color,turn:angle})
+      rows.push({x,z,h,y:elevation(x,z)-h*.045,w:h*.96,d:h*.96,color,turn:angle+1.74*j})
     }
   }
-  batch(root,rows,grove(1),leaves)
-  const forest=root.children[root.children.length-1]
+  const forest=batch(root,rows,grove(3),leaves)
   forest.castShadow=forest.receiveShadow=false
   forest.name='远景林带'
 }

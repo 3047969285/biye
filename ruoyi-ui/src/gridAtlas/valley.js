@@ -42,6 +42,7 @@ const horizon = `
 const groundFragment = `
       ${horizon}
       uniform sampler2D groundShade;
+      uniform vec3 sunDir;
       varying vec3 world;
       varying float light;
       uniform sampler2D albedo;
@@ -57,22 +58,23 @@ const groundFragment = `
         float m=.46*sin(p.x*.43+sin(p.y*.54))*cos(p.y*.76+p.x*.18)
           +.36*sin(dot(p,vec2(.18,.39)))+.18*cos(dot(p,vec2(.87,-.55)));
         float grain=(hash(floor(p*19.))-.5)*(1.-smoothstep(.02,.12,px));
-        float grove=(hash(floor(p*4.7+grain))-.5)*(1.-smoothstep(.15,.42,px));
+        float grove=.5*sin(dot(p,vec2(5.28,1.36))+m*3.)*sin(p.y*6.8+m)*(1.-smoothstep(.08,.41,px));
         vec3 meadow=mix(vec3(.064,.094,.022),vec3(.189,.204,.074),.5+.45*m);
         vec3 forest=mix(vec3(.021,.068,.043),vec3(.092,.16,.082),.5+m*.4+grove*.45);
         vec3 land=mix(meadow,forest,.16*smoothstep(14.,27.,d+4.*m));
-        land*=(.54+.78*light)*(1.+.49*grain+.38*grove);
-        vec3 rock=texture2D(albedo,p*.125).rgb;
-        vec3 moss=texture2D(albedo,vec2(p.y,-p.x)*.047).rgb;
-        float variation=dot(mix(rock,moss,.45+.26*m),vec3(.24,.65,.11));
-        land*=mix(1.,clamp(.55+3.5*variation,.54,1.65),ready*(1.-smoothstep(22.,52.,d)));
+        land*=(.54+.78*light)*(1.+.28*grain+.14*grove);
+        vec3 turf=texture2D(albedo,p*.28).rgb;
+        vec3 moss=texture2D(albedo,vec2(p.y,-p.x)*.093).rgb;
+        vec3 variation=mix(turf,moss,.41+.21*m);
+        vec3 mulch=variation*vec3(.65,.94,.51)*(.58+.65*light);
+        land=mix(land,mulch,.58*ready*(1.-smoothstep(16.,40.,d)));
         // Project the photographed meadow onto the ground in station space.
         // At the perimeter converge to the sky ray so no horizon seam opens.
         float edge=smoothstep(42.,92.,d);
         vec3 field=backdrop(mix(vec3(p.x,-1.72,p.y),world-cameraPosition,edge));
         float meadowMix=smoothstep(10.,29.,d+1.3*m)*photoReady;
         meadowMix*=1.-.72*smoothstep(3.,12.,cameraPosition.y);
-        land=mix(land,field*(.92+.11*m+.14*grain),.87*meadowMix);
+        land=mix(land,field*(.97+.095*m+.11*grain),.87*meadowMix);
         float road=abs(p.y-7.22);
         float shoulder=road-.76+.055*m+.05*grain;
         vec3 soil=vec3(.22,.184,.127)*(.95+.4*grain+.13*m);
@@ -80,9 +82,11 @@ const groundFragment = `
         float stripe=1.-smoothstep(.015,.015+px,road);
         vec3 asphalt=vec3(.063,.078,.09)*(1.+.32*grain);
         asphalt+=.41*stripe*step(.5,fract(p.x/.8+.25))*(1.-smoothstep(.05,.24,px));
-        land=mix(asphalt,land,smoothstep(.65,.76+px,road));
+        land=mix(asphalt,land,smoothstep(.65,.76+min(.14,px),road));
         float contact=texture2D(groundShade,p/144.+.5).r;
-        land*=1.-.86*contact;
+        float penumbra=texture2D(groundShade,(p+sunDir.xz*.93)/144.+.5).r;
+        land*=1.-.33*penumbra;
+        land*=1.-.64*contact;
         land=mix(land,vec3(.44,.54,.65),aerial(range)*(1.-.9*meadowMix));
         land=mix(land,field,photoReady*edge);
         gl_FragColor=vec4(land*grade,1.);
@@ -169,28 +173,16 @@ export function canopy() {
     vertexShader:`
       uniform vec3 sunDir;
       ${haze}
-      attribute float distant;
       varying vec2 st;
       varying vec3 tint;
       varying float haze;
       void main(){
         vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
-        vec3 root=instanceMatrix[3].xyz;
-        if (distant>.5) {
-          // Pivot the distant crowns about their centres to avoid thin crosses
-          // from above. At ground level the feet stay anchored to the slope.
-          float height=length(instanceMatrix[1].xyz);
-          vec3 center=root+vec3(0.,.5*height,0.);
-          vec3 eye=normalize(cameraPosition-center);
-          vec3 right=normalize(cross(vec3(0.,1.,0.),eye)+vec3(.00001,0.,0.));
-          vec3 up=cross(eye,right);
-          world=center+right*(uv.x-.5)*length(instanceMatrix[0].xyz)+up*(uv.y-.5)*height;
-        }
         haze=aerial(distance(world,cameraPosition));
         float fir=step(.55,fract(instanceMatrix[3].x*12.35+instanceMatrix[3].z*7.4));
         st=vec2((clamp(uv.x,.005,.995)+fir)*.5,uv.y);
         float light=.45+.6*uv.y+.23*dot(normalize(instanceMatrix[0].xyz),sunDir)*(uv.x-.5);
-        tint=(vec3(.43,.45,.46)+instanceColor)*light;
+        tint=(vec3(.49,.52,.56)+instanceColor)*light;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`

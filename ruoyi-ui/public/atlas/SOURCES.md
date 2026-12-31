@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | alps_field_2048.webp、alps_field_4096.webp | [Alps Field](https://polyhaven.com/a/alps_field)，lone_monk | 站外草甸、山脊与天空的同源全景 |
 | kloppenheim_06.rgb9e5 | [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06) | 旧版上半球 HDR 辐射贴图，保留供旧版使用 |
-| aerial_grass_rock_diff_1k.jpg | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) | 林地和草坡 |
+| aerial_grass_rock_diff_1k.jpg | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) | 旧版林地和草坡 |
 | gravel_road_*_1k.jpg | [Gravel Road](https://polyhaven.com/a/gravel_road) | 站坪与油池碎石 |
 | asphalt_02_*_1k.jpg | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | 检修道路 |
 | concrete_wall_004_*_1k.jpg | [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) | 混凝土围堰、基础与墙面 |
@@ -19,7 +19,7 @@
 
 旧版天空由 [1K HDR 原件](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_1k.hdr) 提取。使用仓库中的 `scripts/pack-sky.mjs` 转换为 WebGL 2 的 RGB9_E5 格式，运行时无需解码 Radiance 数据。
 
-林带使用项目自制的枝叶透明纹理 `treeline.webp`。可在配置了 Playwright 和 Chrome 的开发环境中执行 `node scripts/forest-texture.cjs` 重新生成。草丛、近地起伏和夜间照明由场景代码构建。
+远处林带和近景加载失败时的替代模型使用项目自制的枝叶透明纹理 `treeline.webp`。可在配置了 Playwright 和 Chrome 的开发环境中执行 `node scripts/forest-texture.cjs` 重新生成。草丛、近地起伏和夜间照明由场景代码构建。
 
 ## 实景灌木与设备表面
 
@@ -40,3 +40,13 @@
 改动包括网格化、坐标与单位转换、重新着色、命名、复制和组合。背板、按钮安装板、导轨及整体布置为项目自制示例。微型断路器为作者独立绘制的外形近似模型。商标归原权利人所有，原作者和制造商未对本项目背书。模型用于交互展示，不能作为接线、检修、选型或制造图纸。
 
 重新生成时，将上述三个文件按表中名称放在同一目录，加入 Shrub 02 的 `shrub_02.gltf` 和 `shrub_02.bin`，在 ruoyi-ui 下执行 `node scripts/field-models.mjs <输入目录>`。运行时直接读取打包的 GLB，不联网获取 CAD 文件。
+
+## 第一人称巡检的近景植被
+
+下列素材由 Poly Haven 以 [CC0](https://polyhaven.com/license) 提供。站外植被为通用场景布置，不能用于辨认场站所在地。
+
+- [Tree Small 02](https://polyhaven.com/a/tree_small_02) 的枝干经过焊接和减面。将叶片按原始坐标、法线方向分组，保留每组的深度，烘焙至 `crown.webp`。叶片在世界坐标中保持固定，转头时不朝向相机旋转。
+- [Grass Bermuda 01](https://polyhaven.com/a/grass_bermuda_01) 选取五簇草叶，按原有 UV 从颜色贴图提取覆盖范围，生成 `bermuda.webp`。枝干、叶簇和草簇打包为 `verge.glb`。
+- [Leafy Grass](https://polyhaven.com/a/leafy_grass) 的 1K Diffuse JPG 转为 `leafy_grass.webp`（WebP 质量 86），用于路肩草地。远处使用原有山谷全景。
+
+重新烘焙需要 Node.js、项目自带的 three 和离线工具 sharp 0.35.6、meshoptimizer 0.23.0。将上述树和草的 1K glTF 原件（各自的 .gltf 和 .bin）、tree_small_02_leaves_diff_1k.jpg、grass_bermuda_01_diff_1k.jpg 放到同一输入目录。在 ruoyi-ui 下运行 `node scripts/bake-verge.cjs <输入目录>`。离线工具可通过 NODE_PATH 指定，站点运行和常规构建均无需安装。

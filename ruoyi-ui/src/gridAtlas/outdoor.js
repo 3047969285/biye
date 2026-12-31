@@ -1,3 +1,4 @@
+import { loadVerge } from './verge'
 import { loadSteel, loadDetails, surfaceImage } from './siteAssets'
 import { idle } from './idle'
 import * as T from 'three'
@@ -11,6 +12,7 @@ export function outdoor(view) {
   const assets = view.assets = []
   const base = process.env.BASE_URL + 'atlas/'
   const garden = view.garden
+  loadVerge(view,garden)
   const queue = []
   function upload() {
     if (view.stopped) return
@@ -46,7 +48,7 @@ export function outdoor(view) {
     texture.colorSpace = T.SRGBColorSpace
     attach(texture,garden.getObjectByName('远景林带').material.uniforms,'leaves')
   })
-  tile('aerial_grass_rock_diff_1k.jpg', garden.getObjectByName('山谷地形').material.uniforms)
+  tile('leafy_grass.webp', garden.getObjectByName('山谷地形').material.uniforms)
   loadPaving(view,tile,loadSteel(view,attach),garden)
   const sky=garden.getObjectByName('自然天光').material.uniforms
   function loadPanorama(width) {

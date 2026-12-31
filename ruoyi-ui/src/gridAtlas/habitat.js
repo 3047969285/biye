@@ -2,7 +2,7 @@ import * as T from 'three'
 import { bays } from './routes'
 
 // Soft ground contact under equipment, independent of the directional light's shadow map.
-export function contact(root, trees) {
+export function contact(root) {
   const pads = [[7.01,-3.45,4.2,5.6],[7,1.13,4.2,2.7],[7,3.55,4.2,2.7],[-7.96,-2.3,1.9,3]]
   for (const x of bays) pads.push([x,2.55,5.2,4.3],[x,-3,4.4,2],[x,-1.27,4.4,1.5])
   for (const x of [-5.6,-1,3.6]) for (const z of [-4.19,.28]) pads.push([x,z,1.26,1.18])
@@ -12,12 +12,11 @@ export function contact(root, trees) {
       void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec2 v;
       void main(){vec2 q=v*v;float r=dot(q,q);gl_FragColor=vec4(.015,.037,.05,.54*(1.-smoothstep(.04,1.,r)));}`
-  }), pads.length + trees.length)
+  }), pads.length)
   const m = new T.Matrix4()
   const add = (i,x,h,z,w,d) => shade.setMatrixAt(i,m.makeRotationX(-Math.PI/2)
     .scale(new T.Vector3(w,d,1)).setPosition(x,h,z))
   pads.forEach(([x,z,w,d],i) => add(i,x,.004,z,w,d))
-  trees.forEach(({x,z,h},i) => add(i+pads.length,x,-.105,z,h*2.35,h*2.35))
   root.add(shade)
 }
 
@@ -58,7 +57,6 @@ export function grove(count) {
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  geometry.setAttribute('distant',new T.Float32BufferAttribute(new Float32Array(vertices.length/3).fill(count===1 ? 1 : 0),1))
   return geometry
 }
 
@@ -77,15 +75,15 @@ export function verge(root, random, economy = false) {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.computeVertexNormals()
   const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  const grass = new T.InstancedMesh(geometry,material,economy ? 1600 : 4800)
+  const grass = new T.InstancedMesh(geometry,material,economy ? 420 : 1200)
   const matrix = new T.Matrix4(), scale = new T.Vector3(), tint = new T.Color()
   for (let i=0;i<grass.count;i++) {
     const side = i%3===0
     const x = side ? (i%2 ? -1 : 1)*(9.44+random()*3.75) : random()*21-10.5
-    const z = side ? random()*13-7 : 8.06+random()**2*3.7
+    const z = side ? random()*13-7 : 8.06+random()**1.9*(4.98+1.25*Math.sin(x*.92))
     const mass = .5+.24*Math.sin(4*x+z)+.23*Math.cos(9*z-x)
-    const h = .028+(.032+.085*mass)*random()
-    matrix.makeRotationY(random()*6.28).scale(scale.set(h,h,h)).setPosition(x,-.131,z)
+    const h = (.058+(.043+.142*mass)*random())*(1-.56*Math.min(1,Math.max(0,z-9)/4.6))
+    matrix.makeRotationY(random()*6.28).scale(scale.set(h,h,h)).setPosition(x,-.124,z)
     grass.setMatrixAt(i,matrix)
     grass.setColorAt(i,tint.setHSL(.16+mass*.074,.29,.27+random()*.18))
   }

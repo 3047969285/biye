@@ -791,3 +791,40 @@ test('直接进站和预加载共用天际线贴图，林下阴影与树根对�
     assert.ok(released)
   }
 })
+
+test('实景植被和树根共用世界坐标，昼夜变换只影响光照', {skip:!registerHooks},async t=>{
+  resolveScene(t)
+  const { readFileSync }=require('node:fs')
+  const { join }=require('node:path')
+  const { Texture }=require('three')
+  const { preview }=require('../src/gridAtlas/assetPreview.js')
+  const { landscape }=require('../src/gridAtlas/landscape.js')
+  const { plantVerge }=require('../src/gridAtlas/verge.js')
+  const bytes=readFileSync(join(__dirname,'../public/atlas/verge.glb'))
+  for (const economy of [false,true]) {
+    const scene=landscape(true,economy)
+    const asset=await preview(Uint8Array.from(bytes).buffer)
+    plantVerge(scene,asset.root,new Texture(),new Texture())
+    const wood=scene.getObjectByName('实景枝干')
+    const leaves=scene.getObjectByName('实景树冠')
+    const grass=scene.getObjectByName('实景草簇')
+    const fallback=scene.getObjectByName('近景植被')
+    const sky=scene.getObjectByName('自然天光').material.uniforms
+    assert.equal(fallback.visible,false)
+    assert.equal(scene.getObjectByName('路肩草丛').visible,false)
+    assert.deepEqual(wood.instanceMatrix.array,leaves.instanceMatrix.array)
+    assert.equal(wood.count,scene.getObjectByName('树干').count)
+    assert.equal(grass.count,scene.getObjectByName('路肩草丛').count)
+    for (let i=0;i<wood.count;i++) {
+      const k=i*16
+      assert.deepEqual(wood.instanceMatrix.array.slice(i*16+12,i*16+15),fallback.instanceMatrix.array.slice(k+12,k+15))
+    }
+    for (const mesh of [leaves,grass]) {
+      assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
+      assert.equal(mesh.material.uniforms.grade,sky.grade)
+      assert.equal(mesh.material.uniforms.sunDir,sky.sunDir)
+      assert.ok(mesh.geometry.attributes.uv && mesh.geometry.attributes.color)
+    }
+    asset.dispose()
+  }
+})

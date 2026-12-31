@@ -103,7 +103,7 @@ export function loadDetails(view,garden) {
 }
 
 function plantBorder(garden,root,map,alphaMap,economy) {
-  const material=new T.MeshLambertMaterial({map,alphaMap,side:T.DoubleSide,alphaTest:.48})
+  const material=new T.MeshLambertMaterial({map,alphaMap,side:T.DoubleSide,alphaTest:.56,emissiveMap:map,emissive:0x696d59})
   const pose=new T.Object3D()
   root.children.forEach((source,index)=>{
     source.material.dispose()
@@ -112,7 +112,7 @@ function plantBorder(garden,root,map,alphaMap,economy) {
     mesh.name='实景灌木'
     const side=index ? 1 : -1
     for (let i=0;i<count;i++) {
-      const h=.86+.55*Math.sin(i*4+index)**2
+      const h=.41+.29*Math.sin(i*4+index)**2
       pose.position.set(side*(9.5+.24*Math.sin(i*13)),-.15,-5.5+i*11/(count-1))
       pose.rotation.y=i*2.4+side
       pose.scale.setScalar(h)
@@ -127,14 +127,14 @@ function plantBorder(garden,root,map,alphaMap,economy) {
 
 // Decode outside the render loop. At half resolution a 1K RGBA map uses a
 // quarter of the texture storage, with its mip chain reduced proportionally.
-export async function surfaceImage(view,name,flip=true) {
+export async function surfaceImage(view,name,flip=true,width=512) {
   const url = base+name
   if (view.ratio<1 && typeof createImageBitmap==='function') {
     try {
       const response=await fetch(url)
       if (!response.ok) throw Error('贴图不可用')
       const bitmap=await createImageBitmap(await response.blob(),{
-        resizeWidth:512,resizeHeight:512,resizeQuality:'medium',
+        resizeWidth:width,resizeHeight:width,resizeQuality:'medium',
         imageOrientation:flip ? 'flipY' : 'none',premultiplyAlpha:'none',colorSpaceConversion:'none'
       })
       const texture=new T.Texture(bitmap)
