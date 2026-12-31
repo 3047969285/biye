@@ -5,7 +5,7 @@ import { bays, phases, wires } from './routes'
 import { reduced } from './motion'
 
 // Distance coordinates keep the pulses continuous across successive spans.
-function conductor(x) {
+export function conductor(x) {
   const tubes = []
   for (const p of phases) {
     let distance = 0
@@ -45,7 +45,7 @@ export function flow(view) {
           gl_FragColor=vec4(mix(vec3(.33,.39,.48),live,energized),1.);
         }`
     })
-    const mesh = new T.Mesh(conductor(x), material)
+    const mesh = new T.Mesh(view.lines?.[i] || conductor(x), material)
     view.scene.add(mesh)
     return mesh
   })
@@ -65,7 +65,7 @@ export function flow(view) {
   view.restore = () => {
     for (const mesh of circuits) {
       view.scene.remove(mesh)
-      mesh.geometry.dispose()
+      if (!view.lines) mesh.geometry.dispose()
       mesh.material.dispose()
     }
     devices.restore()

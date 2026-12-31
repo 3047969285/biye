@@ -1,7 +1,7 @@
 import { idle } from './idle'
 import { batchGroup } from './yardBatch'
 import * as T from 'three'
-import { assembly } from './kit'
+import { assembly, compactParts } from './kit'
 import { grounds } from './grounds'
 import { bays, phases, tower as incoming } from './routes'
 import { transformer } from './transformer'
@@ -83,7 +83,7 @@ function articulated(type, x, y, z, scale) {
 }
 
 function* buildYard() {
-  const root = assembly(grounds, true)
+  const root = yield* compactParts(grounds)
   yield
   const rows = new Map()
   for (const [type, x, z, scale, y] of layout) {
@@ -100,7 +100,7 @@ function* buildYard() {
     yield
   }
   for (const group of root.children) {
-    batchGroup(group)
+    yield* batchGroup(group)
     yield
   }
   return root
@@ -119,7 +119,7 @@ export function prepareYard(ready) {
     if (result?.done) ready?.(result.value)
     else task = idle(step, 24)
   }
-  task = idle(step)
+  task = idle(step, 24)
   return {
     cancel() { task?.() },
     take() {

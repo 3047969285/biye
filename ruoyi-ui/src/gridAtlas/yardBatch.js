@@ -21,7 +21,13 @@ function gravel(material) {
        vec2 bay = vec2(abs(abs(yardUv.x+1.)-2.3),yardUv.y);
        vec2 pad = max(abs(bay-vec2(0.,2.55))-vec2(1.845,1.38),0.);
        vec2 wall = max(abs(yardUv-vec2(7.01,-3.45))-vec2(1.4,2.065),0.);
-       float occlusion = smoothstep(0.,.32,min(length(pad),length(wall)));
+       vec2 aisle = max(abs(bay-vec2(0.,-3.))-vec2(1.55,.645),0.);
+       vec2 switchBase = max(abs(bay-vec2(0.,-1.27))-vec2(1.55,.335),0.);
+       float edge = min(min(length(pad),length(wall)),min(length(aisle),length(switchBase)));
+       float occlusion = smoothstep(0.,.32,edge);
+       float lane = abs(abs(yardUv.x+.795)-5.455);
+       float tire = 1.-smoothstep(.035,.16,abs(lane-.39));
+       diffuseColor.rgb *= 1.-.14*tire*(.75+.25*variation);
        diffuseColor.rgb *= (.85 + variation*.062 + (grain - .5) * .72 * amount) * mix(.51,1.,occlusion);`
       )
   }
@@ -41,7 +47,9 @@ function collect(mesh, batches) {
   for (let i = 0; i < colors.length; i += 3) material.color.toArray(colors, i)
   for (let i = 0; i < mesh.count; i++) {
     mesh.getMatrixAt(i, transform)
-    const copy = geometry.clone().applyMatrix4(transform)
+    const copy = new T.BufferGeometry().copy(geometry)
+    copy.boundingBox = copy.boundingSphere = null
+    copy.applyMatrix4(transform)
     copy.setAttribute('color', new T.BufferAttribute(colors, 3))
     batches.get(key).push(copy)
   }
@@ -50,10 +58,12 @@ function collect(mesh, batches) {
 }
 
 // 在单个设备内合批，点击仍能定位到原来的设备。高重复数的构件保留实例化。
-export function batchGroup(group) {
+export function* batchGroup(group) {
     const type = group.userData.type
     const batches = new Map()
+    let count = 0
     for (const child of [...group.children]) {
+      if (++count % 12 === 0) yield
       if (child.isInstancedMesh) collect(child, batches)
       else if (!['操动机构与连杆', '隔离刀闸', '动静触头与喷口'].includes(child.name)) {
         for (const mesh of [...child.children]) collect(mesh, batches)
@@ -64,7 +74,10 @@ export function batchGroup(group) {
       const finish = {vertexColors:true,metalness,roughness}
       const material = glaze ? new T.MeshPhysicalMaterial({...finish,clearcoat:glaze,clearcoatRoughness:.15})
         : new T.MeshStandardMaterial(finish)
+      yield
       const merged = mergeGeometries(copies)
+      merged.computeBoundingBox()
+      merged.boundingSphere = merged.boundingBox.getBoundingSphere(new T.Sphere())
       copies.forEach((copy) => copy.dispose())
       const mesh = new T.Mesh(merged, material)
       mesh.name = type || group.name

@@ -394,3 +394,45 @@ test('开场隐藏和显示通知同批送达时，画布继续绘制', {skip: !
   assert.equal(frames,1)
   view.stop()
 })
+
+test('分批构建场地保留同步版的构件、矩阵、材质和拾取顺序', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { compactParts, assembly } = require('../src/gridAtlas/kit.js')
+  const { grounds } = require('../src/gridAtlas/grounds.js')
+  const parts = compactParts(grounds)
+  let item = parts.next(), slices = 0
+  while (!item.done) {
+    slices++
+    item = parts.next()
+  }
+  const expected = assembly(grounds, true)
+  const labels = root => root.children.flatMap(group => group.children.map(mesh => mesh.name))
+  assert.ok(slices > 1)
+  assert.deepEqual(labels(item.value), labels(expected))
+  assert.deepEqual(state(item.value), state(expected))
+})
+
+test('场站重入复用潮流几何，退出仿真只释放临时材质', {skip: !registerHooks}, t => {
+  resolveScene(t)
+  const T = require('three')
+  const { flow, conductor } = require('../src/gridAtlas/flow.js')
+  const { bays } = require('../src/gridAtlas/routes.js')
+  const { yard } = require('../src/gridAtlas/yard.js')
+  const old = global.window
+  global.window = {matchMedia: () => ({matches:false})}
+  t.after(() => { global.window = old })
+  const view = {root:yard(), scene:new T.Scene(), lines:bays.map(conductor), invalidate() {}}
+  let disposed = 0
+  for (const line of view.lines) line.addEventListener('dispose', () => disposed++)
+  for (let i=0; i<4; i++) {
+    const advance = flow(view)
+    advance(.1)
+    assert.equal(view.scene.children.length, bays.length)
+    view.scene.children.forEach((mesh,j) => assert.equal(mesh.geometry,view.lines[j]))
+    view.restore()
+    assert.equal(view.scene.children.length, 0)
+    assert.equal(disposed, 0)
+  }
+  view.lines.forEach(line => line.dispose())
+  assert.equal(disposed,bays.length)
+})

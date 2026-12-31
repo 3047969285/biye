@@ -5,6 +5,15 @@ const cement = 0xa9acaa
 const yellow = 0xf0b739
 
 function containment({ box, cyl }, x) {
+  // Recessed oil pit grating with crossbars and hex fasteners.
+  for (const side of [-1,1]) {
+    const a = x + side * 1.49
+    for (const offset of [-.19,.19]) box(iron,[a+offset,.297,2.55],[.025,.027,2.68])
+    for (const z of [1.68,2.55,3.42]) {
+      box(iron,[a,.31,z],[.38,.027,.04])
+      for (const d of [-.15,.15]) cyl(silver,[a+d,.336,z],.018,.025,undefined,.018,6)
+    }
+  }
   // 两台主变各自的围堰、排油格栅、检修踏板和接地扁钢。
   for (const side of [-1, 1]) {
     box(cement, [x + side * 1.86, 0.185, 2.55], [0.1, 0.37, 2.93])
@@ -44,11 +53,11 @@ function services({ box, cyl }) {
     for (let i = 0; i < 30; i++) box(cement, [x, 0.105, -1.31 + i * 0.2], [0.15, 0.016, 0.185])
   }
   for (const z of [-5.12, -3.76, -3.2, -1.84]) box(iron, [7.03, 2.067, z], [2.35, 0.284, 0.058])
-  for (const x of [5.69, 8.33]) {
-    cyl(silver, [x, 0.87, -1.34], 0.036, 1.76)
-    for (const y of [0.32, 1.43]) cyl(iron, [x, y, -1.34], 0.044, 0.044)
+  // A pair of handrails following the front steps, clear of the entrance.
+  for (const x of [6.42, 7.6]) {
+    for (let i = 0; i < 3; i++) cyl(silver, [x, .36 + .115*i, -.76 - .22*i], .018, .48)
+    box(silver, [x,.715,-.98], [.038,.038,.57], 0, [.482,0,0])
   }
-  box(blue, [7.01, 1.32, -1.18], [1.19, 0.072, 0.49])
   for (const x of [6.84, 7.18]) box(0x346485, [x, 0.84, -1.317], [0.278, 0.48, 0.026])
   for (const z of [-4.57, -3.4, -2.23]) {
     box(ice, [5.48, 0.33, z], [0.26, 0.52, 0.84])

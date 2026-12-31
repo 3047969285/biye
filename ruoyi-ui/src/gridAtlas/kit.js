@@ -117,14 +117,31 @@ export function prepareAssembly(build) {
 }
 
 function finishPart(group) {
-  group.userData.batches.forEach(({ source, material, label, transforms }) => {
-    const geometry = source.shape || (source.shape = source.factory())
-    const mesh = new T.InstancedMesh(geometry, material, transforms.length)
-    transforms.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
-    mesh.name = label || group.name
-    mesh.computeBoundingBox()
-    mesh.computeBoundingSphere()
-    group.add(mesh)
-  })
+  for (const batch of group.userData.batches.values()) instantiate(group, batch)
   delete group.userData.batches
+}
+
+// Resolve repeated shapes in bounded batches even for the large civil works group.
+export function* compactParts(build) {
+  const root = plan(build, true, true)
+  yield
+  let count = 0
+  for (const group of root.children) {
+    for (const batch of group.userData.batches.values()) {
+      instantiate(group, batch)
+      if (++count % 12 === 0) yield
+    }
+    delete group.userData.batches
+  }
+  return root
+}
+
+function instantiate(group, { source, material, label, transforms }) {
+  const geometry = source.shape || (source.shape = source.factory())
+  const mesh = new T.InstancedMesh(geometry, material, transforms.length)
+  transforms.forEach((matrix, i) => mesh.setMatrixAt(i, matrix))
+  mesh.name = label || group.name
+  mesh.computeBoundingBox()
+  mesh.computeBoundingSphere()
+  group.add(mesh)
 }

@@ -164,7 +164,9 @@ async function test(width, height, cpu, seconds) {
     await p.waitForTimeout(3500)
     await check('live')
     if (process.env.ATLAS_SHOTS) await p.screenshot({ path: process.env.ATLAS_SHOTS + width + '.png' })
-    if (seconds) await soak(p, c, tap, check, seconds)
+    if (seconds && process.env.ATLAS_MONITOR === '1') {
+      await require('./station-endurance.cjs').endurance(p, c, tap, check, seconds)
+    } else if (seconds) await soak(p, c, tap, check, seconds)
   } finally {
     await b.close()
   }

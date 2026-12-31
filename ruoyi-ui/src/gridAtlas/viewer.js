@@ -42,7 +42,7 @@ function lighting(renderer, scene) {
   scene.environmentIntensity = 0.59
   const key = new T.DirectionalLight(0xffe2bc, 2.16)
   const fill = new T.HemisphereLight(0xcbeaff, 0x18273b, 0.47)
-  const rim = new T.DirectionalLight(0x9cd6ff, 1.91)
+  const rim = new T.DirectionalLight(0xbad9f3, 1.63)
   rim.position.set(-4, 3, -4)
   key.position.set(-5, 10, 6)
   key.shadow.mapSize.set(1536, 1536)
@@ -84,19 +84,27 @@ function createSurface(canvas, choose) {
       view.warm?.cancel()
       view.next?.cancel()
       view.cancelUpload?.()
-      if (view.prepared) release(view.prepared)
-      if (view.saved) release(view.saved.root)
-      if (view.ground) release(view.ground)
       view.stopped = true
       view.stop()
-      key.shadow.dispose()
       controls.dispose()
-      if (view.garden) release(view.garden)
-      if (view.root) release(view.root)
-      env.dispose()
-      renderer.dispose()
+      if (view.linking) view.linking.then(() => releaseSurface(view, env))
+      else releaseSurface(view, env)
     }
   }
+}
+
+function releaseSurface(view, env) {
+  const { key, renderer } = view
+  if (view.prepared) release(view.prepared)
+  if (view.compiling) release(view.compiling)
+  if (view.saved) release(view.saved.root)
+  view.lines?.forEach(line => line.dispose())
+  if (view.ground) release(view.ground)
+  key.shadow.dispose()
+  if (view.garden) release(view.garden)
+  if (view.root) release(view.root)
+  env.dispose()
+  renderer.dispose()
 }
 
 function preloading(view) {
@@ -224,8 +232,8 @@ function replaceModel(view, type, key) {
     view.ground = null
     scene.add(view.garden)
   }
-  key.position.set(...(view.yard ? [-8, 10, 5] : [-5, 10, 6]))
-  scene.environmentIntensity = view.yard ? .43 : .59
+  key.position.set(...(view.yard ? [-9, 8, 4] : [-5, 10, 6]))
+  scene.environmentIntensity = view.yard ? .49 : .59
   key.intensity = view.yard ? 2.75 : 2.16
   scene.add(view.root)
   view.arriving = view.yard

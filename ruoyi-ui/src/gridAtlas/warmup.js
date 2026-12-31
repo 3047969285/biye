@@ -1,3 +1,5 @@
+import { conductor } from './flow'
+import { bays } from './routes'
 import { idle } from './idle'
 import * as T from 'three'
 import { landscape } from './landscape'
@@ -34,21 +36,41 @@ function upload(view) {
 export function prepare(view) {
   if (view.stopped || view.yard || view.prepared || view.warm) return
   view.warm = prepareYard(root => {
-    view.prepared = root
+    view.compiling = root
+    view.lines = []
     view.ground = landscape()
     root.traverse(m => {
       if (!m.isMesh) return
       m.castShadow = m.receiveShadow = true
-      if (m.isInstancedMesh) m.computeBoundingBox()
-      else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
+      if (m.isInstancedMesh) {
+        if (!m.boundingBox) m.computeBoundingBox()
+      } else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
     })
-    if (view.enter) {
-      view.cancelUpload = idle(() => view.enter?.(), 24)
-      return
-    }
     const { renderer, camera, scene } = view
-    renderer.compile(root,camera,scene)
-    renderer.compile(view.ground,camera,scene)
-    view.cancelUpload = idle(() => upload(view),350)
+    // Overlap the GPU linker with CPU work. Three polls program state until
+    // linking completes, so disposal must also wait for these two promises.
+    view.linking = Promise.allSettled([
+      renderer.compileAsync(root, camera, scene),
+      renderer.compileAsync(view.ground, camera, scene)
+    ])
+    view.cancelUpload = idle(() => stage(view), 24)
+  })
+}
+
+function stage(view) {
+  view.lines.push(conductor(bays[view.lines.length]))
+  if (view.lines.length < bays.length) {
+    view.cancelUpload = idle(() => stage(view), 24)
+    return
+  }
+  view.linking.then(() => {
+    if (view.stopped) return
+    view.linking = null
+    view.prepared = view.compiling
+    view.compiling = null
+    view.cancelUpload = idle(() => {
+      upload(view)
+      if (view.enter) view.cancelUpload = idle(() => view.enter?.(), 24)
+    }, view.enter ? 24 : 350)
   })
 }
