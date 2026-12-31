@@ -1,3 +1,4 @@
+import { shrubWind } from './breeze'
 import * as T from 'three'
 import { idle } from './idle'
 
@@ -104,6 +105,7 @@ export function loadDetails(view,garden) {
 
 function plantBorder(garden,root,map,alphaMap,economy) {
   const material=new T.MeshLambertMaterial({map,alphaMap,side:T.DoubleSide,alphaTest:.56,emissiveMap:map,emissive:0x696d59})
+  shrubWind(material,garden.userData.wind)
   const pose=new T.Object3D()
   root.children.forEach((source,index)=>{
     source.material.dispose()

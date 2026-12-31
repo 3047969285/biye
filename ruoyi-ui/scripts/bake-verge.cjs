@@ -164,6 +164,7 @@ async function grass() {
 async function main() {
   await MeshoptSimplifier.ready
   const tree=source('tree_small_02')
+  if (process.argv.includes("--forest-only")) return require("./forest-atlas.cjs")(tree,input,output)
   timber(tree)
   await foliage(tree)
   await grass()

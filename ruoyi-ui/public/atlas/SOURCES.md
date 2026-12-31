@@ -19,7 +19,7 @@
 
 旧版天空由 [1K HDR 原件](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_1k.hdr) 提取。使用仓库中的 `scripts/pack-sky.mjs` 转换为 WebGL 2 的 RGB9_E5 格式，运行时无需解码 Radiance 数据。
 
-远处林带和近景加载失败时的替代模型使用项目自制的枝叶透明纹理 `treeline.webp`。可在配置了 Playwright 和 Chrome 的开发环境中执行 `node scripts/forest-texture.cjs` 重新生成。草丛、近地起伏和夜间照明由场景代码构建。
+中远处林带与近景回退使用 `woodland.webp`，来源与下方近景模型相同。四个方向的叶片与枝干从 Tree Small 02 原始几何离线投影，按树根位置固定朝向。运行时根据世界坐标模拟阵风，草尖和叶簇位移随高度变化。风向与风力为演示效果，未接入现场风速仪。
 
 ## 实景灌木与设备表面
 
@@ -50,3 +50,5 @@
 - [Leafy Grass](https://polyhaven.com/a/leafy_grass) 的 1K Diffuse JPG 转为 `leafy_grass.webp`（WebP 质量 86），用于路肩草地。远处使用原有山谷全景。
 
 重新烘焙需要 Node.js、项目自带的 three 和离线工具 sharp 0.35.6、meshoptimizer 0.23.0。将上述树和草的 1K glTF 原件（各自的 .gltf 和 .bin）、tree_small_02_leaves_diff_1k.jpg、grass_bermuda_01_diff_1k.jpg 放到同一输入目录。在 ruoyi-ui 下运行 `node scripts/bake-verge.cjs <输入目录>`。离线工具可通过 NODE_PATH 指定，站点运行和常规构建均无需安装。
+
+要单独生成林带图集，在同一环境执行 `node scripts/bake-verge.cjs <输入目录> --forest-only`。草甸使用程序生成的草叶几何，沿地形布置，不需要额外贴图。

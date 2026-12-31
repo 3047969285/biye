@@ -23,7 +23,8 @@ export function bindRoad(view) {
   const { canvas, camera, controls } = view
   const unbind = keyboard(view)
   let drag
-  const direction = new T.Vector3()
+  const direction = new T.Spherical()
+  const current = new T.Spherical()
   const aim = new T.Vector3()
   const down = e => {
     if (!view.road || view.tween || !e.isPrimary || e.button !== 0) return
@@ -38,14 +39,21 @@ export function bindRoad(view) {
     if (Math.hypot(dx,dy) <= 5) return
     const {radius,phi,theta} = drag.angles
     const k = 1.35 / canvas.clientHeight
-    direction.setFromSphericalCoords(radius,T.MathUtils.clamp(phi-dy*k,.57,2.48),theta+dx*k)
+    direction.set(radius,T.MathUtils.clamp(phi-dy*k,.57,2.48),theta+dx*k)
     view.turning = true
     view.invalidate()
   }
   view.look = (dt,instant) => {
     aim.copy(controls.target).sub(camera.position)
-    const finish = instant || aim.distanceToSquared(direction)<1e-6
-    aim.lerp(direction,finish ? 1 : 1-Math.exp(-dt/32)).setLength(direction.length())
+    // Interpolate angles through the ±π seam. A straight chord can collapse
+    // to zero on a rapid half-turn and pitch the camera toward the ground.
+    current.setFromVector3(aim)
+    const delta=direction.theta-current.theta
+    const yaw=Math.atan2(Math.sin(delta),Math.cos(delta))
+    const pitch=direction.phi-current.phi
+    const finish=instant || Math.max(Math.abs(yaw),Math.abs(pitch))<.0002
+    const mix=finish ? 1 : 1-Math.exp(-dt/32)
+    aim.setFromSphericalCoords(direction.radius,current.phi+pitch*mix,current.theta+yaw*mix)
     controls.target.copy(camera.position).add(aim)
     view.turning = !finish
   }

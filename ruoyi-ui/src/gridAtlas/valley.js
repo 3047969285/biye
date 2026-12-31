@@ -1,3 +1,4 @@
+import { breeze } from './breeze'
 import * as T from 'three'
 import { sun } from './daylight'
 
@@ -41,6 +42,7 @@ const horizon = `
 
 const groundFragment = `
       ${horizon}
+      ${breeze}
       uniform sampler2D groundShade;
       uniform vec3 sunDir;
       varying vec3 world;
@@ -58,7 +60,7 @@ const groundFragment = `
         float m=.46*sin(p.x*.43+sin(p.y*.54))*cos(p.y*.76+p.x*.18)
           +.36*sin(dot(p,vec2(.18,.39)))+.18*cos(dot(p,vec2(.87,-.55)));
         float grain=(hash(floor(p*19.))-.5)*(1.-smoothstep(.02,.12,px));
-        float grove=.5*sin(dot(p,vec2(5.28,1.36))+m*3.)*sin(p.y*6.8+m)*(1.-smoothstep(.08,.41,px));
+        float grove=(texture2D(albedo,p*.026).g-.2)*ready;
         vec3 meadow=mix(vec3(.064,.094,.022),vec3(.189,.204,.074),.5+.45*m);
         vec3 forest=mix(vec3(.021,.068,.043),vec3(.092,.16,.082),.5+m*.4+grove*.45);
         vec3 land=mix(meadow,forest,.16*smoothstep(14.,27.,d+4.*m));
@@ -75,6 +77,10 @@ const groundFragment = `
         float meadowMix=smoothstep(10.,29.,d+1.3*m)*photoReady;
         meadowMix*=1.-.72*smoothstep(3.,12.,cameraPosition.y);
         land=mix(land,field*(.97+.095*m+.11*grain),.87*meadowMix);
+        // Keep the albedo fixed; passing gusts change blade highlights only.
+        float sweep=gust(p)*smoothstep(0.,.8,windTime)*(1.-smoothstep(28.,54.,d));
+        float tuftMix=dot(variation,vec3(.9,1.7,.4))-.5;
+        land*=1.+.13*tuftMix+.13*grove+.21*grain+.13*sweep;
         float road=abs(p.y-7.22);
         float shoulder=road-.76+.055*m+.05*grain;
         vec3 soil=vec3(.22,.184,.127)*(.95+.4*grain+.13*m);
@@ -158,7 +164,7 @@ function atmosphere(shared) {
 }
 
 export function valley(root,economy = false) {
-  const shared={panorama:{value:null},photoReady:{value:0},cloud:{value:0}}
+  const shared={windTime:root.userData.wind,panorama:{value:null},photoReady:{value:0},cloud:{value:0}}
   const shade=forestShade(root,economy ? 512 : 1024)
   const ground=hills(economy,shared,shade)
   ground.material.addEventListener('dispose',()=>shade.dispose())
@@ -166,28 +172,34 @@ export function valley(root,economy = false) {
 }
 
 // Apply the same distance haze as the hillside and soften the tree line at its base.
-export function canopy() {
+export function canopy(windTime) {
   return new T.ShaderMaterial({
     side:T.DoubleSide,
-    uniforms:{sunDir:{value:sun.clone()},grade:{value:new T.Color(0xffffff)},leaves:{value:null},ready:{value:0}},
+    uniforms:{windTime,sunDir:{value:sun.clone()},grade:{value:new T.Color(0xffffff)},leaves:{value:null},ready:{value:0}},
     vertexShader:`
       uniform vec3 sunDir;
       ${haze}
+      ${breeze}
       varying vec2 st;
+      varying float tip;
       varying vec3 tint;
       varying float haze;
       void main(){
         vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
+        vec3 root=instanceMatrix[3].xyz;
+        tip=uv.y;
+        world=bend(world,root,tip*tip,.046*instanceMatrix[1].y,.25);
         haze=aerial(distance(world,cameraPosition));
-        float fir=step(.55,fract(instanceMatrix[3].x*12.35+instanceMatrix[3].z*7.4));
-        st=vec2((clamp(uv.x,.005,.995)+fir)*.5,uv.y);
-        float light=.45+.6*uv.y+.23*dot(normalize(instanceMatrix[0].xyz),sunDir)*(uv.x-.5);
+        float variant=floor(4.*fract(root.x*12.35+root.z*7.4));
+        st=(clamp(uv,.006,.994)+vec2(mod(variant,2.),floor(variant*.5)))*.5;
+        float light=.54+.63*tip+.22*dot(normalize(instanceMatrix[0].xyz),sunDir)*(uv.x-.5);
         tint=(vec3(.49,.52,.56)+instanceColor)*light;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`
       uniform vec3 grade;
       uniform sampler2D leaves;
+      varying float tip;
       uniform float ready;
       varying vec2 st;
       varying vec3 tint;
@@ -195,7 +207,7 @@ export function canopy() {
       void main(){
         vec4 texel=texture2D(leaves,st);
         if(ready<.5 || texel.a<.39) discard;
-        float fringe=smoothstep(.48,.95,st.y);
+        float fringe=smoothstep(.48,.95,tip);
         vec3 color=texel.rgb*tint*mix(.46,1.,texel.a);
         color*=mix(vec3(.65,.73,.77),vec3(1.23,1.14,.91),fringe);
         color=mix(color,vec3(dot(color,vec3(.21,.72,.07))),.24);

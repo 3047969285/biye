@@ -1,3 +1,4 @@
+import { breeze } from './breeze'
 import * as T from 'three'
 import { localModel, surfaceImage } from './siteAssets'
 import { idle } from './idle'
@@ -7,8 +8,9 @@ import { idle } from './idle'
 function vegetation(sky, map, blade) {
   return new T.ShaderMaterial({
     side:T.DoubleSide,
-    uniforms:{grade:sky.grade,sunDir:sky.sunDir,cloud:sky.cloud,atlas:{value:map}},
+    uniforms:{windTime:sky.windTime,grade:sky.grade,sunDir:sky.sunDir,cloud:sky.cloud,atlas:{value:map}},
     vertexShader:`
+      ${breeze}
       attribute vec3 color;
       uniform vec3 sunDir;
       varying vec2 st;
@@ -17,6 +19,9 @@ function vegetation(sky, map, blade) {
       varying float light;
       void main() {
         vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
+        vec3 root=instanceMatrix[3].xyz;
+        ${blade ? 'world=bend(world,root,smoothstep(.0,.104,position.y),.033*instanceMatrix[1].y,.51);'
+          : 'world=bend(world,root,smoothstep(1.25,4.65,position.y),.124*instanceMatrix[1].y,.46);'}
         st=uv;
         tint=color*instanceColor;
         vec3 n=normalize(mat3(instanceMatrix)*normal);

@@ -1,3 +1,4 @@
+import { meadow } from './meadow'
 import { siteLighting } from './siteLighting'
 import { approach } from './approach'
 import { valley, elevation, canopy } from './valley'
@@ -36,7 +37,8 @@ export function landscape(terrain = true, economy = false) {
   shrubs(trees, add, random)
   batch(root, blocks, new T.BoxGeometry(), paving())
   batch(root,trunks,new T.CylinderGeometry(.65,1,1,6)).name='树干'
-  const leaves = canopy()
+  const wind=root.userData.wind={value:0}
+  const leaves = canopy(wind)
   const belt=batch(root,trees,grove(3),leaves)
   belt.name = '近景植被'
   belt.castShadow = false
@@ -44,6 +46,7 @@ export function landscape(terrain = true, economy = false) {
   contact(root)
   woodland(root, random, leaves, economy)
   verge(root, random, economy)
+  meadow(root,random,economy)
   approach(root)
   if (terrain) valley(root,economy)
   return root
@@ -108,19 +111,27 @@ function roadside(blocks, add) {
 // Distant copses share a single draw. The entrance, road and line approach stay clear.
 function woodland(root, random, leaves, economy) {
   const rows = []
-  for (let i=0; i<(economy ? 54 : 98); i++) {
+  // Broken woodland edges and small clearings leave sightlines into the valley.
+  for (let i=0; i<102; i++) {
     const angle=random()*Math.PI*2
-    const radius=14+random()**1.27*32
-    for (let j=0; j<15; j++) {
-      const x=Math.cos(angle)*radius+random()*6-3
-      const z=Math.sin(angle)*radius+random()*6-3
-      if ((z>9 && Math.abs(x)<10+.37*z && z<26+6*Math.sin(.42*x)) || Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
-      const h=(.65+random()*1.58)*(1+.28*Math.sin(x*.53+z*.2))
-      const color=[0x435f41,0x435c37,0x385444,0x577047][j%4]
-      rows.push({x,z,h,y:elevation(x,z)-h*.045,w:h*.96,d:h*.96,color,turn:angle+1.74*j})
+    const radius=14+random()**1.14*38
+    const maturity=.84+random()*.72
+    const spread=2.1+random()*3.7
+    for (let j=0; j<14; j++) {
+      const offset=random()*6.28, distance=spread*Math.sqrt(random())
+      const x=Math.cos(angle)*radius+Math.cos(offset)*distance
+      const z=Math.sin(angle)*radius+Math.sin(offset)*distance*.7
+      const range=Math.hypot(x,z)
+      if (range<12.9 || Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
+      if (z>9 && Math.abs(x+3)<6+.26*z && z<29+6*Math.sin(.42*x)) continue
+      const h=maturity*(1.35+random()*1.53)*(1-.32*distance/spread)
+      const width=h*(.92+random()*.61)
+      const color=[0x606537,0x526033,0x415644,0x74704b][j%4]
+      if (economy && j%2) continue
+      rows.push({x,z,h,y:elevation(x,z)-h*.055,w:width,d:width,color,turn:offset})
     }
   }
-  const forest=batch(root,rows,grove(3),leaves)
+  const forest=batch(root,rows,grove(economy ? 2 : 3),leaves)
   forest.castShadow=forest.receiveShadow=false
   forest.name='远景林带'
 }

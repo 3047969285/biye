@@ -1,3 +1,4 @@
+import { stepWind } from './breeze'
 import { nearEquipment } from './closeFittings'
 import { roadPose, stepRoad } from './roadView'
 import { bays } from './routes'
@@ -21,6 +22,24 @@ export function draw(view) {
   if (view.size && view.marker) view.marker()
 }
 
+function updateScene(view,time,adapt) {
+  const {controls}=view
+  if (view.arriving && view.yard && !view.resize && view.size &&
+      view.size.w === view.canvas.clientWidth && view.size.h === view.canvas.clientHeight) view.arrive()
+  if (view.tween) advance(view, time)
+  const walking = stepRoad(view,time,reduced)
+  const windy=view.yard && stepWind(view,time,reduced())
+  const moving = controls.update(view.turn(time))
+  view.weather?.(time)
+  view.falling?.(time)
+  view.animate?.(time)
+  // Idle wind frames are intentionally spaced out. Do not feed them
+  // to the continuous-motion quality estimator as slow rendering.
+  const busy=walking || view.weather || view.falling || view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)
+  balance(view, time, busy ? adapt(time) : undefined)
+  return {busy,windy}
+}
+
 // Share a single draw per browser frame. Intro dismissal may deliver hidden and
 // visible together, so use the latest observation. Assembly may also finish
 // after the last resize. Start the fly-in once the canvas matches its viewport.
@@ -30,22 +49,17 @@ export function navigation(view) {
   const adapt = quality(view.ratio)
   let queued = 0
   let visible = true
+  let windTimer=0
   const invalidate = () => {
-    if (visible && !queued) queued = requestAnimationFrame(tick)
+    if (visible && !document.hidden && !queued) queued = requestAnimationFrame(tick)
   }
   const interrupt = () => { if (view.tween) view.tween.autoCamera = false }
   function tick(time) {
-    if (view.arriving && view.yard && !view.resize && view.size &&
-        view.size.w === view.canvas.clientWidth && view.size.h === view.canvas.clientHeight) view.arrive()
-    if (view.tween) advance(view, time)
-    const walking = stepRoad(view,time,reduced)
-    const moving = controls.update(view.turn(time))
-    view.weather?.(time)
-    view.falling?.(time)
-    view.animate?.(time)
-    balance(view, time, adapt(time))
+    const {busy,windy}=updateScene(view,time,adapt)
     try { draw(view) } finally { queued = 0 }
-    if (walking || view.weather || view.falling || view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
+    clearTimeout(windTimer)
+    if (busy) invalidate()
+    else if (windy && visible) windTimer=setTimeout(invalidate,view.ratio<1 ? 42 : 25)
   }
   controls.enableDamping = !reduced()
   controls.dampingFactor = 0.21
@@ -78,6 +92,7 @@ export function navigation(view) {
     document.removeEventListener('visibilitychange',resume)
     view.canvas.removeEventListener('webglcontextrestored',resume)
     observer.disconnect()
+    clearTimeout(windTimer)
     cancelAnimationFrame(queued)
     controls.removeEventListener('change', invalidate)
     controls.removeEventListener('start', interrupt)

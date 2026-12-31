@@ -828,3 +828,59 @@ test('实景植被和树根共用世界坐标，昼夜变换只影响光照', {s
     asset.dispose()
   }
 })
+
+test('林带、草坡和路肩共用阵风时钟，切出场站和减少动态时暂停', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const { landscape }=require('../src/gridAtlas/landscape.js')
+  const { stepWind }=require('../src/gridAtlas/breeze.js')
+  for (const low of [false,true]) {
+    const garden=landscape(true,low)
+    const view={garden,yard:true}
+    const wind=garden.userData.wind
+    for (const name of ['山谷地形','自然天光','远景林带','坡地草甸']) {
+      assert.equal(garden.getObjectByName(name).material.uniforms.windTime,wind)
+    }
+    const meadow=garden.getObjectByName('坡地草甸')
+    const origin=meadow.instanceMatrix.array.slice()
+    assert.equal(meadow.count,low ? 770 : 2400)
+    assert.ok(stepWind(view,100,false))
+    stepWind(view,133,false)
+    assert.equal(wind.value,.033)
+    stepWind(view,50133,false)
+    assert.ok(wind.value<.12)
+    const paused=wind.value
+    view.yard=false
+    assert.equal(stepWind(view,80000,false),false)
+    view.yard=true
+    stepWind(view,90000,false)
+    assert.equal(wind.value,paused)
+    assert.equal(stepWind(view,91000,true),false)
+    assert.equal(wind.value,0)
+    assert.deepEqual(meadow.instanceMatrix.array,origin)
+  }
+})
+
+test('巡检快速转身经过方位角接缝时保持视距和水平视线', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const { Vector3 }=require('three')
+  const { bindRoad,roadMode,stepRoad }=require('../src/gridAtlas/roadView.js')
+  const canvas=Object.assign(new EventTarget(),{clientHeight:500,focus(){},setPointerCapture(){}})
+  const position=new Vector3(-6,.96,5)
+  const target=position.clone().add(new Vector3(0,0,-4))
+  const view={yard:true,canvas,camera:{position},controls:{target},invalidate(){}}
+  const stop=bindRoad(view)
+  roadMode(view,true)
+  const drag=(type,x)=>canvas.dispatchEvent(Object.assign(new Event(type),{
+    isPrimary:true,button:0,pointerId:1,clientX:x,clientY:0
+  }))
+  drag('pointerdown',0)
+  drag('pointermove',Math.PI*500/1.35)
+  for(let i=0;i<25;i++) {
+    stepRoad(view,16*i,()=>false)
+    assert.ok(Math.abs(target.distanceTo(position)-4)<1e-6)
+    assert.ok(Math.abs(target.y-position.y)<1e-6)
+    if (!i) assert.ok(Math.abs(target.x-position.x)>1)
+  }
+  assert.ok(target.z>8.99)
+  stop()
+})

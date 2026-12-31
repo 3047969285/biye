@@ -44,7 +44,7 @@ export function outdoor(view) {
       attach(texture,uniforms,field)
     }).catch(()=>{ /* Procedural fallback remains active. */ })
   }
-  new T.TextureLoader().load(base+'treeline.webp', texture => {
+  new T.TextureLoader().load(base+'woodland.webp', texture => {
     texture.colorSpace = T.SRGBColorSpace
     attach(texture,garden.getObjectByName('远景林带').material.uniforms,'leaves')
   })
