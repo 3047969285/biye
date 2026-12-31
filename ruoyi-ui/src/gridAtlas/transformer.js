@@ -55,6 +55,14 @@ function tank({ part, box, cyl, tube, compact }) {
       cyl(iron, [sign * 1.22, -1.33, z], 0.205, 0.23, X)
       cyl(silver, [sign * 1.22, -1.33, z], 0.085, 0.27, X)
     }
+    for (const z of [-.88,.88]) {
+      for (const side of [-1,1]) {
+        const x = sign*1.22 + side*.137
+        box(enamel,[x,-1.254,z],[.03,.235,.28])
+        cyl(silver,[x,-1.33,z],.086,.055,X,.086,16)
+        cyl(iron,[x+side*.034,-1.33,z],.054,.034,X,.054,6)
+      }
+    }
     for (let i = -3; i <= 3; i++) box(silver, [i * 0.53, 0, sign * 0.89], [0.063, 1.92, 0.09], 0.008)
     for (const y of [-0.96, 0.98]) box(iron, [0, y, sign * 0.9], [3.61, 0.09, 0.1])
   }
@@ -141,12 +149,16 @@ function fanBlade() {
 
 function fan({ cyl, box, put, compact }, x, s) {
   const z = 1.69 * s
+  put('fanCowl', () => new T.CylinderGeometry(.472,.487,.229,compact ? 32 : 56,1,true),
+    enamel,[x,0,z],Z,'风扇导流罩')
+  put('fanLiner', () => new T.CylinderGeometry(.471,.486,.229,compact ? 32 : 56,1,true).scale(-1,1,1),
+    iron,[x,0,z],Z,'风扇导流罩')
   cyl(iron, [x, 0, z], 0.116, 0.23, Z)
   cyl(silver, [x, 0, z + s * 0.13], 0.075, 0.043, Z)
-  for (const r of compact ? [0.25,0.38,0.47] : [0.16, 0.24, 0.32, 0.4, 0.47]) {
+  for (const r of [.155,.2,.245,.29,.335,.38,.425,.47]) {
     put(
       'guard' + r,
-      () => new T.TorusGeometry(r, r === 0.47 ? 0.022 : 0.007, 6, compact ? 24 : 56),
+      () => new T.TorusGeometry(r, r === 0.47 ? 0.022 : 0.007, 6, compact ? 32 : 56),
       silver,
       [x, 0, z + 0.118 * s],
       undefined,
@@ -167,8 +179,8 @@ function fan({ cyl, box, put, compact }, x, s) {
     const a = (i * Math.PI) / 3
     put(
       'rotor',
-      compact ? () => new T.BoxGeometry(0.35, 0.118, 0.025).rotateX(0.46).translate(0.266, 0, 0) : fanBlade,
-      blue,
+      fanBlade,
+      0x566569,
       [x, 0, z],
       [0, 0, a],
       '轴流风扇叶片'
@@ -185,7 +197,6 @@ function radiatorValves({cyl, box, put, compact}, s) {
     cyl(silver,[x,y,s*1.46],.027,.28,Z)
     put('radiatorWheel', () => new T.TorusGeometry(.093,.014,compact ? 4 : 8,compact ? 12 : 28),
       0xb7432b,[x,y,s*1.61],undefined,'散热器阀门手轮')
-    if (compact) continue
     for (let j=0; j<3; j++) box(iron,[x,y,s*1.61],[.18,.013,.013],0,[0,0,j*Math.PI/3])
     cyl(gold,[x,y,s*1.62],.026,.026,Z,.026,6)
   }
@@ -211,6 +222,15 @@ function cooling(kit) {
   box(ice, [1.41, 0, 1.16], [0.68, 1.15, 0.46])
   box(iron, [1.41,.579,1.17],[.742,.045,.55])
   for (const y of [-.418,.414]) box(iron,[1.083,y,1.39],[.034,.107,.066])
+  // Stamped panel lip, latch and an electrical warning triangle.
+  for (const side of [-1,1]) {
+    box(enamel,[1.41+side*.315,0,1.395],[.013,1.09,.018],0)
+    box(enamel,[1.41,side*.54,1.395],[.64,.013,.018],0)
+  }
+  cyl(dark,[1.41,-.155,1.405],.097,.013,[-Math.PI/2,0,0],.097,3)
+  cyl(0xffc427,[1.41,-.155,1.414],.082,.01,[-Math.PI/2,0,0],.082,3)
+  for (const side of [-1,1]) box(dark,[1.41,-.151+side*.018,1.424],[.012,.046,.009],0,[0,0,-.52])
+  box(dark,[1.41,-.151,1.424],[.036,.012,.009],0)
   for (let i=0; i<5; i++) box(0x4b6272,[1.41,-.376+i*.044,1.398],[.416,.014,.029],.003)
   box(dark,[1.696,-.039,1.421],[.026,.16,.041],.006)
   box(blue, [1.41, 0.14, 1.4], [0.49, 0.44, 0.04])

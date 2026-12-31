@@ -12,8 +12,10 @@ export function outdoor(view) {
     if (view.stopped) return
     const {texture,target,field} = queue.shift()
     view.renderer.initTexture(texture)
-    target[field].value = texture
-    target.ready.value = 1
+    for (const uniforms of Array.isArray(target) ? target : [target]) {
+      uniforms[field].value = texture
+      uniforms.ready.value = 1
+    }
     view.invalidate()
     if (queue.length) requestAnimationFrame(() => idle(upload))
   }
@@ -35,8 +37,12 @@ export function outdoor(view) {
     attach(texture,garden.getObjectByName('远景林带').material.uniforms,'leaves')
   })
   tile('aerial_grass_rock_diff_1k.jpg', garden.getObjectByName('山谷地形').material.uniforms)
-  const gravel = view.root.getObjectByName('站坪碎石')
-  if (gravel) tile('gravel_road_diff_1k.jpg', gravel.material.userData.surface)
+  const surfaces = new Set()
+  view.root.traverse(mesh => {
+    const surface = mesh.material?.userData.surface
+    if (surface) surfaces.add(surface)
+  })
+  if (surfaces.size) tile('gravel_road_diff_1k.jpg',[...surfaces])
   new T.FileLoader().setResponseType('arraybuffer').load(base+'kloppenheim_06.rgb9e5', bytes => {
     if (view.stopped || bytes.byteLength !== 1024*256*4) return
     const texture = new T.DataTexture(new Uint32Array(bytes),1024,256,T.RGBFormat,T.UnsignedInt5999Type)

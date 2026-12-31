@@ -11,7 +11,7 @@ export function conductor(x) {
     let distance = 0
     for (const points of wires(x, p)) {
       const path = new T.CatmullRomCurve3(points.map((v) => new T.Vector3(...v)))
-      const tube = new T.TubeGeometry(path, points.length * 2, 0.039, 6)
+      const tube = new T.TubeGeometry(path, points.length * 2, 0.023, 6)
       const uv = tube.attributes.uv
       const length = path.getLength()
       for (let i = 0; i < uv.count; i++) uv.setX(i, distance + uv.getX(i) * length)
@@ -41,9 +41,9 @@ export function flow(view) {
         void main(){
           float wave = fract((distanceAlong - time*1.9)/2.65);
           float peak = smoothstep(.42,.94,wave)*(1.-smoothstep(.94,1.,wave));
-          vec3 cable = mix(vec3(.28,.34,.35),vec3(.72,.31,.12),warning);
+          vec3 cable = mix(vec3(.28,.34,.35),vec3(.48,.34,.23),warning);
           vec3 tracer = mix(vec3(.40,.76,.75),vec3(1.,.64,.12),warning);
-          vec3 live = mix(cable,tracer,peak*.86);
+          vec3 live = mix(cable,tracer,peak*.56);
           gl_FragColor=vec4(mix(vec3(.33,.39,.48),live,energized),1.);
         }`
     })

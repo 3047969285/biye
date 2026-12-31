@@ -114,8 +114,13 @@ function conductors({ tube, cyl, box }, x, p) {
 function bay(kit, x) {
   const { box } = kit
   for (const p of phases) conductors(kit, x, p)
-  box(concrete, [x, 0.13, 2.55], [3.69, 0.26, 2.76])
+  box(0x797670, [x, .11, 2.55], [3.62, .22, 2.74], 0)
   for (const s of [-1, 1]) {
+    box(concrete,[x+.866*s,.232,2.55],[.33,.056,2.68],0)
+    for (const z of [1.49,2.14,2.96,3.61]) {
+      box(steel,[x+.866*s,.267,z],[.29,.016,.082],0)
+      for (const d of [-.105,.105]) kit.cyl(iron,[x+.866*s+d,.29,z],.022,.036,undefined,.022,6)
+    }
     box(iron, [x + 0.866 * s, 0.29, 2.55], [0.12, 0.07, 2.52], 0)
     box(steel, [x + 1.85 * s, 0.06, -1.47], [0.22, 0.12, 6.2], 0)
     for (let i = 0; i < 25; i++) box(concrete, [x + 1.85 * s, 0.13, -4.41 + i * 0.245], [0.24, 0.024, 0.234], 0)

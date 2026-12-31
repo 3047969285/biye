@@ -26,9 +26,11 @@
         <option :value="-1">自动 · {{ weather.weather || '昼夜' }}</option>
         <option v-for="(item,i) in ['晴日','阴天','暮色','夜景']" :key="item" :value="i">{{ item }}</option>
       </select>
-      <button v-if="parts.length" class="vantage" @click="toggleView">
-        <i class="el-icon-view" /> {{ aerial ? '返回近景' : '俯瞰全站' }}
-      </button>
+      <div v-if="parts.length" class="perspectives">
+        <button :aria-pressed="road" @click="toggleView('road')">巡检</button>
+        <button :aria-pressed="!aerial && !road" @click="toggleView('wide')">全景</button>
+        <button class="vantage" :aria-pressed="aerial" @click="toggleView('above')">俯瞰</button>
+      </div>
       <slot name="navigation" />
     </div>
     <div key="viewport" class="frame">
@@ -172,6 +174,7 @@ export default {
     isolated:-1,
     assetPath: null,
     aerial: false,
+    road: false,
     exporting: false,
     inside: false,
     playing: false,
@@ -220,7 +223,10 @@ export default {
     stationModels() { if (this.yard && this.parts.length) this.replaceSlots() },
     revision() { if (this.assetPath) this.display(2) },
     indicators(rows) { this.viewer?.signals(rows) },
-    marker() { this.markBay() },
+    marker(next, old) {
+      if (next && next.slot !== old?.slot && this.road && this.viewer) this.toggleView('wide')
+      this.markBay()
+    },
     spinning() { this.present() },
     circuits(mask) {
       this.viewer?.warn(mask)
@@ -321,9 +327,10 @@ export default {
       } catch { Message.error('模型导出失败，请重试') }
       finally { this.exporting = false }
     },
-    toggleView() {
-      this.aerial = !this.aerial
-      this.viewer.vantage(this.aerial)
+    toggleView(mode) {
+      this.aerial = mode === 'above'
+      this.road = mode === 'road'
+      this.viewer.vantage(this.aerial, this.road)
     },
     selectFeed(i) {
       this.feed = i
@@ -393,6 +400,7 @@ export default {
     load() {
       this.assetPath = null
       this.aerial = false
+      this.road = false
       this.spinning = this.wholeChat = false
       this.inside = false
       this.mode = ''
@@ -411,6 +419,7 @@ export default {
         this.viewer.signals(this.indicators || [])
         if (this.yard) {
           this.viewer.light(JSON.parse(this.lightKey),true)
+          if (!this.marker && this.expanded) this.toggleView('road')
           this.replaceSlots()
           this.markBay()
           this.viewer.warn(this.circuits)
@@ -772,17 +781,10 @@ summary {
   overflow:hidden;
   box-shadow:0 16px 54px #010d1d42;
 }
-.vantage {
-  display:flex;
-  justify-content:center;
-  gap:.55em;
-  align-items:center;
-  font-size:clamp(16px,1.3vw,28px);
-  padding:.62em;
-  border-radius:10px;
-  background:#75e4d611;
-  color:#8eefdf;
-}
+.perspectives { display:grid; grid-template-columns:repeat(3,1fr); padding:4px; background:#75e4d611; border-radius:10px; }
+.perspectives button { padding:.58em 0; color:#c0d1e5; border-radius:8px; font-size:var(--control); }
+.perspectives button[aria-pressed=true] { background:#5ae1d828; color:#85fff1; }
+.perspectives button:hover { color:white; }
 .component { width:100%; min-width:0; }
 .light-mode { background:#0a2137; color:#e0edff; font:inherit; font-size:var(--control); padding:8px 12px; border:1px solid #abcdee32; border-radius:10px; }
 .site-controls { align-self:center; min-width:0; display:grid; gap:clamp(18px,3.5vh,50px); }

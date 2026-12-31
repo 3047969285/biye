@@ -14,7 +14,8 @@ export function play(view, type) {
   if (view.restore) view.restore()
   view.restore = null
   if (!type) return
-  settle(view)
+  // Station playback updates circuit state independently of the camera fly-in.
+  if (type !== 'yard') settle(view)
   const start = performance.now()
   const update = movement(view, type)
   if (!update) return

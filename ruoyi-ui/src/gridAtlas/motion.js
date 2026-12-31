@@ -1,3 +1,4 @@
+import { roadPose, stepRoad } from './roadView'
 import { bays } from './routes'
 import { detail } from './detail'
 import { quality, bufferRatio } from './resolution'
@@ -30,20 +31,19 @@ export function navigation(view) {
   const invalidate = () => {
     if (visible && !queued) queued = requestAnimationFrame(tick)
   }
-  const interrupt = () => {
-    if (view.tween) view.tween.autoCamera = false
-  }
+  const interrupt = () => { if (view.tween) view.tween.autoCamera = false }
   function tick(time) {
     if (view.arriving && view.yard && !view.resize && view.size &&
         view.size.w === view.canvas.clientWidth && view.size.h === view.canvas.clientHeight) view.arrive()
     if (view.tween) advance(view, time)
+    const walking = stepRoad(view,time,reduced)
     const moving = controls.update(view.turn(time))
     view.weather?.(time)
     view.falling?.(time)
     view.animate?.(time)
     balance(view, time, adapt(time))
     try { draw(view) } finally { queued = 0 }
-    if (view.weather || view.falling || view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
+    if (walking || view.weather || view.falling || view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
   }
   controls.enableDamping = !reduced()
   controls.dampingFactor = 0.21
@@ -102,6 +102,11 @@ function balance(view, time, ratio) {
 
 function target(view, reset) {
   const { camera, root, controls } = view
+  if (view.yard && view.road) {
+    if (reset) return roadPose(view.selectedBay)
+    const offset = camera.position.clone().sub(controls.target)
+    return {center:controls.target.clone(), distance:offset.length(), dir:offset.normalize(), fov:camera.fov}
+  }
   const bounds = new T.Box3()
   const subject = view.asset?.root || root
   if (view.asset) subject.updateMatrixWorld(true)
@@ -115,7 +120,7 @@ function target(view, reset) {
     const distance = Math.max(width, view.aerial ? 19 : 14) * 1.22 + size.z * .19
     const bay = !view.aerial && view.selectedBay
     if (bay) center.x = bays[bay-1]
-    return {center, dir:dir.normalize(), distance:distance * (bay ? .62 : view.aerial ? 1.07 : .78)}
+    return {center, fov:44, dir:dir.normalize(), distance:distance * (bay ? .62 : view.aerial ? 1.07 : .78)}
   }
   const home = new T.Vector3(4, 2.6, 7)
   const dir = reset ? home : camera.position.clone().sub(controls.target)
@@ -132,8 +137,16 @@ function target(view, reset) {
   return { center, dir: dir.normalize(), distance }
 }
 
-function apply(view, center, dir, distance) {
+function apply(view, center, dir, distance, fov) {
   const { camera, controls } = view
+  if (fov && camera.fov !== fov) {
+    camera.fov = fov
+    camera.updateProjectionMatrix()
+  }
+  if (view.yard && !view.road) {
+    // Relax the horizon clamp until the eye has risen above the target.
+    controls.maxPolarAngle = Math.max(.49*Math.PI,Math.acos(T.MathUtils.clamp(dir.y,-1,1)))
+  }
   controls.minDistance = distance * 0.13
   controls.maxDistance = distance * 3
   controls.target.copy(center)
@@ -145,11 +158,12 @@ function startPose(view, goal) {
   const offset = view.camera.position.clone().sub(center)
   const distance = offset.length()
   const dir = offset.normalize()
-  return { center, distance, dir, turn: new T.Quaternion(), eye: new T.Vector3(), pivot: new T.Vector3(), rotation: new T.Quaternion().setFromUnitVectors(dir, goal.dir) }
+  return { origin:view.camera.position.clone(), fov:view.camera.fov, center, distance, dir, turn: new T.Quaternion(), eye: new T.Vector3(), pivot: new T.Vector3(), rotation: new T.Quaternion().setFromUnitVectors(dir, goal.dir) }
 }
 
 // Retain the actual eye and orbit pivot as the starting pose of a detail shot.
 export function zoomTo(view) {
+  view.walk = null
   const goal = target(view, true)
   if (reduced()) return frame(view, true)
   const start = startPose(view,goal)
@@ -161,7 +175,7 @@ export function frame(view, reset, initial = null) {
   const goal = target(view, reset)
   view.tween = null
   if (!initial || reduced()) {
-    apply(view, goal.center, goal.dir, goal.distance)
+    apply(view, goal.center, goal.dir, goal.distance, goal.fov)
   } else {
     const groups = view.root.children.map((g, i) => ({
       g,
@@ -207,12 +221,14 @@ function advance(view, time) {
     eye.x += bend * goal.dir.z
     eye.z -= bend * goal.dir.x
     eye.normalize()
-    apply(
-      view,
-      center,
-      eye,
-      start.distance * Math.pow(goal.distance / start.distance, weight)
-    )
+    const distance = start.distance * Math.pow(goal.distance / start.distance, weight)
+    if (goal.road || (view.yard && start.fov > goal.fov)) {
+      // Interpolate the eye separately so changing bays stays on the road.
+      center.copy(goal.center).addScaledVector(goal.dir,goal.distance).lerp(start.origin,1-weight)
+      if (start.fov !== goal.fov) center.y += 6*weight*(1-weight)
+      center.addScaledVector(eye,-distance)
+    }
+    apply(view,center,eye,distance,T.MathUtils.lerp(start.fov,goal.fov ?? start.fov,weight))
   }
   if (t >= 1) settle(view)
 }

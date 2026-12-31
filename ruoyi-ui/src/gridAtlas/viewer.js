@@ -1,3 +1,4 @@
+import { bindRoad, roadMode } from './roadView'
 import { replaceSlots, clearStation, stationHit } from './stationAssets'
 import { atmosphere, signals } from './atmosphere'
 import { nearest } from './placements'
@@ -149,8 +150,9 @@ function stationControls(view, canvas) {
     },
     light(index, instant) { atmosphere(view,index,instant) },
     signals(rows) { signals(view,rows) },
-    vantage(aerial) {
+    vantage(aerial, road = false) {
       if (!view.yard) return
+      roadMode(view, road)
       view.aerial = aerial
       view.arriving = false
       zoomTo(view)
@@ -262,7 +264,7 @@ function configureCamera(view, type) {
   view.camera.fov = view.yard ? 44 : 32
   view.camera.near = view.yard ? .08 : .01
   view.camera.updateProjectionMatrix()
-  view.controls.maxPolarAngle = view.yard ? Math.PI * .49 : Math.PI
+  roadMode(view, false)
   view.type = type
 }
 
@@ -400,6 +402,7 @@ function arrange(view, explode, index, reset, sub, inside) {
 
 function bindPick(view) {
   const { canvas, camera, scene, choose } = view
+  const stopRoad = bindRoad(view)
   const ray = new T.Raycaster()
   let start
   const down = (e) => {
@@ -443,6 +446,7 @@ function bindPick(view) {
   canvas.addEventListener('pointerdown', down)
   canvas.addEventListener('pointerup', up)
   return () => {
+    stopRoad()
     canvas.removeEventListener('pointerdown', down)
     canvas.removeEventListener('pointerup', up)
   }
