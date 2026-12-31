@@ -10,7 +10,7 @@ import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { daylight, sun } from './daylight'
 import { assembly, prepareAssembly } from './kit'
-import { yard, builders, stationAnchor } from './yard'
+import { yard, builders, stationAnchor, prepareShadow } from './yard'
 import { play, preview, stopPreview } from './dynamics'
 import { showcase } from './showcase'
 import { navigation, frame, settle, zoomTo, draw } from './motion'
@@ -328,9 +328,7 @@ function replaceModel(view, type, key) {
   Object.assign(key.shadow.camera, { left:-span, right:span, bottom:-span, top:span })
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.needsUpdate = true
-  if (!view.root.userData.shadowReady) view.root.traverse(m => {
-    if (m.isMesh) m.castShadow = m.receiveShadow = true
-  })
+  if (!view.root.userData.shadowReady) view.root.traverse(prepareShadow)
   setEnvironment(view)
   scene.add(view.root)
   view.arriving = view.yard

@@ -914,3 +914,21 @@ test('站外道路两端连续转弯，林带让开道路和草甸主视野', {s
     for(const layer of [1,2,3]) assert.ok(map.data.some((a,i)=>i%4===layer && a>0))
   }
 })
+
+test('场站网片保留车辆入口，允许透网点选且不投射实墙阴影', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {yard,prepareShadow}=require('../src/gridAtlas/yard.js')
+  const {Raycaster,Vector3,Mesh}=require('three')
+  const root=yard()
+  root.traverse(prepareShadow)
+  const panel=root.getObjectByName('焊接钢丝网')
+  assert.equal(panel.receiveShadow,true)
+  assert.equal(panel.castShadow,false)
+  const ray=new Raycaster(new Vector3(4.66,.34,7),new Vector3(0,0,-1),0,2)
+  const solid=new Mesh(panel.geometry,panel.material)
+  assert.equal(ray.intersectObject(solid).length,0)
+  ray.ray.origin.x=2
+  assert.ok(ray.intersectObject(solid).length>0)
+  assert.equal(ray.intersectObject(panel).length,0)
+  assert.equal(root.getObjectByName('站坪碎石').material.userData.family,'gravel_stones')
+})

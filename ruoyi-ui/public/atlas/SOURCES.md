@@ -7,7 +7,7 @@
 | pasture_2048.webp、pasture_6144.webp | [Alps Field](https://polyhaven.com/a/alps_field)，lone_monk | 站外草甸、山脊与天空的同源全景 |
 | kloppenheim_06.rgb9e5 | [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06) | 旧版上半球 HDR 辐射贴图，保留供旧版使用 |
 | aerial_grass_rock_diff_1k.jpg | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) | 旧版林地和草坡 |
-| gravel_road_*_1k.jpg | [Gravel Road](https://polyhaven.com/a/gravel_road) | 站坪与油池碎石 |
+| gravel_stones_*_1k.jpg | [Gravel Stones](https://polyhaven.com/a/gravel_stones) | 站坪与油池碎石 |
 | asphalt_02_*_1k.jpg | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | 检修道路 |
 | concrete_wall_004_*_1k.jpg | [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) | 混凝土围堰、基础与墙面 |
 
@@ -45,7 +45,7 @@
 
 下列素材由 Poly Haven 以 [CC0](https://polyhaven.com/license) 提供。站外植被为通用场景布置，不能用于辨认场站所在地。
 
-- [Tree Small 02](https://polyhaven.com/a/tree_small_02) 的枝干经过焊接和减面。将叶片按原始坐标、法线方向分组，保留每组的深度，烘焙至 `crown.webp`。叶片在世界坐标中保持固定，转头时不朝向相机旋转。
+- [Tree Small 02](https://polyhaven.com/a/tree_small_02) 的树皮贴图 `tree_small_02_diff_1k.jpg` 采用双轴投影，枝干经过焊接和减面。将叶片按原始坐标、法线方向分组，保留每组的深度，烘焙至 `crown.webp`。叶片在世界坐标中保持固定，转头时不朝向相机旋转。
 - [Grass Bermuda 01](https://polyhaven.com/a/grass_bermuda_01) 选取五簇草叶，按原有 UV 从颜色贴图提取覆盖范围，生成 `bermuda.webp`。枝干、叶簇和草簇打包为 `verge.glb`。
 - [Leafy Grass](https://polyhaven.com/a/leafy_grass) 的 1K Diffuse JPG 转为 `leafy_grass.webp`（WebP 质量 86），用于路肩草地。远处使用原有山谷全景。
 

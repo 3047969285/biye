@@ -66,17 +66,6 @@ function services({ box, cyl }) {
 }
 
 function security({ box, cyl }) {
-  for (let i = 0; i < 144; i++) {
-    const x = i * 0.123 - 8.8
-    for (const z of [-6.18, 6.18]) {
-      if (z > 0 && x > 3.7 && x < 5.7) continue
-      box(iron, [x, 0.28, z], [0.014, 0.45, 0.014])
-    }
-  }
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 100; i++) box(iron, [s * 8.85, 0.28, i * 0.123 - 6.1], [0.014, 0.45, 0.014])
-    box(0x51616c, [s === 1 ? 7.22 : -2.53, 0.043, 6.18], [s === 1 ? 3.2 : 12.68, 0.086, 0.1])
-  }
   // Fence-mounted enamel warning plates with a raised bolt symbol.
   for (const x of [-7.37,-3.25,1.47,7.34]) {
     box(ice,[x,.318,6.211],[.313,.268,.016],0)
@@ -119,7 +108,8 @@ function serviceLane({ box, cyl }) {
     }
   }
   box(dark, [-7.17, 0.028, 0], [0.15, 0.056, 11.84])
-  for (let i = 0; i < 94; i++) box(silver, [-7.17, 0.06, i * 0.126 - 5.85], [0.16, 0.02, 0.067])
+  for (const s of [-1,1]) box(0x525951,[-7.17+s*.073,.059,0],[.016,.014,11.84])
+  for (let i=0;i<282;i++) box(0x525951,[-7.17,.06,i*.042-5.9],[.14,.012,.017])
   for (const x of [-6.25, 4.66]) {
     for (let i = 0; i < 12; i++) box(ice, [x, 0.034, -4.43 + i * 0.73], [0.028, 0.01, 0.324])
   }

@@ -1,3 +1,4 @@
+import { weldedMesh } from './fence'
 import { idle } from './idle'
 import { batchGroup } from './yardBatch'
 import * as T from 'three'
@@ -116,6 +117,7 @@ function* buildYard() {
     })
     yield
   }
+  root.getObjectByName("场地与母线").add(weldedMesh())
   return root
 }
 
@@ -148,4 +150,11 @@ export function yard() {
   let result
   do { result = parts.next() } while (!result.done)
   return result.value
+}
+
+// Both entry paths must avoid projecting the whole transparent panel as a wall.
+export function prepareShadow(mesh) {
+  if (!mesh.isMesh) return
+  mesh.receiveShadow = true
+  mesh.castShadow = !mesh.userData.openMesh
 }

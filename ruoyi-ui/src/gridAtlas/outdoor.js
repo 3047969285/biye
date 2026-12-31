@@ -67,7 +67,7 @@ function loadPaving(view,tile,pending,garden) {
   view.root.traverse(mesh => {
     const data = mesh.material?.userData
     if (!data?.family) return
-    const name = data.family === 'sump' ? 'gravel_road' : data.family
+    const name = data.family === 'sump' ? 'gravel_stones' : data.family
     if (!groups.has(name)) groups.set(name,new Set())
     groups.get(name).add(data.surface)
   })

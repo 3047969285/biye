@@ -1,3 +1,4 @@
+import { fenceFrame } from './fence'
 import { siteFinish } from './siteFinish'
 import { details } from './siteDetails'
 import { silver, iron, ice, dark, teal, blue, X } from './kit'
@@ -10,20 +11,7 @@ import { bays, phases, wires } from './routes'
 function perimeter({ box }) {
   box(iron, [0, -0.35, 0], [18.2, 0.55, 12.8], 0.12)
   box(0x767d79, [0, -0.08, 0], [18, 0.16, 12.6], 0)
-  for (const s of [-1, 1]) {
-    for (let i = 0; i <= 30; i++) {
-      const x = -8.85 + i * 0.59
-      if (s < 0 || x < 3.8 || x > 5.5) box(steel, [x, 0.26, s * 6.18], [0.039, 0.54, 0.039], 0)
-    }
-    for (let i = -10; i <= 10; i++) box(steel, [s * 8.85, 0.26, i * 0.59], [0.039, 0.54, 0.039], 0)
-    for (const y of [0.1, 0.3, 0.49]) {
-      box(zinc, [s * 8.85, y, 0], [0.028, 0.028, 12.36], 0)
-      if (s < 0) continue
-      box(zinc, [-2.52, y, 6.18], [12.66, 0.028, 0.028], 0)
-      box(zinc, [7.23, y, 6.18], [3.24, 0.028, 0.028], 0)
-      box(zinc, [0, y, -6.18], [17.7, 0.028, 0.028], 0)
-    }
-  }
+  fenceFrame(box)
   for (const x of [3.76, 5.63]) box(concrete, [x, 0.43, 6.17], [0.17, 0.86, 0.17])
   for (const x of [4.66, -6.25]) {
     box(0x303a40, [x, 0.013, 0], [1.49, 0.026, 12.26], 0)

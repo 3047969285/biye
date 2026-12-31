@@ -5,7 +5,7 @@ import * as T from 'three'
 const animated = new Set(['表针', '通信指示灯', '轴流风扇叶片', '悬垂绝缘子串', '光伏电池串'])
 
 const families = new Map([
-  [0x767d79,'gravel_road'], [0x797670,'sump'], [0x303a40,'asphalt_02'],
+  [0x767d79,'gravel_stones'], [0x797670,'sump'], [0x303a40,'asphalt_02'],
   [0x96a0aa,'concrete_wall_004'], [0xa9acaa,'concrete_wall_004']
 ])
 

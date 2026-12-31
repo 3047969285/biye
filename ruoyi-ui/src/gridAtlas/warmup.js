@@ -4,7 +4,7 @@ import { idle } from './idle'
 import * as T from 'three'
 import { landscape } from './landscape'
 import { valley } from './valley'
-import { prepareYard } from './yard'
+import { prepareYard, prepareShadow } from './yard'
 
 // Submit station buffers and shader variants to the same WebGL context without
 // overwriting the visible preview. A zero-area scissor suppresses all pixel writes.
@@ -52,7 +52,7 @@ function buildTerrain(view) {
     const root = view.compiling
     root.traverse(m => {
       if (!m.isMesh) return
-      m.castShadow = m.receiveShadow = true
+      prepareShadow(m)
       if (m.isInstancedMesh) {
         if (!m.boundingBox) m.computeBoundingBox()
       } else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()

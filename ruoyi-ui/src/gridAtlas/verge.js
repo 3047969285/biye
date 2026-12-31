@@ -13,6 +13,7 @@ function vegetation(sky, map, blade) {
       ${breeze}
       attribute vec3 color;
       uniform vec3 sunDir;
+      uniform float cloud;
       varying vec2 st;
       varying vec3 tint;
       varying float mist;
@@ -25,7 +26,7 @@ function vegetation(sky, map, blade) {
         st=uv;
         tint=color*instanceColor;
         vec3 n=normalize(mat3(instanceMatrix)*normal);
-        light=.68+.42*abs(dot(n,sunDir));
+        ${blade ? 'light=.68+.42*abs(dot(n,sunDir));' : canopyLight}
         mist=1.-exp(-.0028*max(0.,distance(world,cameraPosition)-7.));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
       }`,
@@ -43,14 +44,42 @@ function vegetation(sky, map, blade) {
         vec3 pigment=leaf.rgb/max(.85,leaf.a);
         float y=dot(pigment,vec3(.21,.72,.07));
         vec3 c=mix(pigment,vec3(y),.26)*tint*mix(light,.83,cloud);
-        ${blade ? 'c=.66*c+vec3(.061,.079,.022)*tint;' : 'c+=vec3(.008,.011,.008);'}
+        ${blade ? 'c=.66*c+vec3(.061,.079,.022)*tint;' : 'c+=vec3(.003,.005,.004);'}
         gl_FragColor=vec4(mix(c,vec3(.44,.54,.65),mist)*grade,1.);
         #include <colorspace_fragment>
       }`
   })
 }
 
-export function plantVerge(garden,model,crownMap,grassMap) {
+const canopyLight=`
+  vec3 outward=normalize(mat3(instanceMatrix)*(position-vec3(.12,3.,.68)));
+  float rim=dot(outward,sunDir);
+  float sun=smoothstep(-.34,.83,rim+.27*sin(dot(position,vec3(8.,6.,11.))));
+  float sky=.5+.5*outward.y;
+  float transmission=max(0.,dot(normalize(world-cameraPosition),sunDir));
+  light=.31+.37*sky+sun*(.74+.37*abs(dot(n,sunDir))+.56*transmission);
+  tint*=mix(vec3(.83,.94,1.),vec3(1.12,1.03,.79),sun*(1.-cloud));
+`
+
+// The decimated branches have welded UV seams. Project in the tree's
+// local space so bark follows each instance through rotation and wind.
+function timber(map) {
+  const mat=new T.MeshLambertMaterial({color:0x817668,emissive:0x161614,side:T.DoubleSide})
+  if (!map) return mat
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.bark={value:map}
+    shader.vertexShader='varying vec3 trunk; varying float axisMix;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\ntrunk=position; axisMix=normal.x*normal.x;')
+    shader.fragmentShader='uniform sampler2D bark; varying vec3 trunk; varying float axisMix;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+        vec3 p=trunk*vec3(2.6,.81,2.6);
+        vec3 fibre=mix(texture2D(bark,p.xy).rgb,texture2D(bark,p.zy).rgb,axisMix);
+        diffuseColor.rgb*=clamp(fibre*5.,.19,1.72)*mix(.36,1.,smoothstep(0.,.6,trunk.y));`)
+  }
+  return mat
+}
+
+export function plantVerge(garden,model,crownMap,grassMap,bark) {
   const sky=garden.getObjectByName('自然天光').material.uniforms
   const stand=garden.getObjectByName('近景植被')
   const oldWood=garden.getObjectByName('树干')
@@ -64,7 +93,7 @@ export function plantVerge(garden,model,crownMap,grassMap) {
     return mesh
   }
   const count=oldWood.count
-  const wood=make('wood',new T.MeshLambertMaterial({color:0x92765c,emissive:0x29231e,side:T.DoubleSide}),count,'实景枝干')
+  const wood=make('wood',timber(bark),count,'实景枝干')
   const crown=make('crown',vegetation(sky,crownMap,false),count,'实景树冠')
   const grass=make('grass',vegetation(sky,grassMap,true),roots.count,'实景草簇')
   const pose=new T.Matrix4(),scale=new T.Vector3(),tint=new T.Color()
@@ -87,23 +116,26 @@ export function plantVerge(garden,model,crownMap,grassMap) {
 
 export function loadVerge(view,garden) {
   const jobs=[localModel('verge'),surfaceImage(view,'crown.webp',false,1024),surfaceImage(view,'bermuda.webp',false)]
+  jobs.push(surfaceImage(view,'tree_small_02_diff_1k.jpg'))
   Promise.allSettled(jobs).then(results=>{
-    const [asset,tree,grass]=results.map(r=>r.value)
+    const [asset,tree,grass,bark]=results.map(r=>r.value)
     function install() {
       if(view.stopped || !asset || !tree || !grass) {
         asset?.dispose()
-        for(const t of [tree,grass]) { t?.image?.close?.(); t?.dispose() }
+        for(const t of [tree,grass,bark]) { t?.image?.close?.(); t?.dispose() }
         return
       }
       if (view.stride || view.turning || view.walk!=null || view.vx || view.vz) {
         setTimeout(install,120)
         return
       }
-      for (const t of [tree,grass]) {
+      if (bark) bark.wrapS=bark.wrapT=T.RepeatWrapping
+      for (const t of [tree,grass,bark]) {
+        if (!t) continue
         t.colorSpace=T.SRGBColorSpace
         view.assets.push(t)
       }
-      plantVerge(garden,asset.root,tree,grass)
+      plantVerge(garden,asset.root,tree,grass,bark)
       view.invalidate()
     }
     idle(install)
