@@ -1,3 +1,4 @@
+import { foothills } from './foothills'
 import { leafShade } from './leafShade'
 import { breeze } from './breeze'
 import * as T from 'three'
@@ -102,6 +103,12 @@ const groundFragment = `
         land*=mix(vec3(1.),mix(vec3(.83,.89,.84),vec3(1.12,1.03,.89),
           smoothstep(.11,.33,grassTone)),ready*detail);
         land*=1.+detail*(.94*fleck*ready+.13*grain+.085*sweep);
+        vec2 patchUV=mat2(.012,.009,-.009,.012)*p;
+        float cover=texture2D(albedo,patchUV).g+.42*grassTone;
+        float dry=smoothstep(.18,.39,cover+.063*sin(p.y*.52+p.x*.18));
+        float pasture=smoothstep(9.,22.,d)*ready*(1.-meadowMix);
+        vec3 sward=mix(vec3(.42,.64,.61),vec3(1.09,.96,.81),dry);
+        land*=mix(vec3(1.),sward*(.72+.38*slope),pasture);
         float curve=smoothstep(${bendStart}.0,${bendStart+bendLength}.0,abs(p.x));
         float road=abs(p.y-7.22+${bendDepth}.0*curve);
         float aa=min(.08,.53*fwidth(road));
@@ -119,7 +126,7 @@ const groundFragment = `
         land*=mix(vec3(1.),vec3(.32,.39,.51),shadow*(1.-.78*cloud));
         land=mix(land,vec3(.44,.54,.65),aerial(range)*(1.-.9*meadowMix));
         land=mix(land,field,photoReady*edge*(1.-domestic));
-        land=mix(land,vec3(.14,.196,.124),.46*domestic*edge);
+        land=mix(land,vec3(.19,.255,.24),.36*domestic*edge);
         gl_FragColor=vec4(land*grade,1.);
         #include <colorspace_fragment>
       }`
@@ -196,9 +203,11 @@ function atmosphere(shared) {
 
 export function valley(root,economy = false) {
   const shared={domestic:{value:0},windTime:root.userData.wind,panorama:{value:null},photoReady:{value:0},cloud:{value:0}}
-  const shade=forestShade(root,economy ? 512 : 1024)
   const foliage=root.getObjectByName('远景林带').material.uniforms
-  const ground=hills(economy,{...shared,leafDepth:{value:0},leafMask:foliage.leaves,leafReady:foliage.ready},shade)
+  const ground=hills(economy,{...shared,leafDepth:{value:0},leafMask:foliage.leaves,leafReady:foliage.ready},null)
+  foothills(root,economy,ground.material.uniforms,elevation,serviceZ)
+  const shade=forestShade(root,economy ? 512 : 1024)
+  ground.material.uniforms.groundShade.value=shade
   ground.material.addEventListener('dispose',()=>shade.dispose())
   root.add(ground,atmosphere(shared))
 }
@@ -221,7 +230,8 @@ export function canopy(windTime) {
         vec3 root=instanceMatrix[3].xyz;
         tip=position.y;
         world=bend(world,root,tip*tip,.046*instanceMatrix[1].y,.25);
-        haze=aerial(distance(world,cameraPosition));
+        float range=distance(world,cameraPosition);
+        haze=aerial(range)+.086*smoothstep(27.,68.,range);
         float seed=fract(root.x*12.35+root.z*7.4);
         float variant=floor(4.*seed);
         st=(clamp(uv,.006,.994)+vec2(mod(variant,2.),floor(variant*.5)))*.5;
@@ -245,9 +255,10 @@ export function canopy(windTime) {
       void main(){
         vec4 texel=texture2D(leaves,st);
         bool wood=st.x<0.;
-        if(ready<.5 || (!wood && texel.a<.36)) discard;
+        // Suppress atlas bleed on edge-on folds with very coarse mip levels.
+        if(ready<.5 || (!wood && (texel.a<.48 || tip>.992))) discard;
         float fringe=smoothstep(.48,.95,tip);
-        vec3 color=texel.rgb*tint*mix(.46,1.,texel.a);
+        vec3 color=texel.rgb*tint/max(.74,texel.a);
         color*=mix(vec3(.65,.73,.77),vec3(1.23,1.14,.91),fringe);
         color=mix(color,vec3(dot(color,vec3(.21,.72,.07))),.31);
         if(wood) color=vec3(.089,.062,.042)*tint;
@@ -262,7 +273,7 @@ export function canopy(windTime) {
 function forestShade(root,size) {
   const pixels=new Uint8Array(size*size*4)
   const scale=size/144
-  function stamp(x,z,w,h) {
+  function stamp(x,z,w,h,contactOnly) {
     const cx=x*scale+size/2,cy=z*scale+size/2
     const radius=Math.max(1,.63*w*scale)
     const radius2=radius*radius
@@ -272,6 +283,7 @@ function forestShade(root,size) {
         if (r2>=1) continue
         const k=4*(j*size+i)
         pixels[k]=Math.max(pixels[k],255*(1-r2)**3)
+        if(contactOnly) continue
         const leaves=.91+.07*Math.sin(2.82*i+.23*j)+.02*Math.cos(3.7*j)
         for(let layer=1;layer<4;layer++){
           const y=layer*.74/h
@@ -282,12 +294,12 @@ function forestShade(root,size) {
     }
   }
   const matrix=new T.Matrix4()
-  for (const name of ['近景植被','远景林带']) {
+  for (const name of ['近景植被','远景林带','山麓林丛','林缘灌丛','坡地岩群']) {
     const mesh=root.getObjectByName(name)
     for (let i=0;i<(mesh?.count || 0);i++) {
       mesh.getMatrixAt(i,matrix)
       const m=matrix.elements
-      stamp(m[12],m[14],Math.hypot(m[0],m[2]),m[5])
+      stamp(m[12],m[14],Math.hypot(m[0],m[2])*(name==='坡地岩群'?2:1),m[5],name==='坡地岩群' || Math.hypot(m[12],m[14])>36)
     }
   }
   const map=new T.DataTexture(pixels,size,size,T.RGBAFormat)

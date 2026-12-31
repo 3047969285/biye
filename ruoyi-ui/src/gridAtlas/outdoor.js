@@ -94,6 +94,7 @@ function loadPaving(view,tile,pending,garden) {
   })
   for (const [name,set] of groups) {
     const destinations=[...set]
+    if (name==='gravel_stones') destinations.push(garden.getObjectByName('坡地岩群').material.uniforms)
     if (name==='asphalt_02') destinations.push(garden.getObjectByName('站外路面').material.userData.road)
     tile(name+'_diff_1k.jpg',destinations)
   }

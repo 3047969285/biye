@@ -138,7 +138,10 @@ function trees(garden,model,poses,materials,shadows,label) {
 
 function instances(garden,model,name,material,count,label) {
   const source=model.getObjectByName(name)
-  source.material.dispose()
+  if(source.material) {
+    source.material.dispose()
+    source.material=null
+  }
   const mesh=new T.InstancedMesh(source.geometry,material,count)
   mesh.name=label
   garden.add(mesh)
@@ -162,7 +165,14 @@ export function plantVerge(garden,model,crownMap,grassMap,options={}) {
       // Preserve the buried roots of the smaller shrubs.
       if(m.elements[5]>1.4) m.elements[13]+=.034*m.elements[5]
     }
-    trees(garden,copse,distant,{wood:materials.wood,crown:vegetation(sky,copseMap,false)},false,'林带')
+    const brush={wood:materials.wood,crown:vegetation(sky,copseMap,false)}
+    trees(garden,copse,distant,brush,false,'林带')
+    const scrub=garden.getObjectByName('林缘灌丛')
+    if(detail && scrub) {
+      // Reuse the loaded branch mesh and leaf atlas at the open meadow edge.
+      trees(garden,copse,poses(scrub),brush,false,'林缘')
+      scrub.visible=false
+    }
     forest.visible=false
   }
   const grass=instances(garden,model,'grass',vegetation(sky,grassMap,true),roots.count,'实景草簇')

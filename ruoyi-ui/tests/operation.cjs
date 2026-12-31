@@ -1039,6 +1039,10 @@ test('近距树冠和远林使用独立网格，替换后树木总数保持不�
   assert.ok(get('近距树冠').geometry.index.count>get('实景树冠').geometry.index.count)
   assert.ok(get('林带树冠').geometry.index.count<get('实景树冠').geometry.index.count)
   assert.equal(get('远景林带').visible,false)
+  assert.equal(get('林缘灌丛').visible,false)
+  assert.equal(get('林缘树冠').geometry,get('林带树冠').geometry)
+  assert.equal(get('林缘树冠').material,get('林带树冠').material)
+  assert.equal(get('林缘树冠').count,get('林缘灌丛').count)
   assert.ok(get('近距树冠').customDepthMaterial)
   for(const name of ['近距','实景','林带']) {
     assert.deepEqual(get(name+'树冠').instanceMatrix.array,get(name+'枝干').instanceMatrix.array)
@@ -1091,4 +1095,28 @@ test('区域地形按省市匹配，缺市回退到本省，所有地形文件�
   }
   new Int16Array(data)[1]=32767
   assert.throws(()=>checkTerrain(data))
+})
+
+test('山麓林丛、灌丛及岩群贴坡避让通道，低配减少实例并保留风场', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {landscape}=require('../src/gridAtlas/landscape.js')
+  const {elevation,serviceZ}=require('../src/gridAtlas/valley.js')
+  const {Matrix4}=require('three')
+  const full=landscape(),light=landscape(true,true)
+  const pose=new Matrix4()
+  for(const [name,burial] of [['山麓林丛',.06],['林缘灌丛',.26],['坡地岩群',.14]]){
+    assert.ok(full.getObjectByName(name).count>light.getObjectByName(name).count)
+    for(const root of [full,light]){
+      const mesh=root.getObjectByName(name)
+      assert.ok(mesh.isInstancedMesh && mesh.count>0 && !mesh.castShadow)
+      if(name!=='坡地岩群') assert.equal(mesh.material.uniforms.windTime,root.userData.wind)
+      else assert.equal(mesh.material.uniforms.cloud,root.getObjectByName('自然天光').material.uniforms.cloud)
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,pose)
+        const m=pose.elements,x=m[12],z=m[14]
+        assert.ok(Math.abs(z-serviceZ(x))>1.31 && (z>=0 || Math.abs(x+1)>4.39))
+        assert.ok(Math.abs(m[13]+m[5]*burial-elevation(x,z))<.0001)
+      }
+    }
+  }
 })

@@ -52,16 +52,21 @@ const reliefShaders={
     void main(){
       vec3 n=normalize(cross(dFdx(pt),dFdy(pt)));
       if(n.y<0.) n=-n;
-      float range=length(pt.xz);
+      float range=distance(pt,cameraPosition);
       float light=.53+.65*max(0.,dot(n,sunDir));
       float crag=smoothstep(.16,.58,1.-n.y)*(1.-smoothstep(.98,1.,1.-n.y));
-      vec2 uv=(pt.xz+pt.y*vec2(.45,.84))*.0038;
-      float cover=texture2D(albedo,uv).g+texture2D(albedo,uv.yx*4.3).r;
-      vec3 land=mix(vec3(.073,.128,.066),vec3(.239,.222,.193),crag);
+      // A broad vegetation mask and a separate canopy scale survive minification.
+      vec2 uv=(pt.xz+pt.y*vec2(1.8,3.1))*.00054;
+      float cover=texture2D(albedo,uv).g+texture2D(albedo,uv.yx*5.3).r;
+      float woodland=smoothstep(.21,.49,cover+.18*(1.-n.y));
+      vec3 canopy=mix(vec3(.109,.158,.061),vec3(.026,.071,.049),woodland);
+      vec3 land=mix(canopy,vec3(.239,.222,.193),crag);
       land*=mix(light,.82,cloud)*mix(1.,clamp(.71+cover,.75,1.36),ready);
       vec3 air=mix(vec3(.49,.61,.74),vec3(.54,.58,.61),cloud);
-      float haze=1.-exp(-range*.000129);
-      gl_FragColor=vec4(mix(land,air,.12+.78*haze)*grade,1.);
+      float haze=1.-exp(-range*mix(.00014,.00031,cloud));
+      float backlight=max(0.,dot(normalize(pt-cameraPosition),sunDir));
+      air+=vec3(.13,.09,.05)*pow(backlight,6.)*(1.-cloud);
+      gl_FragColor=vec4(mix(land,air,.18+.79*haze)*grade,1.);
       #include <colorspace_fragment>
     }`
 }
