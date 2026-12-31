@@ -1,3 +1,5 @@
+import { nearest } from './placements'
+import { outdoor } from './outdoor'
 import { prepare } from './warmup'
 import { detail } from './detail'
 import { landscape } from './landscape'
@@ -99,6 +101,7 @@ function releaseSurface(view, env) {
   key.shadow.dispose()
   if (view.garden) release(view.garden)
   if (view.root) release(view.root)
+  view.assets?.forEach(texture => texture.dispose())
   env.dispose()
   renderer.dispose()
 }
@@ -130,13 +133,29 @@ function stationControls(view, canvas) {
       view.arriving = false
       zoomTo(view)
     },
-    anchor(type, branch) {
-      const point = stationAnchor(type, branch)
+    anchor(type, branch, slot) {
+      const point = stationAnchor(type, branch, slot)
       if (!view.yard || !point || !view.garden) return
       point.project(view.camera)
       if (Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) > 1) return
       const rect = canvas.getBoundingClientRect()
       return {x:rect.left + (1+point.x)*rect.width/2, y:rect.top + (1-point.y)*rect.height/2}
+    },
+    mark(element, target) {
+      view.marker = null
+      if (!element || !target || !view.yard) return
+      const origin = stationAnchor(target.type,0,target.slot)
+      if (!origin) return
+      const point = origin.clone()
+      let previous = ''
+      view.marker = () => {
+        point.copy(origin).project(view.camera)
+        const x = Math.round((1+point.x)*view.size.w/2)
+        const y = Math.round((1-point.y)*view.size.h/2)
+        const transform = Math.abs(point.z)>1 ? 'translateX(-200%)' : 'translate3d('+x+'px,'+y+'px,0)'
+        if (previous !== transform) element.style.transform = previous = transform
+      }
+      view.invalidate()
     },
     warn(branch) {
       view.warning = branch
@@ -204,6 +223,7 @@ export function createViewer(canvas, choose) {
 }
 
 function configureCamera(view, type) {
+  view.marker = null
   view.yard = type === 'yard'
   view.selectedBay = 0
   view.aerial = false
@@ -212,6 +232,20 @@ function configureCamera(view, type) {
   view.camera.updateProjectionMatrix()
   view.controls.maxPolarAngle = view.yard ? Math.PI * .49 : Math.PI
   view.type = type
+}
+
+function setEnvironment(view) {
+  const { scene, key } = view
+  if (view.yard) {
+    view.garden = view.ground || landscape()
+    view.ground = null
+    scene.add(view.garden)
+    outdoor(view)
+  }
+  if (view.yard) key.position.copy(sun).multiplyScalar(13)
+  else key.position.set(-5, 10, 6)
+  scene.environmentIntensity = view.yard ? .53 : .72
+  key.intensity = view.yard ? 2.38 : 2.19
 }
 
 function replaceModel(view, type, key) {
@@ -261,15 +295,7 @@ function replaceModel(view, type, key) {
   view.root.traverse(m => {
     if (m.isMesh) m.castShadow = m.receiveShadow = true
   })
-  if (view.yard) {
-    view.garden = view.ground || landscape()
-    view.ground = null
-    scene.add(view.garden)
-  }
-  if (view.yard) key.position.copy(sun).multiplyScalar(13)
-  else key.position.set(-5, 10, 6)
-  scene.environmentIntensity = view.yard ? .53 : .72
-  key.intensity = view.yard ? 2.38 : 2.19
+  setEnvironment(view)
   scene.add(view.root)
   view.arriving = view.yard
   frame(view, true)
@@ -343,7 +369,7 @@ function bindPick(view) {
     let group = hit.object.parent
     while (view.yard && group.parent !== view.root) group = group.parent
     const index = view.root.children.indexOf(group)
-    if (view.yard) return choose(index, null, { x:e.clientX, y:e.clientY })
+    if (view.yard) return choose(index, null, { x:e.clientX, y:e.clientY, slot:nearest(group.userData.type, hit.point) })
     if (index !== view.active) return choose(index)
     const before = group.children.slice(0, group.children.indexOf(hit.object))
     choose(

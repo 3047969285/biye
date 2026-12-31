@@ -3,14 +3,17 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 const animated = new Set(['表针', '通信指示灯', '轴流风扇叶片', '悬垂绝缘子串', '光伏电池串'])
 
-// 地坪碎石使用世界尺度的程序纹理，无外部贴图和逐帧上传。
-function gravel(material) {
+// 站坪使用世界尺度的碎石纹理，照片加载前保留程序纹理。
+function gravel(material, stone) {
+  const surface = { albedo:{value:null}, ready:{value:0} }
+  if (stone) material.userData.surface = surface
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms,surface)
     shader.vertexShader =
       'varying vec2 yardUv;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nyardUv = (instanceMatrix * vec4(position,1.)).xz;')
     shader.fragmentShader =
-      'varying vec2 yardUv;\n' +
+      'varying vec2 yardUv; uniform sampler2D albedo; uniform float ready;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -25,6 +28,8 @@ function gravel(material) {
        vec2 switchBase = max(abs(bay-vec2(0.,-1.27))-vec2(1.55,.335),0.);
        float edge = min(min(length(pad),length(wall)),min(length(aisle),length(switchBase)));
        float occlusion = smoothstep(0.,.32,edge);
+       float rock=dot(texture2D(albedo,yardUv*.33).rgb,vec3(.24,.65,.11));
+       diffuseColor.rgb*=mix(1.,clamp(rock*3.1+.49,.54,1.56),ready);
        float lane = abs(abs(yardUv.x+.795)-5.455);
        float tire = 1.-smoothstep(.035,.16,abs(lane-.39));
        diffuseColor.rgb *= 1.-.14*tire*(.75+.25*variation);
@@ -36,7 +41,9 @@ function gravel(material) {
 function collect(mesh, batches) {
   const { material, geometry } = mesh
   if ([0x767d79,0x303a40].includes(material.color.getHex())) {
-    gravel(material)
+    const stone=material.color.getHex() === 0x767d79
+    if (stone) mesh.name='站坪碎石'
+    gravel(material,stone)
     return
   }
   if (animated.has(mesh.name) || mesh.count > 30) return

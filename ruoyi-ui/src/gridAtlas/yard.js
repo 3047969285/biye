@@ -3,7 +3,8 @@ import { batchGroup } from './yardBatch'
 import * as T from 'three'
 import { assembly, compactParts } from './kit'
 import { grounds } from './grounds'
-import { bays, phases, tower as incoming } from './routes'
+import { bays } from './routes'
+import { layout, slots } from './placements'
 import { transformer } from './transformer'
 import { generator, wind, cabinet } from './machines'
 import { tower, gis, instrument, arrester, solar, storage, outdoor } from './equipment'
@@ -23,25 +24,12 @@ export const builders = {
   disconnect: (k) => outdoor(k, true)
 }
 
-const layout = [
-  ['tower', incoming.x, incoming.z, incoming.scale, 0],
-  ['gis', 7.13, 1.15, 0.67, 0.14],
-  ['cabinet', 5.96, 3.55, 0.38, 0.14],
-  ['solar', 7.03, -4.44, 0.76, 1.98],
-  ['solar', 7.03, -2.52, 0.76, 1.98],
-  ['storage', 7.53, 3.55, 0.65, 0.14]
-]
-for (const x of bays) {
-  layout.push(
-    ['disconnect', x, -3, 0.82, 0.15],
-    ['breaker', x, -1.27, 0.82, 0.15],
-    ['transformer', x, 2.55, 0.71, 0.325]
-  )
-  for (const p of phases) layout.push(['instrument', x + p, -0.14, 0.34, 0.835], ['arrester', x + p, 1.03, 0.44, 0])
-}
-
 // Only project a unique placement. A three-phase row without a phase is ambiguous.
-export function stationAnchor(type, branch) {
+export function stationAnchor(type, branch, slot) {
+  if (slot) {
+    const target = slots.find(s => s.type === type && s.id === slot)
+    return target ? new T.Vector3(target.x, target.height, target.z) : null
+  }
   const matches = layout.filter(([kind, x]) => kind === type && (!branch || Math.abs(x - bays[branch-1]) <= 1.01))
   if (matches.length !== 1) return null
   const [, x, z, scale, base] = matches[0]

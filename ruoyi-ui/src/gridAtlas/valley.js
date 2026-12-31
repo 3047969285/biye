@@ -19,7 +19,7 @@ function hills() {
   for (let i=0; i<p.count; i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
   geo.computeVertexNormals()
   const mesh = new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{ sunDir:{value:sun} },
+    uniforms:{ sunDir:{value:sun}, albedo:{value:null}, ready:{value:0} },
     vertexShader:`
       varying vec3 world;
       varying float light;
@@ -32,6 +32,8 @@ function hills() {
     fragmentShader:`
       varying vec3 world;
       varying float light;
+      uniform sampler2D albedo;
+      uniform float ready;
       float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
         q+=dot(q,q.yzx+33.33);
         return fract((q.x+q.y)*q.z);}
@@ -47,6 +49,10 @@ function hills() {
         vec3 forest=mix(vec3(.021,.068,.043),vec3(.092,.16,.082),.5+m*.4+grove*.45);
         vec3 land=mix(meadow,forest,smoothstep(14.,27.,d+4.*m));
         land*=(.54+.78*light)*(1.+.49*grain+.38*grove);
+        vec3 rock=texture2D(albedo,p*.125).rgb;
+        vec3 moss=texture2D(albedo,vec2(p.y,-p.x)*.047).rgb;
+        float variation=dot(mix(rock,moss,.45+.26*m),vec3(.24,.65,.11));
+        land*=mix(1.,clamp(.55+3.5*variation,.54,1.65),ready*(1.-smoothstep(22.,52.,d)));
         float road=abs(p.y-7.22);
         float stripe=1.-smoothstep(.015,.015+px,road);
         vec3 asphalt=vec3(.063,.078,.09)*(1.+.32*grain);
@@ -64,7 +70,7 @@ function hills() {
 
 function atmosphere() {
   const sky = new T.Mesh(new T.SphereGeometry(1,24,12),new T.ShaderMaterial({
-    side:T.BackSide, depthWrite:false, uniforms:{sunDir:{value:sun}},
+    side:T.BackSide, depthWrite:false, uniforms:{sunDir:{value:sun}, radiance:{value:null}, ready:{value:0}},
     vertexShader:`
       varying vec3 ray;
       void main(){
@@ -75,6 +81,8 @@ function atmosphere() {
     fragmentShader:`
       varying vec3 ray;
       uniform vec3 sunDir;
+      uniform sampler2D radiance;
+      uniform float ready;
       float noise(vec2 p){
         vec2 i=floor(p),f=fract(p);
         f=f*f*(3.-2.*f);
@@ -89,6 +97,9 @@ function atmosphere() {
         vec2 p=d.xz*2.4/(h+.12);
         float n=.56*noise(p)+.26*noise(p*2.3)+.12*noise(p*5.8)+.06*noise(p*12.);
         color=mix(color,vec3(.96,.97,.96),smoothstep(.5,.76,n)*smoothstep(.01,.14,h));
+        vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5,asin(h)*.63661977);
+        vec3 hdr=texture2D(radiance,uv).rgb;
+        color=mix(color,hdr/(hdr+.38),.82*ready*smoothstep(.03,.16,h));
         color+=vec3(1.,.86,.64)*(.38*pow(glow,10.)+pow(glow,400.));
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>

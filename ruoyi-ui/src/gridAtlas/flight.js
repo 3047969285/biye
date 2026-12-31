@@ -4,7 +4,7 @@ export function depart(grid, row = null) {
   const name = grid.region ? row?.city : row?.region
   if (row && grid.region && row.region !== grid.region) return
   const index = grid.areas.findIndex(a => name && a.name === name)
-  if (row && index < 0) return
+  if (row && index < 0 && !grid.city && name) return
   const source = grid.$refs.terrain
   const rect = source.getBoundingClientRect()
   const pin = grid.$refs.overlay.querySelector('[data-index="' + index + '"] circle')
@@ -22,11 +22,12 @@ export function bridge(source, host, x, y) {
   x ??= rect.left + rect.width/2
   y ??= rect.top + rect.height/2
   const shot = document.createElement('canvas')
-  shot.width = source.width
-  shot.height = source.height
+  const scale = Math.min(1, 1920/Math.max(source.width,source.height))
+  shot.width = Math.max(1, Math.round(source.width*scale))
+  shot.height = Math.max(1, Math.round(source.height*scale))
   const ctx = shot.getContext('2d')
   if (!ctx) return
-  ctx.drawImage(source, 0, 0)
+  ctx.drawImage(source, 0, 0, shot.width, shot.height)
   Object.assign(shot.style, {
     position:'fixed', pointerEvents:'none', zIndex:5, left:rect.left + 'px', top:rect.top + 'px',
     width:rect.width + 'px', height:rect.height + 'px', transformOrigin:(x-rect.left)+'px '+(y-rect.top)+'px'
@@ -37,7 +38,7 @@ export function bridge(source, host, x, y) {
   const dy = innerHeight / 2 - y
   const flight = shot.animate([
     { transform:'none', opacity:1 },
-    { transform:'translate('+dx*.32+'px,'+dy*.32+'px) scale(1.42)', opacity:.87, offset:.35 },
+    { transform:'translate('+dx*.35+'px,'+dy*.35+'px) scale(1.665)', opacity:.94, offset:.35 },
     { transform:'translate('+dx+'px,'+dy+'px) scale(2.9)', opacity:0 }
   ], {duration:780, easing:'cubic-bezier(.35,0,.25,1)'})
   flight.onfinish = flight.oncancel = () => shot.remove()

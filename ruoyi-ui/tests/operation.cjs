@@ -510,3 +510,20 @@ test('室外地形保持站坪平整，双回三相进线与场站接线点吻�
     index += lines.count/6
   }
 })
+
+test('站内绑定按设备类型、回路和相别唯一匹配，过滤失效或重复的本机数据', {skip:!registerHooks}, t=>{
+  resolveScene(t)
+  const { slots, nearest, assigned } = require('../src/gridAtlas/placements.js')
+  const { stationAnchor } = require('../src/gridAtlas/yard.js')
+  assert.equal(new Set(slots.map(s=>s.id)).size, slots.length)
+  for (const s of slots) {
+    const p = stationAnchor(s.type,0,s.id)
+    assert.equal(nearest(s.type,p),s.id)
+  }
+  const [one,two]=slots.filter(s=>s.type==='transformer')
+  const devices=['a','b','c'].map(deviceId=>({deviceId,kind:deviceId==='c'?'breaker':'transformer'}))
+  const map=assigned(devices,[null,['missing',two.id],['a',two.id],['a',one.id],['b',two.id],['c',one.id]],d=>d.kind)
+  assert.deepEqual([...map],[['a',two.id]])
+  assert.equal(stationAnchor('breaker',1,one.id),null)
+  assert.equal(stationAnchor('transformer',1,two.id).x,two.x)
+})

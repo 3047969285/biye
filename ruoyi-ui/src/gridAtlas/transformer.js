@@ -23,7 +23,25 @@ function lidHardware({ box, cyl, put, compact }) {
   box(iron,[-.64,1.34,-.6],[.2,.022,.024],0)
 }
 
-function tank({ part, box, cyl }) {
+// Braided earth bonds bridge the painted enclosure and the bolted skid lugs.
+function bonds({ box, cyl, tube, compact }) {
+  for (const side of [-1,1]) {
+    const x=side*1.51
+    box(iron,[x,-.85,.948],[.17,.156,.058],.008)
+    box(iron,[side*1.34,-1.1,1.228],[.14,.12,.05],.008)
+    for (const [a,b,c] of [[x,-.85,.995],[side*1.34,-1.1,1.271]]) {
+      cyl(copper,[a,b,c],.061,.028,Z)
+      cyl(silver,[a,b,c+.023],.034,.036,Z,.034,6)
+    }
+    for (let i=compact ? 0 : -2; i<=(compact ? 0 : 2); i++) {
+      const dx=i*.012
+      tube(copper,[[x+dx,-.85,.995],[x+dx,-.925,1.08],[side*1.4+dx,-.97,1.25],
+        [side*1.34+dx,-1.1,1.27]],compact ? .025 : .007)
+    }
+  }
+}
+
+function tank({ part, box, cyl, tube, compact }) {
   part('油箱与底架', '容纳器身和绝缘油。两侧加强筋与底部承重梁构成外壳支撑。', [0, -2.65, 0])
   box(0x81949e, [0, -0.986, 0], [3.56, 0.062, 1.76])
   for (const s of [-1, 1]) {
@@ -50,6 +68,7 @@ function tank({ part, box, cyl }) {
       cyl(dark,[x+s*.081,.14+.211*Math.sin(a),.211*Math.cos(a)],.024,.037,X,.024,6)
     }
   }
+  bonds({box,cyl,tube,compact})
   part('箱盖与密封法兰', '盖板、密封面和周边紧固件连接油箱与上部附件。', [0, 1.3, 0])
   box(iron, [0, 1.04, 0], [3.85, 0.14, 2.04])
   box(silver, [0, 1.13, 0], [3.82, 0.07, 2.02])
@@ -60,12 +79,23 @@ function tank({ part, box, cyl }) {
     }
 }
 
-function conservator({ part, box, cyl, tube }) {
+function conservator({ part, box, cyl, tube, compact }) {
   part('储油柜与连管', '横置圆筒为油体积变化预留空间，端面设油位指示。', [1.7, 1.9, -1.5])
   cyl(silver, [1.38, 1.99, -0.99], 0.36, 1.9, X)
   for (const x of [0.67, 2.08]) {
     cyl(iron, [x, 1.99, -0.99], 0.38, 0.06, X)
     box(blue, [x, 1.48, -0.99], [0.09, 0.85, 0.15])
+  }
+  // Top filler neck, sealing washer, hex cap and an external level indicator bezel.
+  cyl(enamel,[1.35,2.355,-.99],.072,.118)
+  cyl(dark,[1.35,2.415,-.99],.091,.014)
+  cyl(iron,[1.35,2.447,-.99],.093,.056,undefined,.093,6)
+  if (!compact) {
+    for (const x of [.54,2.235]) cyl(enamel,[x,1.99,-.99],.369,.022,X)
+    for (let i=0; i<6; i++) {
+      const a=i*Math.PI/3
+      cyl(iron,[2.413,1.99+.154*Math.cos(a),-.99+.154*Math.sin(a)],.011,.022,X,.011,6)
+    }
   }
   cyl(iron, [2.35, 1.99, -0.99], 0.19, 0.065, X)
   cyl(silver, [2.39, 1.99, -0.99], 0.162, 0.025, X)

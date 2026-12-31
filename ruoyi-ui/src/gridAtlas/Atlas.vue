@@ -74,6 +74,8 @@
         <div v-if="expanded && bound && monitor" class="score" title="按未解决告警计分，一般扣10分、严重扣25分、紧急扣40分">
           告警健康分 · {{ score(device) }} {{ change(device) }}
         </div>
+        <DeviceRecord v-if="expanded && bound && device && sources" :key="device.deviceId"
+          :device="device" :sources="sources" :busy="busy" />
         <AlertCare ref="care"
           v-if="care"
           :key="care.key"
@@ -119,6 +121,8 @@
         </button>
       </div>
       <Model
+        :marker="stationMarker"
+        @marker="openMarker"
         :station-alert="stationEvents[0] && stationEvents[0].alert"
         :circuits="circuits"
         @located="onLocated"
@@ -193,6 +197,7 @@
         </header>
         <template v-if="kind === 'yard'">
           <Circuit @visit="visit" />
+          <Placement v-if="bindingKey" :devices="regional" :bindings="bindings" @assign="assign" />
           <details class="yard-models">
             <summary>场站模型</summary>
             <button v-for="[code, label] in yardTypes" :key="code" @click="visit(code)">{{ label }}</button>
@@ -260,6 +265,9 @@
 import Message from 'element-ui/lib/message'
 import { inspect } from './inspection'
 import Circuit from './Circuit'
+import Placement from './Placement'
+import DeviceRecord from './DeviceRecord'
+import { assigned, slots } from './placements'
 const AlertCare = () => import(/* webpackChunkName: "grid-alert-care" */ './AlertCare')
 import AlarmList from './AlarmList'
 import { healthIndex } from './health'
@@ -275,9 +283,10 @@ import { catalogue, modelOf } from './catalogue'
 
 
 export default {
-  components: { Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
+  components: { DeviceRecord, Placement, Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
+    sources: Object,
     alerts: Array,
     fleet: Array,
     monitor: Boolean,
@@ -320,6 +329,7 @@ export default {
     panelOpen: false,
     holding: false,
     pinned: false,
+    bindingCache: null,
     planning: false,
     fromStation: false,
     sample: null
@@ -346,6 +356,28 @@ export default {
     },
     events() {
       return joinAlerts(this.monitor ? this.fleet : this.alerts, this.records)
+    },
+    bindingKey() {
+      const user = this.$store.getters.id
+      if (!user || !this.site || !this.filterKey || this.filterKey === 'unknown') return ''
+      return 'atlas.slots.' + JSON.stringify([user,this.filterKey,this.city,this.site])
+    },
+    bindings() {
+      if (!this.bindingKey) return new Map()
+      if (this.bindingCache?.key === this.bindingKey) return assigned(this.regional,this.bindingCache.pairs,modelOf)
+      try {
+        const saved = JSON.parse(localStorage.getItem(this.bindingKey) || '[]')
+        return assigned(this.regional, saved, modelOf)
+      } catch { return new Map() }
+    },
+    stationMarker() {
+      if (this.kind !== 'yard' || !this.bindings.size) return null
+      const event = this.stationEvents.find(e => this.bindings.has(String(e.d.deviceId)))
+      const d = event?.d || this.regional.find(item => this.bindings.has(String(item.deviceId)))
+      if (!d) return null
+      const slot = this.bindings.get(String(d.deviceId))
+      const position = slots.find(s => s.id === slot)
+      return { d, slot, type:position.type, alert:event?.alert, label:[position.label,d.deviceNo || d.deviceName].join(' · ') }
     },
     stationEvents() {
       if (this.kind !== 'yard' || !this.site) return []
@@ -492,6 +524,25 @@ export default {
     }
   },
   methods: {
+    openMarker() {
+      const target = this.stationMarker
+      if (!target) return
+      if (target.alert) return this.trace(target.alert)
+      this.choose(target.d)
+    },
+    assign(id, slot) {
+      const key = this.bindingKey
+      if (!key) return
+      try {
+        const current = assigned(this.regional, JSON.parse(localStorage.getItem(key) || '[]'), modelOf)
+        current.delete(id)
+        if (slot) current.set(id,slot)
+        const pairs = [...current]
+        if (assigned(this.regional,pairs,modelOf).size !== pairs.length) return Message.warning('机位已被占用或不匹配')
+        localStorage.setItem(key, JSON.stringify(pairs))
+        this.bindingCache = {key,pairs}
+      } catch { Message.warning('机位绑定未保存，请检查浏览器存储') }
+    },
     rememberView(level, pose) {
       if (pose) this.mapViews.set(level, pose)
       else this.mapViews.delete(level)
@@ -616,14 +667,19 @@ export default {
     },
     transfer(row, point) {
       this.flight?.cancel()
-      if (!this.expanded) this.flight = depart(this.$refs.geography, row)
+      if (!this.expanded) this.flight = depart(this.$refs.geography, row || this.currentPlace)
       else if (this.kind === 'yard') this.flight = bridge(this.$refs.model.$refs.canvas, this.$el, point?.x, point?.y)
     },
     visit(kind, point) {
       this.fromStation = this.kind === 'yard' && kind !== 'yard'
       if (kind !== this.kind) this.transfer(null, point)
       if (this.fromStation && this.site.endsWith('变电站')) {
-        const matches = this.regional.filter(d => modelOf(d) === kind)
+        const candidates = this.regional.filter(d => modelOf(d) === kind)
+        const matches = point?.slot
+          ? candidates.filter(d => this.bindings.get(String(d.deviceId)) === point.slot)
+          : candidates
+        if (!matches.length && candidates.length === 1 && !this.bindings.has(String(candidates[0].deviceId))
+          && slots.filter(s => s.type === kind).length === 1) matches.push(candidates[0])
         if (matches.length === 1) {
           this.$emit('pick', matches[0])
           this.$refs.panel.close()
@@ -658,7 +714,7 @@ export default {
       const { d, region, city, site } = row
       const sameStation = this.kind === 'yard' && this.stationEvents.includes(row)
       this.fromStation = sameStation
-      const point = sameStation && this.$refs.model.viewer?.anchor(modelOf(d), circuitOf(alert))
+      const point = sameStation && this.$refs.model.viewer?.anchor(modelOf(d), circuitOf(alert), this.bindings.get(String(d.deviceId)))
       this.transfer(row, point)
       this.preview = null
       this.type = ''

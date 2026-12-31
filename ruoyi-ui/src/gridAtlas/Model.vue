@@ -36,6 +36,8 @@
         :aria-label="title + ' 三维结构'"
       />
       <canvas key="snapshot" ref="previous" class="previous" aria-hidden="true" />
+      <button v-if="yard && marker && parts.length" ref="pin" class="bay-marker" :class="{ hot:marker.alert }"
+        @click="$emit('marker')">{{ marker.label }} ↗</button>
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
       <p v-else-if="!parts.length">正在装配模型…</p>
@@ -90,6 +92,9 @@
         <input type="range" min="1" max="99" v-model.number="amount" @input="adjust" />
         <output>{{ amount }}%</output>
       </label>
+      <button class="model-file" :disabled="exporting" @click="saveModel">
+        <i class="el-icon-download" /> {{ exporting ? '正在导出' : '导出整机 GLB' }}
+      </button>
       <details :key="kind" class="parts-menu">
         <summary>零件</summary>
         <div class="parts" ref="list">
@@ -121,6 +126,7 @@ export default {
     identity: String,
     alert: Object,
     stationAlert: Object,
+    marker: Object,
     circuits: Number,
     kind: String,
     expanded: Boolean,
@@ -133,6 +139,7 @@ export default {
     spinning: false,
     feed: 0,
     aerial: false,
+    exporting: false,
     inside: false,
     playing: false,
     parts: [],
@@ -175,6 +182,7 @@ export default {
     }
   },
   watch: {
+    marker() { this.markBay() },
     spinning() { this.present() },
     circuits(mask) {
       this.viewer?.warn(mask)
@@ -259,6 +267,21 @@ export default {
     },
     label(key) {
       return (catalogue.find((r) => r[0] === key) || [])[1]
+    },
+    markBay() {
+      this.$nextTick(() => {
+        if (!this.dead) this.viewer?.mark(this.$refs.pin, this.marker)
+      })
+    },
+    async saveModel() {
+      if (this.exporting || this.yard || !this.kind) return
+      const kind = this.kind
+      this.exporting = true
+      try {
+        const {downloadModel} = await import('./equipmentFile')
+        if (!this.dead && kind === this.kind) await downloadModel(kind)
+      } catch { Message.error('模型导出失败，请重试') }
+      finally { this.exporting = false }
     },
     toggleView() {
       this.aerial = !this.aerial
@@ -346,6 +369,7 @@ export default {
         }
         this.parts = this.viewer.load(this.kind)
         if (this.yard) {
+          this.markBay()
           this.viewer.warn(this.circuits)
           this.run()
           this.$emit(
@@ -630,6 +654,7 @@ summary {
 .tools {
   gap: 10px;
 }
+.model-file { color:#b6cde0; margin:0 0 .7em; font-size:clamp(16px,1.1vw,26px); }
 .parts-menu summary {
   color: #83f9df;
 }
@@ -656,6 +681,30 @@ summary {
   }
 }
 .previous { object-fit:contain; }
+.bay-marker {
+  position:absolute;
+  top:0;
+  left:0;
+  transform:translateX(-200%);
+  translate:-50% calc(-100% - 38px);
+  padding:7px 12px;
+  font-size:clamp(15px,1.12vw,28px);
+  color:#9afbe6;
+  border:1px solid currentColor;
+  border-radius:8px;
+  background:#06182bea;
+}
+.bay-marker.hot { color:#ffca83; }
+.bay-marker:after {
+  content:'';
+  position:absolute;
+  left:50%;
+  top:100%;
+  height:38px;
+  width:2px;
+  background:currentColor;
+  pointer-events:none;
+}
 .stationView .frame {
   border-radius:clamp(12px,1.3vw,28px);
   overflow:hidden;

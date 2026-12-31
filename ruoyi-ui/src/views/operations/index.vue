@@ -1,6 +1,6 @@
 <template>
   <main class="ops">
-    <Atlas ref="atlas" :revision="revision" @changed="orderChanged" :reading="sources.reading" :alerts="openAlerts" :fleet="fleet" :delayed="delayed" :monitor="monitor" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
+    <Atlas ref="atlas" :revision="revision" @changed="orderChanged" :sources="sources" :reading="sources.reading" :alerts="openAlerts" :fleet="fleet" :delayed="delayed" :monitor="monitor" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
            @report="showReport" @pick="pick" @refresh="reload" @analysis="analysis" />
     <div ref="analysis" class="section-title">
       <h2>运维分析</h2>

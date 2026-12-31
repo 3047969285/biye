@@ -15,6 +15,7 @@ export function draw(view) {
     view.renderer.setDrawingBufferSize(w,h,bufferRatio(w,h,view.ratio))
   }
   view.renderer.render(view.scene,view.camera)
+  if (view.size && view.marker) view.marker()
 }
 
 // Share a single draw per browser frame. Intro dismissal may deliver hidden and
