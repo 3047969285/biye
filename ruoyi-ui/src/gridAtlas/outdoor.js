@@ -30,6 +30,10 @@ export function outdoor(view) {
       attach(texture,uniforms,'albedo')
     })
   }
+  new T.TextureLoader().load(base+'treeline.webp', texture => {
+    texture.colorSpace = T.SRGBColorSpace
+    attach(texture,garden.getObjectByName('远景林带').material.uniforms,'leaves')
+  })
   tile('aerial_grass_rock_diff_1k.jpg', garden.getObjectByName('山谷地形').material.uniforms)
   const gravel = view.root.getObjectByName('站坪碎石')
   if (gravel) tile('gravel_road_diff_1k.jpg', gravel.material.userData.surface)

@@ -108,14 +108,14 @@ function target(view, reset) {
   for (const g of subject.children) if (g.visible) bounds.expandByObject(g)
   const size = bounds.getSize(new T.Vector3())
   if (view.yard) {
-    const home = view.aerial ? new T.Vector3(2.15, 7.7, 8) : new T.Vector3(2.65, 2.55, 10)
+    const home = view.aerial ? new T.Vector3(2.15, 7.7, 8) : new T.Vector3(-4.1, 1.94, 10)
     const dir = reset ? home : camera.position.clone().sub(controls.target)
-    const center = new T.Vector3(0, view.aerial ? .42 : 1.8, -.35)
+    const center = new T.Vector3(view.aerial ? 0 : -.75, view.aerial ? .42 : 1.63, view.aerial ? -.35 : 1.14)
     const width = (size.x + .38 * size.z) / camera.aspect
     const distance = Math.max(width, view.aerial ? 19 : 14) * 1.22 + size.z * .19
     const bay = !view.aerial && view.selectedBay
     if (bay) center.x = bays[bay-1]
-    return {center, dir:dir.normalize(), distance:distance * (bay ? .78 : 1)}
+    return {center, dir:dir.normalize(), distance:distance * (bay ? .62 : view.aerial ? 1.07 : .78)}
   }
   const home = new T.Vector3(4, 2.6, 7)
   const dir = reset ? home : camera.position.clone().sub(controls.target)

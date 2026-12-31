@@ -61,10 +61,16 @@ function buildTerrain(view) {
     const { renderer, camera, scene } = view
     // Overlap the GPU linker with CPU work. Three polls program state until
     // linking completes, so disposal must also wait for these two promises.
-    view.linking = Promise.allSettled([
-      renderer.compileAsync(root, camera, scene),
-      renderer.compileAsync(view.ground, camera, scene)
-    ])
+    const rig = view.ground.getObjectByName('场站照明')
+    scene.add(rig)
+    try {
+      view.linking = Promise.allSettled([
+        renderer.compileAsync(root, camera, scene),
+        renderer.compileAsync(view.ground, camera, scene)
+      ])
+    } finally {
+      view.ground.add(rig)
+    }
     view.cancelUpload = idle(() => stage(view), 24)
   }, 24)
 }

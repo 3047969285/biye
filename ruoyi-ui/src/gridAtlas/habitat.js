@@ -21,35 +21,6 @@ export function contact(root, trees) {
   root.add(shade)
 }
 
-// Irregular silhouettes, with darker interior leaves and sunlit tips.
-export function foliage() {
-  const geo = new T.IcosahedronGeometry(1, 1)
-  const points = geo.attributes.position
-  const tone = []
-  for (let i=0; i<points.count; i++) {
-    const x=points.getX(i), y=points.getY(i), z=points.getZ(i)
-    const grain = Math.sin(19*x+3*z)*Math.cos(13*y-9*z)
-    const r = 1 + .12*grain + .09*Math.sin(8*x+11*z)
-    points.setXYZ(i,x*r,y*r,z*r)
-    const light = .85+.36*y+.2*grain
-    tone.push(light, light, light*.89)
-  }
-  geo.computeVertexNormals()
-  geo.setAttribute('color',new T.Float32BufferAttribute(tone,3))
-  const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1})
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying vec3 leafPos;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nleafPos=position;')
-    shader.fragmentShader = 'varying vec3 leafPos;\n' + shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      vec3 cell=floor(leafPos*40.);
-      float leaf=fract(sin(dot(cell,vec3(17.4,9.2,6.1)))*4781.);
-      diffuseColor.rgb*=mix(1.,.76+.48*leaf,1.-smoothstep(.02,.18,length(fwidth(leafPos))));
-    `)
-  }
-  return { geometry: geo, material }
-}
-
 // Instance-local position keeps road grain fixed during camera movement.
 export function paving() {
   const material = new T.MeshStandardMaterial({roughness:.94})
@@ -72,25 +43,51 @@ export function paving() {
   return material
 }
 
-// Three overlapping whorls with uneven tips. One shared mesh for the whole belt.
-export function firCrown() {
-  const vertices = [], colors = []
-  for (let tier = 0; tier < 3; tier++) {
-    const radius = .235 - tier * .047
-    const base = .18 + tier * .194
-    for (let i = 0; i < 11; i++) {
-      for (const j of [i, -1, (i + 1) % 11]) {
-        const a = j * Math.PI * 2 / 11 + tier * .83
-        const r = j < 0 ? 0 : radius * (1 + .12 * Math.sin(17 * j))
-        const value = j < 0 ? 1.24 : .54 + .12 * tier + .08 * Math.sin(j)
-        vertices.push(r * Math.cos(a), base + (j < 0 ? .435 : .039 * Math.sin(j * 5)), r * Math.sin(a))
-        colors.push(value, value, value * .94)
-      }
+// Crossed crown sections retain depth from every azimuth, with a slight outward lean.
+export function grove(count) {
+  const vertices = [], uv = []
+  for (let i=0;i<count;i++) {
+    const angle = Math.PI*i/count
+    const c = Math.cos(angle), s = Math.sin(angle)
+    for (const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]) {
+      const lean = (i%2 ? -1 : 1)*v*.115
+      vertices.push(c*(u-.5)-s*lean,v,s*(u-.5)+c*lean)
+      uv.push(u,v)
     }
   }
   const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  geometry.computeVertexNormals()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   return geometry
+}
+
+// One instanced draw for dry seed heads and mixed grass at the edge of the access road.
+export function verge(root, random) {
+  const points=[], colors=[]
+  for (let i=0;i<10;i++) {
+    const a = i*2.4
+    const x = Math.cos(a), z = Math.sin(a)
+    const h = .4+.6*random(), r = .3*random()
+    points.push(x*r-.045*z,0,z*r+.045*x, x*r+.045*z,0,z*r-.045*x, x*(r+.45),h,z*(r+.45))
+    colors.push(.3,.31,.22,.4,.42,.33,1.5,1.36,.88)
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geometry.computeVertexNormals()
+  const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  const grass = new T.InstancedMesh(geometry,material,2700)
+  const matrix = new T.Matrix4(), scale = new T.Vector3(), tint = new T.Color()
+  for (let i=0;i<grass.count;i++) {
+    const x = random()*21-10.5
+    const z = 8.06+random()**2*3.7
+    const mass = .5+.24*Math.sin(4*x+z)+.23*Math.cos(9*z-x)
+    const h = .055+(.05+.18*mass)*random()
+    matrix.makeRotationY(random()*6.28).scale(scale.set(h,h,h)).setPosition(x,-.131,z)
+    grass.setMatrixAt(i,matrix)
+    grass.setColorAt(i,tint.setHSL(.16+mass*.074,.29,.27+random()*.18))
+  }
+  grass.receiveShadow = true
+  grass.name = '路肩草丛'
+  root.add(grass)
 }

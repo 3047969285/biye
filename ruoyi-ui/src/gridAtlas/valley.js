@@ -4,13 +4,13 @@ import { sun } from './daylight'
 // Seeded relief in station coordinates. Keep the switchyard and road level.
 export function elevation(x, z) {
   const d = Math.hypot(x, z)
-  const ridge = Math.sin(.14*x + .047*z) + .55*Math.cos(.31*z - .16*x)
+  const ridge = Math.sin(.074*x + .036*z) + .55*Math.cos(.094*z - .06*x)
   const crag = Math.sin(.44*x + .38*z) * Math.cos(.73*z) + .34*Math.sin(1.8*x - z)
   const near = T.MathUtils.smoothstep(d, 16, 37)
   const far = T.MathUtils.smoothstep(d, 31, 82)
   const corridor = T.MathUtils.smoothstep(Math.abs(z - 7.22), 1, 6)
   const clearing = z < 0 ? T.MathUtils.smoothstep(Math.abs(x+1), 3.8, 12) : 1
-  return -.124 + corridor * (.14 + .86*clearing) * (near * (1.9 + .72*ridge + .21*crag) + far * (6.6 + 2.65*ridge + .78*crag))
+  return -.124 + corridor * (.54 + .46*clearing) * (near * (1.25 + .45*ridge + .13*crag) + far * (4.85 + 1.85*ridge + .38*crag))
 }
 
 function hills(economy) {
@@ -56,12 +56,15 @@ function hills(economy) {
         float variation=dot(mix(rock,moss,.45+.26*m),vec3(.24,.65,.11));
         land*=mix(1.,clamp(.55+3.5*variation,.54,1.65),ready*(1.-smoothstep(22.,52.,d)));
         float road=abs(p.y-7.22);
+        float shoulder=road-.76+.055*m+.05*grain;
+        vec3 soil=vec3(.22,.184,.127)*(.95+.4*grain+.13*m);
+        land=mix(soil,land,smoothstep(.025,.38,shoulder));
         float stripe=1.-smoothstep(.015,.015+px,road);
         vec3 asphalt=vec3(.063,.078,.09)*(1.+.32*grain);
         asphalt+=.41*stripe*step(.5,fract(p.x/.8+.25))*(1.-smoothstep(.05,.24,px));
         land=mix(asphalt,land,smoothstep(.65,.76+px,road));
-        float haze=smoothstep(14.,118.,d);
-        land=mix(land,vec3(.49,.64,.74),sqrt(haze)*.94);
+        float haze=smoothstep(10.,104.,d);
+        land=mix(land,vec3(.56,.67,.74),pow(haze,.62)*.91);
         gl_FragColor=vec4(land*grade,1.);
         #include <colorspace_fragment>
       }`
@@ -103,7 +106,7 @@ function atmosphere() {
         color=mix(color,vec3(.96,.97,.96),smoothstep(.5,.76,n)*smoothstep(.01,.14,h));
         vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5,asin(h)*.63661977);
         vec3 hdr=texture2D(radiance,uv).rgb;
-        color=mix(color,hdr/(hdr+.38),.82*ready*smoothstep(.03,.16,h));
+        color=mix(color,hdr/(hdr+.53),.91*ready*smoothstep(.015,.09,h));
         color+=vec3(1.,.86,.64)*(.38*pow(glow,10.)+pow(glow,400.));
         color=mix(color,vec3(.72,.75,.78)*(.72+.34*n-.28*h),cloud);
         gl_FragColor=vec4(color*grade,1.);
@@ -123,28 +126,35 @@ export function valley(root,economy = false) {
 // Apply the same distance haze as the hillside and soften the tree line at its base.
 export function canopy() {
   return new T.ShaderMaterial({
-    vertexColors:true,
-    uniforms:{sunDir:{value:sun.clone()}, grade:{value:new T.Color(0xffffff)}},
+    side:T.DoubleSide,
+    uniforms:{sunDir:{value:sun.clone()},grade:{value:new T.Color(0xffffff)},leaves:{value:null},ready:{value:0}},
     vertexShader:`
       uniform vec3 sunDir;
+      varying vec2 st;
       varying vec3 tint;
-      varying vec3 world;
+      varying float haze;
       void main(){
-        world=(instanceMatrix*vec4(position,1.)).xyz;
-        float sunlit=max(0.,dot(normalize(mat3(instanceMatrix)*normal),sunDir));
+        vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
         float d=length(world.xz);
-        float haze=sqrt(smoothstep(14.,118.,d))*.94;
-        tint=mix(instanceColor*color*(.82+.87*sunlit),vec3(.49,.64,.74),haze);
+        haze=pow(smoothstep(10.,104.,d),.62)*.91;
+        float fir=step(.55,fract(instanceMatrix[3].x*12.35+instanceMatrix[3].z*7.4));
+        st=vec2((clamp(uv.x,.005,.995)+fir)*.5,uv.y);
+        float light=.45+.6*uv.y+.23*dot(normalize(instanceMatrix[0].xyz),sunDir)*(uv.x-.5);
+        tint=(vec3(.56,.69,.66)+instanceColor)*light;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`
       uniform vec3 grade;
+      uniform sampler2D leaves;
+      uniform float ready;
+      varying vec2 st;
       varying vec3 tint;
-      varying vec3 world;
+      varying float haze;
       void main(){
-        vec3 p=floor(world*24.);
-        float n=fract(sin(dot(p,vec3(13.7,29.1,4.8)))*4731.);
-        gl_FragColor=vec4(grade*tint*(.84+n*.32),1.);
+        vec4 texel=texture2D(leaves,st);
+        if(ready<.5 || texel.a<.32) discard;
+        vec3 color=texel.rgb*tint*mix(.54,1.,texel.a);
+        gl_FragColor=vec4(grade*mix(color,vec3(.56,.67,.74),haze),1.);
         #include <colorspace_fragment>
       }`
   })

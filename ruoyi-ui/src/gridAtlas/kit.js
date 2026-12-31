@@ -70,7 +70,7 @@ function plan(build, compact, deferred) {
     )
   }
   function cyl(c, p, radius, h, r, top = radius, n = 48) {
-    if (compact) n = Math.min(n, 12)
+    if (compact) n = Math.min(n, Math.max(radius,top) > .17 ? 24 : 12)
     put(['c', radius, h, top, n].join(), () => new T.CylinderGeometry(top, radius, h, n), c, p, r)
   }
   function tube(c, points, radius) {

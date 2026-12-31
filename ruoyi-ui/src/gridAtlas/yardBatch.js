@@ -5,15 +5,15 @@ const animated = new Set(['表针', '通信指示灯', '轴流风扇叶片', '�
 
 // 站坪使用世界尺度的碎石纹理，照片加载前保留程序纹理。
 function gravel(material, stone) {
-  const surface = { albedo:{value:null}, ready:{value:0} }
-  if (stone) material.userData.surface = surface
+  const surface = { wet:{value:0}, albedo:{value:null}, ready:{value:0} }
+  material.userData.surface = surface
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms,surface)
     shader.vertexShader =
       'varying vec2 yardUv;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nyardUv = (instanceMatrix * vec4(position,1.)).xz;')
     shader.fragmentShader =
-      'varying vec2 yardUv; uniform sampler2D albedo; uniform float ready;\n' +
+      'varying vec2 yardUv; uniform float wet; uniform sampler2D albedo; uniform float ready;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -33,9 +33,34 @@ function gravel(material, stone) {
        float lane = abs(abs(yardUv.x+.795)-5.455);
        float tire = 1.-smoothstep(.035,.16,abs(lane-.39));
        diffuseColor.rgb *= 1.-.14*tire*(.75+.25*variation);
-       diffuseColor.rgb *= (.85 + variation*.062 + (grain - .5) * .72 * amount) * mix(.51,1.,occlusion);`
+       diffuseColor.rgb *= (.85 + variation*.062 + (grain - .5) * .72 * amount) * mix(.31,1.,occlusion);
+       float damp=wet*smoothstep(-1.4,.68,variation+.21*grain);
+       diffuseColor.rgb*=1.-.39*damp;`
+      ).replace('#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.19,damp*.87);`
       )
   }
+}
+
+// Diffuse dirt gathers at the foot of the plinth and beneath rain streaks.
+// Surface variation is measured in station coordinates, including duplicated bays.
+function exposed(shader) {
+  shader.vertexShader = 'varying vec3 plant;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nplant=(modelMatrix*vec4(position,1.)).xyz;')
+  shader.fragmentShader = 'varying vec3 plant;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    float s=plant.x*1.13+plant.z*.93;
+    float wav=sin(s*9.+.4*sin(s*13.2))+sin(s*32.+plant.y*.42)*.35;
+    vec3 cell=floor(plant*68.);
+    float noise=fract(52.982*fract(dot(cell,vec3(.06711,.00584,.0313))))-.5;
+    float grain=noise*(1.-smoothstep(.017,.05,length(fwidth(plant))));
+    float foot=1.-smoothstep(.05,.64,plant.y+.06*wav);
+    float paint=1.-smoothstep(.48,.7,metalness);
+    diffuseColor.rgb*=vec3(1.,.99,.95)*(.97+.17*grain+.038*wav*paint);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.68,.625,.56),foot*paint);
+    roughnessFactor=clamp(roughnessFactor+.08*foot+.055*grain+.018*wav,.16,1.);
+  `)
 }
 
 function collect(mesh, batches) {
@@ -82,6 +107,7 @@ export function* batchGroup(group) {
       const material = glaze ? new T.MeshPhysicalMaterial({...finish,clearcoat:glaze,clearcoatRoughness:.15})
         : new T.MeshStandardMaterial(finish)
       yield
+      if (!glaze) material.onBeforeCompile = exposed
       const merged = mergeGeometries(copies)
       merged.computeBoundingBox()
       merged.boundingSphere = merged.boundingBox.getBoundingSphere(new T.Sphere())

@@ -4,7 +4,7 @@ import { sun } from './daylight'
 import { slots } from './placements'
 
 const moods = [
-  [2.38,.53,.47,.82,0xffe9cd,0xffffff,1],
+  [2.8,.34,.35,.40,0xffedcf,0xffffff,1],
   [.68,.65,.86,.38,0xe2ebfa,0xbacbd9,.91],
   [1.63,.34,.32,.42,0xffac69,0xf6b7a2,.46],
   [.27,.13,.16,.25,0xa6c2ff,0x557599,.78]
@@ -33,6 +33,15 @@ export function atmosphere(view, index, instant) {
   const [direct,ambient,hemi,edge,warm,tone,altitude,cloud] = lighting(index)
   const sky = garden.getObjectByName('自然天光').material.uniforms
   const from = [key.intensity,scene.environmentIntensity,fill.intensity,rim.intensity,sky.cloud.value]
+  const rig = garden.getObjectByName('场站照明')
+  const power = rig.level
+  const night = 1-T.MathUtils.smoothstep(new T.Color(tone).g,.22,.6)
+  const surfaces = []
+  view.root.traverse(m => {
+    const wet = m.material?.userData.surface?.wet
+    if (wet) surfaces.push(wet)
+  })
+  const moisture = surfaces[0]?.value || 0
   const start = performance.now()
   const source = key.color.clone(), target = new T.Color(warm)
   const initial = sky.grade.value.clone(), grade = new T.Color(tone)
@@ -41,7 +50,7 @@ export function atmosphere(view, index, instant) {
   if (typeof index !== 'number') {
     const hour = index.minute / 60
     const arc = T.MathUtils.clamp((hour-12)/6,-1,1)
-    direction.set(arc,.28+.7*(1-arc*arc),.52)
+    direction.set(arc,.22+.62*(1-arc*arc),-.64)
   }
   direction.y *= altitude
   direction.normalize()
@@ -53,6 +62,8 @@ export function atmosphere(view, index, instant) {
   view.weather = time => {
     const t = instant ? 1 : T.MathUtils.smootherstep(time-start,0,860)
     const blend = (i,to) => T.MathUtils.lerp(from[i],to,t)
+    rig.setLevel(T.MathUtils.lerp(power,night,t))
+    for (const wet of surfaces) wet.value = T.MathUtils.lerp(moisture,index.wet ? 1 : 0,t)
     key.intensity = blend(0,direct)
     scene.environmentIntensity = blend(1,ambient)
     fill.intensity = blend(2,hemi)

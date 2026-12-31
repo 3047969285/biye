@@ -41,7 +41,9 @@ export function flow(view) {
         void main(){
           float wave = fract((distanceAlong - time*1.9)/2.65);
           float peak = smoothstep(.42,.94,wave)*(1.-smoothstep(.94,1.,wave));
-          vec3 live = mix(mix(vec3(.015,.59,.68),vec3(1.,.34,.035),warning),vec3(.95,1.,1.),peak);
+          vec3 cable = mix(vec3(.28,.34,.35),vec3(.72,.31,.12),warning);
+          vec3 tracer = mix(vec3(.40,.76,.75),vec3(1.,.64,.12),warning);
+          vec3 live = mix(cable,tracer,peak*.86);
           gl_FragColor=vec4(mix(vec3(.33,.39,.48),live,energized),1.);
         }`
     })

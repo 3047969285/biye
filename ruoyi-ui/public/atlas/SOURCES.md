@@ -11,3 +11,5 @@
 环境为通用示意。设备模型由项目的几何构造代码生成，尺寸未经过现场测绘。
 
 天空由 [1K HDR 原件](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_1k.hdr) 提取。使用仓库中的 `scripts/pack-sky.mjs` 转换为 WebGL 2 的 RGB9_E5 格式，运行时无需解码 Radiance 数据。
+
+林带使用项目自制的枝叶透明纹理 `treeline.webp`。可在配置了 Playwright 和 Chrome 的开发环境中执行 `node scripts/forest-texture.cjs` 重新生成。草丛、山体和夜间照明由场景代码构建。

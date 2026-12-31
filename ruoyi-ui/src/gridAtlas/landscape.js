@@ -1,14 +1,14 @@
+import { siteLighting } from './siteLighting'
 import { approach } from './approach'
 import { valley, elevation, canopy } from './valley'
-import { contact, foliage, paving, firCrown } from './habitat'
+import { contact, paving, grove, verge } from './habitat'
 import * as T from 'three'
 
 // 围栏外的场地独立于设备拾取与取景包围盒。树冠避开进线走廊和站门。
 export function landscape(terrain = true) {
   const root = new T.Group()
   const blocks = [],
-    crowns = [],
-    firs = [], trunks = []
+    trees = [], trunks = []
   const add = (list, color, x, y, z, w, h, d, turn = 0) => list.push({ color, x, y, z, w, h, d, turn })
   roadside(blocks, add)
   // 树干、枝团使用固定种子，不随重新进站改变。
@@ -19,39 +19,25 @@ export function landscape(terrain = true) {
   }
   function tree(x, z, h) {
     add(trunks, 0x59463a, x, h * 0.25 - 0.11, z, 0.065, h * 0.5, 0.065)
-    if (random() < .34) {
-      add(firs,0x376450,x,-.11,z,h*1.16,h*1.46,h*1.16,random()*6)
-      return
-    }
-    for (let j = 0; j < 9; j++) {
-      const a = j * 2.4
-      const r = j === 0 ? 0 : h * 0.19
-      const size = (0.16 + random() * 0.11) * h
-      add(
-        crowns,
-        [0x214638, 0x4f6739, 0x76894b, 0x385837][(j + Math.floor(x*z)) & 3],
-        x + r * Math.cos(a),
-        h * (j === 0 ? 0.84 : 0.44 + random() * 0.26),
-        z + r * Math.sin(a),
-        size,
-        size * (1.03 + random() * .45),
-        size,
-        a
-      )
-    }
+    const diameter = h*(.78+.31*random())
+    add(trees,0x96a386,x,-.118,z,diameter,h*1.38,diameter,random()*6)
   }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 12; i++) tree(side * (9.9 + random() * 0.26), i * 1.12 - 7 + .16 * random(), 0.66 + random() * 0.77)
     for (let i = 0; i < 7; i++) tree(side * (4.4 + i * 0.91), -8.46 + random() * 0.35, 1.12 + random() * 0.63)
   }
-  shrubs(crowns, add, random)
+  shrubs(trees, add, random)
   batch(root, blocks, new T.BoxGeometry(), paving())
   batch(root, trunks, new T.CylinderGeometry(0.65, 1, 1, 6))
-  const leaves = foliage()
-  batch(root, crowns, leaves.geometry, leaves.material)
-  batch(root,firs,firCrown(),leaves.material)
+  const leaves = canopy()
+  batch(root,trees,grove(3),leaves)
+  const belt = root.children[root.children.length-1]
+  belt.name = '近景植被'
+  belt.castShadow = false
+  siteLighting(root)
   contact(root,trunks)
-  woodland(root, random)
+  woodland(root, random, leaves)
+  verge(root, random)
   approach(root)
   if (terrain) valley(root)
   return root
@@ -75,12 +61,12 @@ function shrubs(crowns, add, random) {
     for (let i=0; i<44; i++) {
       const size = .12 + random()*.11
       const color = [0x879046,0x536635,0x335636][i%3]
-      add(crowns,color,side*(9.57+random()*.38),.04,5.97-i*.31,size*1.35,size,size*1.46,i)
+      add(crowns,color,side*(9.57+random()*.38),-.148,5.97-i*.31,size*2.65,size*1.91,size*2.56,i)
     }
     for (let i=0; i<28; i++) {
       const size = .1 + random()*.13
       const x = side*(6.51 + i*.149)
-      add(crowns,0x547233,x,-.03,6.41+random()*.085,size,size*.93,size*.86,i)
+      add(crowns,0x547233,x,-.14,6.41+random()*.085,size*1.87,size*1.6,size*1.88,i)
     }
   }
 }
@@ -114,21 +100,21 @@ function roadside(blocks, add) {
 }
 
 // Distant copses share a single draw. The entrance, road and line approach stay clear.
-function woodland(root, random) {
+function woodland(root, random, leaves) {
   const rows = []
   for (let i=0; i<135; i++) {
     const angle=random()*Math.PI*2
-    const radius=17+random()*28
+    const radius=16+random()*38
     for (let j=0; j<19; j++) {
       const x=Math.cos(angle)*radius+random()*6-3
       const z=Math.sin(angle)*radius+random()*6-3
       if (Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
-      const h=.75+random()*1.45
+      const h=.65+random()*1.25
       const color=[0x435f41,0x435c37,0x385444,0x577047][j%4]
-      rows.push({x,z,h,y:elevation(x,z)-h*.22,w:h*1.36,d:h*1.42,color,turn:angle})
+      rows.push({x,z,h,y:elevation(x,z)-h*.10,w:h*.86,d:h*.86,color,turn:angle})
     }
   }
-  batch(root,rows,firCrown(),canopy())
+  batch(root,rows,grove(2),leaves)
   const forest=root.children[root.children.length-1]
   forest.castShadow=forest.receiveShadow=false
   forest.name='远景林带'

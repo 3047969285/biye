@@ -77,6 +77,14 @@ function security({ box, cyl }) {
     for (let i = 0; i < 100; i++) box(iron, [s * 8.85, 0.28, i * 0.123 - 6.1], [0.014, 0.45, 0.014])
     box(0x51616c, [s === 1 ? 7.22 : -2.53, 0.043, 6.18], [s === 1 ? 3.2 : 12.68, 0.086, 0.1])
   }
+  // Fence-mounted enamel warning plates with a raised bolt symbol.
+  for (const x of [-7.37,-3.25,1.47,7.34]) {
+    box(ice,[x,.318,6.211],[.313,.268,.016],0)
+    box(iron,[x,.318,6.222],[.289,.244,.009],0)
+    box(yellow,[x,.318,6.23],[.267,.223,.009],0)
+    for (const side of [-1,1]) box(dark,[x+side*.019,.318+side*.042,6.24],[.024,.103,.01],0,[0,0,-.53])
+    box(dark,[x,.318,6.24],[.071,.021,.01],0)
+  }
   for (const x of [3.76, 5.63]) {
     box(iron, [x, 0.89, 6.17], [0.23, 0.062, 0.23])
     box(0xffdf94, [x, 0.96, 6.17], [0.146, 0.11, 0.146])
