@@ -129,7 +129,7 @@
         :class="{ fault: faultSites.has(name) }"
         @click="enter(name)"
       >
-        <i class="el-icon-office-building" />{{ name }} <i class="el-icon-right" />
+        <i class="el-icon-office-building" /> 进入{{ name }} <i class="el-icon-right" />
       </button>
       <span v-if="city && !stations.length">暂无变电站</span>
       <span v-else-if="!city && !towns.length && !stations.length">暂无城市记录</span>

@@ -196,3 +196,122 @@
   .unplaced { order:5; display:flex; gap:7px; }
   .atlas .stage:not(.inspection) .spectrum { width:auto; gap:12px; }
 }
+
+/* Large display: illuminate the interactive layers, keep the geography unobscured. */
+.atlas {
+  --mint:#64ffec;
+  --line:#70d5ff36;
+  --control:clamp(17px,1.28vw,34px);
+}
+.sky {
+  background:radial-gradient(ellipse 55% 65% at 39% 56%,#00599575,transparent 84%),
+    radial-gradient(ellipse 25% 45% at 85% 56%,#0b477a6b,transparent),
+    linear-gradient(155deg,#06162d,#020d21 72%,#061b34);
+}
+.sky:after {
+  content:"";position:absolute;inset:var(--mast) 0 0;
+  background:linear-gradient(90deg,#55bdff0c 1px,transparent 1px),linear-gradient(#55bdff0c 1px,transparent 1px);
+  background-size:4.2vw 4.2vw;
+  mask-image:linear-gradient(transparent,#000 25%,#000 80%,transparent);
+}
+.atlas .mast {gap:1.2vw}
+.brand svg {filter:drop-shadow(0 0 8px #21ccee88)}
+.switch {gap:1.1vw}
+.switch button {padding:0 .8em;color:#cadcf5;font-weight:550}
+.switch button[aria-pressed=true] {background:linear-gradient(transparent 8%,#066fb14d);color:#a6ffff}
+.switch button[aria-pressed=true]:after {left:4%;right:4%;background:#45ffea;box-shadow:0 -2px 16px #00dfff}
+.mast ::v-deep .bell.hot {background:#fa871715;border:1px solid #ffa34e70;padding:.55em .7em;border-radius:6px;color:#ffc686}
+.scanner {grid-area:2/1/4/2;position:relative;pointer-events:none;overflow:hidden}
+.scanner svg {position:absolute;inset:0;width:100%;height:100%;stroke:#4edcff55;fill:none}
+.drill,.inspect-now {
+  background:linear-gradient(105deg,#67ffe5,#55dafa);
+  color:#032036;font-size:var(--control);font-weight:650;line-height:1.2;
+  padding:.58em 1.1em;border-radius:5px;box-shadow:0 0 26px #00dade2e;
+}
+.drill:hover,.inspect-now:hover {color:#041d37;background:#a4ffff}
+.drill {grid-area:2/1/4/2;align-self:end;justify-self:start;z-index:2;max-width:55%;margin-bottom:1.5vh}
+.drill i:last-child,.inspect-now i {margin-left:.45em}
+.atlas .directory .browse,.site-links .browse {color:#bdffff;border:1px solid #69e3ff66;background:#083553a6;border-radius:6px}
+.atlas .directory .browse:hover,.site-links .browse:hover {background:#0a5177}
+.stage.inspection ::v-deep .tools button,.stage.inspection ::v-deep .play,
+.stage.inspection ::v-deep .insight button {border:1px solid #5fdcff50;border-radius:6px}
+.stage.inspection ::v-deep .tools button[aria-pressed=true] {background:#60f6e4;color:#032034}
+.inspection ::v-deep .inspector h2 {color:#abfaff}
+@media(min-width:951px) {
+  .switch i {display:inline-block;color:#6cece8}
+  .atlas .stage:not(.inspection) {grid-template-rows:16% minmax(0,1fr) 26%}
+  .atlas .stage:not(.inspection) .directory {
+    gap:3.1vw;padding:0 .85vw;background:linear-gradient(95deg,#05568a35,#06426e1f 66%,transparent);
+  }
+  .directory h1 {padding-left:.48em;border-left:4px solid var(--mint);text-shadow:0 0 22px #37abff42}
+  .atlas .stage:not(.inspection) .numbers strong,.atlas .spectrum b {font-weight:600;font-size:clamp(28px,2.55vw,76px)}
+  .spectrum button:enabled:hover span {color:#fff;text-decoration:underline;text-underline-offset:4px}
+  .stage:not(.inspection) .detail {display:grid;grid-template-columns:1fr 1fr;gap:1.3vh .8vw;justify-items:center;align-items:center}
+  .detail .explore,.detail .inspect-now {grid-column:1/-1}
+  .detail .score,.detail .warning {font-size:clamp(16px,1.08vw,30px);white-space:nowrap}
+  .detail .warning {justify-self:start;order:1}
+  .detail .score {justify-self:end}
+  .detail .inspect-now {order:2}
+  .detail .step-model {position:absolute;width:100%;display:flex;justify-content:space-between;top:0;pointer-events:none}
+  .detail .step-model button {pointer-events:auto}
+  .detail .explore {max-width:76%;font-size:clamp(21px,1.68vw,50px)}
+  .stage:not(.inspection)::before {
+    background:linear-gradient(#4bc9ed,#4bc9ed) top left/24px 2px no-repeat,
+      linear-gradient(#4bc9ed,#4bc9ed) bottom left/24px 2px no-repeat,linear-gradient(90deg,#0979c317,transparent);
+    border-color:#359fd477;
+  }
+  .stage:not(.inspection) .machine:before,.inspection:not(.yard) .machine ::v-deep .frame:after {
+    content:"";position:absolute;inset:72% 6% 0;border:1px solid #54ffff77;border-radius:50%;
+    background:repeating-radial-gradient(ellipse closest-side,#16cce347 0%,#09b2da16 43%,#5df9ff66 45%,transparent 46%,transparent 55%);
+    box-shadow:0 0 24px #04bfff33,inset 0 0 27px #05ccff33;pointer-events:none;z-index:-1;
+  }
+  .stage:not(.inspection) .machine {isolation:isolate}
+  .stage:not(.inspection) .context button {color:#a4eeff}
+  .stage:not(.inspection) .grid-map ::v-deep .choices {left:0}
+}
+@media(min-width:951px) and (max-width:1260px){
+  .switch i {display:none}
+  .switch button {padding:0 .32em}
+  .atlas .stage:not(.inspection) .directory {gap:1.65vw}
+  .stage:not(.inspection) .detail {column-gap:0}
+  .detail .score,.detail .warning {font-size:14px}
+}
+@media(max-width:950px){
+  .scanner {grid-area:2/1/3/-1}
+  .drill {grid-area:2/1/3/-1;max-width:48%;font-size:15px;padding:8px}
+  .atlas .mast {flex-wrap:wrap;height:auto}
+  .switch {order:5;width:100%;height:48px;justify-content:space-between}
+  .switch button {padding:0}
+  .mast .brand {font-size:19px}
+  .mast ::v-deep .bell.hot {padding:.3em}
+  .atlas .stage:not(.inspection) .detail {gap:6px}
+  .detail .inspect-now {font-size:15px}
+}
+@media(min-width:951px){
+  .inspection ::v-deep .inspector {font-size:clamp(17px,1.08vw,32px)}
+  .inspection ::v-deep .inspector h2 {font-size:clamp(22px,1.58vw,44px)}
+  .inspection .working .browse,.inspection .working .back,.inspection .working .ai {font-size:clamp(16px,1.01vw,28px)}
+  .inspection .working ::v-deep .care button {display:block;width:100%}
+  .stage:not(.inspection) .grid-map ::v-deep .station {font-size:var(--control);font-weight:650}
+  .stage:not(.inspection) .detail .score:only-of-type {grid-column:1/-1}
+}
+@media(min-width:951px) and (max-height:810px){
+  .stage:not(.inspection) .detail {gap:5px}
+  .detail .inspect-now {font-size:16px;padding:8px 16px}
+  .stage:not(.inspection) .machine {height:80%}
+}
+.inspection ::v-deep .part-library,.inspection ::v-deep .part-chat .manual-link {font-size:clamp(16px,1vw,24px)}
+.inspection ::v-deep .part-library summary {color:#92fff3;cursor:pointer}
+.inspection ::v-deep .parts-menu summary {color:#99fff7;cursor:pointer}
+@media(max-width:950px){
+  .atlas .stage:not(.inspection) .grid-map ::v-deep .choices {bottom:0}
+  .atlas .stage:not(.inspection) .grid-map ::v-deep .choices:has(.station) {justify-content:flex-end}
+}
+@media(max-width:480px){
+  .atlas .mast {column-gap:5px}
+  .atlas .mast .brand {font-size:17px;letter-spacing:0;gap:4px}
+  .atlas .mast .brand svg {width:23px}
+  .mast .screen,.mast .refresh {font-size:18px;min-width:24px}
+  .mast ::v-deep .launch,.mast ::v-deep .bell {font-size:14px}
+  .mast ::v-deep .launch i {display:none}
+}

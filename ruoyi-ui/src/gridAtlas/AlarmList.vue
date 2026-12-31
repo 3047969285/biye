@@ -1,17 +1,17 @@
 <template>
   <div class="alarm-list">
-    <button class="bell" aria-haspopup="dialog" :class="{ hot: events.length || delayed }" @click="open">
+    <button class="bell" aria-haspopup="dialog" :class="{ hot: events.length || delayed }" @click="open()">
       <i class="el-icon-bell" /> {{ delayed ? '重连中' : loading ? '同步中' : '告警 ' + events.length }}
     </button>
-    <dialog ref="drawer" aria-label="全网告警" @click.self="$refs.drawer.close()" @close="closed">
+    <dialog ref="drawer" :aria-label="heading" @click.self="$refs.drawer.close()" @close="closed">
       <section v-if="opened">
         <header>
-          全网告警{{ delayed || loading ? '' : ' · ' + events.length }}
+          {{ heading }}{{ delayed || loading ? '' : ' · ' + rows.length }}
           <button aria-label="关闭告警" autofocus @click="$refs.drawer.close()">×</button>
         </header>
         <p v-if="delayed">告警暂不可用，正在重试</p>
         <p v-else-if="loading">同步中…</p>
-        <p v-else-if="!events.length">暂无未关闭告警</p>
+        <p v-else-if="!rows.length">暂无未关闭告警</p>
         <button class="event" v-for="{ d, alert } in pageRows" :key="alert.alertId" @click="pick(alert)">
           <strong>{{ alert.alertType || '告警 #' + alert.alertId }} ↗</strong>
           <span>{{ d.deviceName || d.deviceNo || d.deviceId }} · {{ d.location || '待定位' }}</span>
@@ -29,13 +29,17 @@
 <script>
 export default {
   props: { events: Array, loading: Boolean, delayed: Boolean },
-  data: () => ({ page: 1, opened: false }),
+  data: () => ({ page: 1, opened: false, deviceId:null }),
   computed: {
+    heading() { return this.deviceId==null ? '全网告警' : '设备告警' },
+    rows() {
+      return this.deviceId==null ? this.events : this.events.filter(row=>String(row.d.deviceId)===String(this.deviceId))
+    },
     pages() {
-      return Math.max(1, Math.ceil(this.events.length / 6))
+      return Math.max(1, Math.ceil(this.rows.length / 6))
     },
     pageRows() {
-      return this.events.slice((this.page - 1) * 6, this.page * 6)
+      return this.rows.slice((this.page - 1) * 6, this.page * 6)
     }
   },
   watch: {
@@ -48,7 +52,8 @@ export default {
       this.opened = false
       this.$emit('hold', false)
     },
-    open() {
+    open(deviceId=null) {
+      this.deviceId=deviceId
       this.opened = true
       this.page = 1
       this.$nextTick(() => this.$refs.drawer?.showModal())

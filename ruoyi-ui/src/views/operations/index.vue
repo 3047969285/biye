@@ -4,6 +4,7 @@
            @report="showReport" @pick="pick" @refresh="reload" @analysis="analysis" />
     <div ref="analysis" class="section-title">
       <h2>运维分析</h2>
+      <button class="back-atlas" @click="$refs.atlas.$el.scrollIntoView({block:'start'})">返回三维大屏 ↑</button>
       <small>{{ updated ? '更新于 ' + updated : '等待读取' }}</small>
     </div>
     <p v-if="notice" role="alert">{{ notice }}</p>
@@ -45,7 +46,8 @@
           <h2>未解决告警 <small>全部日期 · {{ openAlerts ? openAlerts.length + ' 条' : '不可用' }}</small></h2>
           <p v-if="!openAlerts || !openAlerts.length">{{ openAlerts ? '暂无未解决告警' : '未能读取告警记录' }}</p>
           <div v-for="a in (openAlerts || []).slice(0,4)" :key="a.alertId" class="alarm">
-            <div>{{ a.alertType || '告警 #' + a.alertId }}<small>{{ a.triggeredTime || '时间未知' }}</small></div>
+            <div>{{ a.alertType || '告警 #' + a.alertId }}<small>{{ alertTime(a) || '时间未知' }}</small></div>
+            <button v-if="alertDay(a)" :disabled="busy || !hasData" class="day-report" @click="selectDay(a)">查看当日报告</button>
             <button class="trace" @click="$refs.atlas.trace(a)">{{ states.alert[a.status] }} · 定位 ↗</button>
           </div>
           <router-link v-if="can('ai:chat:list') && can('equipment:device:query')" :to="link('/ai-chat')">AI 诊断 ↗</router-link>
@@ -73,7 +75,7 @@
         </article>
       </div>
     </template>
-    <el-dialog append-to-body title="运维报告预览" :visible.sync="preview" width="min(720px, 94vw)">
+    <el-dialog append-to-body custom-class="grid-report-dialog" title="运维报告预览" :visible.sync="preview" width="min(720px, 94vw)">
       <pre class="ops-report">{{ text }}</pre>
       <el-button type="primary" :disabled="busy || !hasData" @click="download">下载 TXT</el-button>
     </el-dialog>
@@ -199,6 +201,15 @@ export default {
       this.dates[mode] = mode === 'month' ? day.slice(0, 7) : day
       this.preview = true
       done(true)
+    },
+    alertTime(a) { return businessTime(a.triggeredTime) },
+    alertDay(a) { return this.alertTime(a)?.slice(0,10) },
+    selectDay(a) {
+      const day=this.alertDay(a)
+      if(!day || this.busy || !this.hasData) return
+      this.mode='date'
+      this.dates.date=day
+      this.preview=true
     },
     analysis() {
       this.$refs.analysis.scrollIntoView({block:'start'})
@@ -329,7 +340,26 @@ export default {
   }
   .steps { margin-bottom: 16px; }
 }
-.ops-report { white-space: pre-wrap; max-height: 54vh; overflow: auto; font: inherit; line-height: 1.8; }
+.ops {
+  .section-title {border-top:1px solid #48d4f440}
+  .section-title h2 {font-size:clamp(26px,2vw,50px);border-left:4px solid #70fbe0;padding-left:.55em}
+  .section-title small {margin-left:auto}
+  .back-atlas, nav .trace, .day-report {background:#0b3554;border:1px solid #42d8e580;color:#8efff0;padding:.5em .76em;border-radius:6px;font:inherit;cursor:pointer}
+  .day-report {margin-left:auto}
+  .day-report:disabled {opacity:.5;cursor:default}
+  .back-atlas:hover,nav .trace:hover,.day-report:enabled:hover {background:#10547a}
+  @media(min-width:951px){
+    .panels {grid-template-columns:minmax(0,1.18fr) minmax(0,1fr)}
+    .panels,nav,.section-title {font-size:clamp(17px,1.04vw,29px)}
+    .panels article {background:linear-gradient(125deg,#0c2d50,#071e37);border-color:#3c9deb55;border-radius:8px}
+    .panels h2 {font-size:1.23em}
+    .panels small,.section-title small,.alarm .trace {font-size:.9em}
+    .bars {height:clamp(140px,19vh,340px)}
+    nav ::v-deep .el-button,nav ::v-deep .el-input__inner,nav ::v-deep .el-radio-button__inner {font-size:16px}
+    nav .el-date-editor {width:180px}
+  }
+}
+.ops-report { font-size:18px;white-space: pre-wrap; max-height: 54vh; overflow: auto; font-family:inherit; line-height: 1.8; }
 .ops {
   @media(max-width: 880px) {
     .panels { grid-template-columns: 1fr; }
@@ -343,4 +373,12 @@ export default {
     .bars small { font-size: 11px; }
   }
 }
+</style>
+
+<style>
+.grid-report-dialog.el-dialog {background:linear-gradient(130deg,#0c2d4c,#071a2c);border:1px solid #51ebff66;border-radius:12px;box-shadow:0 16px 80px #00122688}
+.grid-report-dialog .el-dialog__title {font-size:24px;color:#b5fff7}
+.grid-report-dialog .el-dialog__body {color:#e4f4ff;padding-top:12px}
+.grid-report-dialog .ops-report {border-top:1px solid #55dbff40;padding-top:15px;margin:0 0 16px}
+.grid-report-dialog .el-button--primary {background:#71ffe8;color:#031f33;border:none;font-size:17px}
 </style>

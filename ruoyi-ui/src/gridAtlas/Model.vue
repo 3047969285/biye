@@ -31,6 +31,9 @@
         <button :aria-pressed="!aerial && !road" @click="toggleView('wide')">全景</button>
         <button class="vantage" :aria-pressed="aerial" @click="toggleView('above')">俯瞰</button>
       </div>
+      <div v-if="parts.length" class="controls-hint">
+        {{ road ? '点击画面后用 WASD 移动，拖动环顾' : '拖动旋转，滚轮缩放，点击设备查看结构' }}
+      </div>
       <slot name="navigation" />
     </div>
     <div key="viewport" class="frame">
@@ -124,7 +127,7 @@
         <i class="el-icon-download" /> {{ exporting ? '正在导出' : '导出整机 GLB' }}
       </button>
       <details :key="kind" class="parts-menu">
-        <summary>零件</summary>
+        <summary>选择零件 · {{ parts.length }}</summary>
         <div class="parts" ref="list">
           <button
             v-for="(p, i) in parts"
@@ -812,6 +815,8 @@ summary {
   overflow:hidden;
   box-shadow:0 16px 54px #010d1d42;
 }
+.controls-hint {font-size:clamp(16px,1.08vw,26px);line-height:1.6;color:#c2e3ff}
+@media(pointer:coarse){.controls-hint {display:none}}
 .stationView canvas:focus { outline:none; }
 .perspectives { display:grid; grid-template-columns:repeat(3,1fr); padding:4px; background:#75e4d611; border-radius:10px; }
 .perspectives button { padding:.58em 0; color:#c0d1e5; border-radius:8px; font-size:var(--control); }

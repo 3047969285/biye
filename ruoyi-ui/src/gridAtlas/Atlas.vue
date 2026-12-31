@@ -20,7 +20,8 @@
         </button>
         <button @click="openAnalysis"><i class="el-icon-data-line" aria-hidden="true" /> 运维分析</button>
       </div>
-      <AlarmList
+      <Guide :monitor="monitor" :diagnose="diagnose" @choose="startGuide" />
+      <AlarmList ref="alarmList"
         v-if="monitor"
         :events="events"
         :loading="!fleet"
@@ -100,6 +101,16 @@
           {{ care ? '继续问 AI' : 'AI 诊断' }} ↗
         </button>
       </div>
+      <div v-if="!expanded" class="scanner" aria-hidden="true">
+        <svg viewBox="0 0 1000 680" preserveAspectRatio="xMidYMid meet">
+          <g transform="translate(500,340) scale(1,.68)">
+            <circle r="466" stroke-dasharray="1 7" stroke-width="6" />
+            <circle r="449" stroke-dasharray="360 130 102 160" />
+            <circle r="380" stroke-dasharray="6 6" />
+            <path d="M-490 0h80m820 0h80M0-490v65m0 850v65" />
+          </g>
+        </svg>
+      </div>
       <GridMap ref="geography"
         v-if="!expanded"
         :counts="filterKey === 'unknown' ? {} : counts"
@@ -115,6 +126,9 @@
         @station="openStation"
         @prepare="prepareDevice"
       />
+      <button v-if="!expanded && nextPlace" class="drill" @click="drill">
+        <i class="el-icon-location" /> {{ nextPlace.label }} <i class="el-icon-right" />
+      </button>
       <div v-if="!expanded && shown" class="context"
            @mouseenter="holding = true" @mouseleave="holding = false"
            @focusin="holding = true" @focusout="holding = false">
@@ -165,12 +179,13 @@
         @focusin="holding = true"
         @focusout="holding = false"
       >
+        <button v-if="kind" class="inspect-now" @click="expand">查看设备结构 <i class="el-icon-right" /></button>
         <div v-if="visible.length > 1" class="step-model">
           <button aria-label="上一台设备" @click="advance(-1)"><i class="el-icon-arrow-left" /></button>
           <button aria-label="下一台设备" @click="advance(1)"><i class="el-icon-arrow-right" /></button>
         </div>
-        <button v-if="previewEvents.length" class="warning" @click="trace(previewEvents[0].alert)">
-          {{ previewEvents.length }} 条告警 ↗
+        <button v-if="monitor && previewEvents.length" class="warning" @click="$refs.alarmList.open(shown.deviceId)">
+          查看 {{ previewEvents.length }} 条告警 ↗
         </button>
         <button v-if="monitor && shown && scores.has(String(shown.deviceId))" class="score" @click="expand">
           告警健康分<b>{{ score(shown) }}</b>
@@ -283,6 +298,7 @@ import { sampleState } from './sampleState'
 import AssetPanel from './AssetPanel'
 import { slots } from './placements'
 const AlertCare = () => import(/* webpackChunkName: "grid-alert-care" */ './AlertCare')
+import Guide from './Guide'
 import AlarmList from './AlarmList'
 import { healthIndex } from './health'
 const Insight = () => import('./Insight')
@@ -298,7 +314,7 @@ import { catalogue, modelOf } from './catalogue'
 
 export default {
   mixins:[live],
-  components: { AssetPanel, DeviceRecord, Placement, Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
+  components: { Guide, AssetPanel, DeviceRecord, Placement, Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
     sources: Object,
@@ -433,6 +449,18 @@ export default {
     },
     previewEvents() {
       return this.shown ? this.events.filter(e => e.d === this.shown) : []
+    },
+    nextPlace() {
+      const place=this.currentPlace
+      if(!this.filterKey) {
+        const region=place.region || this.locations.find(r=>r.region)?.region
+        return region ? {key:'region',name:region,label:'查看'+region} : null
+      }
+      if(!this.city && this.cities.length) {
+        const city=this.cities.includes(place.city) ? place.city : this.cities[0]
+        return {key:'city',name:city,label:'下钻到'+city}
+      }
+      return null
     },
     selectedRegion() {
       if (this.filterKey === 'unknown') return ''
@@ -573,6 +601,19 @@ export default {
     },
     commitPreview() {
       if (!this.expanded && this.shown && this.shown !== this.device) this.$emit('pick', this.shown)
+    },
+    drill() {
+      if(!this.nextPlace) return
+      const {key,name}=this.nextPlace
+      if(key==='region') this.filter(name)
+      else this.selectCity(name)
+    },
+    startGuide(task) {
+      if(task==='alerts') return this.$refs.alarmList?.open()
+      if(task==='report') return this.openAnalysis()
+      if(task==='map') return this.national()
+      if(task==='yard') return this.enterStation()
+      if(task==='model' && (!this.expanded || this.kind==='yard')) this.expand()
     },
     openAnalysis() {
       this.commitPreview()
