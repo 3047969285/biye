@@ -36,7 +36,7 @@
       </div>
       <slot name="navigation" />
     </div>
-    <div key="viewport" class="frame">
+    <div key="viewport" ref="viewport" class="frame">
       <canvas
         v-show="!failed && kind"
         key="webgl"
@@ -258,6 +258,7 @@ export default {
       this.load()
     },
     expanded(value) {
+      this.moveViewport()
       if (value && this.exit) {
         this.exit.cancel()
         this.exit = null
@@ -271,10 +272,31 @@ export default {
   },
   beforeDestroy() {
     this.dead = true
+    this.travel?.cancel()
     if (this.exit) this.exit.cancel()
     if (this.viewer) this.viewer.dispose()
   },
   methods: {
+    // Keep one WebGL surface throughout the preview/detail transition.
+    moveViewport() {
+      const frame = this.$refs.viewport
+      const before = frame?.getBoundingClientRect()
+      this.travel?.cancel()
+      if (!before?.width || !frame.animate || this.yard || this.$el.classList.contains('stationView') ||
+          this.windowReduced() || window.innerWidth <= 950) return
+      this.$nextTick(() => {
+        if (this.dead || this.yard || !frame.isConnected) return
+        const after = frame.getBoundingClientRect()
+        if (!after.width || !after.height) return
+        const dx = before.left - after.left + (before.width - after.width) / 2
+        const dy = before.top - after.top + (before.height - after.height) / 2
+        const scale = Math.min(before.width, before.height) / Math.min(after.width, after.height)
+        this.travel = frame.animate([
+          { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
+          { transform: 'none' }
+        ], { duration: 720, easing: 'cubic-bezier(.2,.76,.18,1)' })
+      })
+    },
     applyTerrain() {
       this.viewer?.terrain(this.terrainScope,label=>this.$emit('terrain-label',label))
     },

@@ -386,6 +386,13 @@ export default {
       this.prepared = { route:JSON.stringify([region,city]), areas }
       this.map.prepare(areas)
     },
+    navigate(name) {
+      if (this.pending) return true
+      const area = this.areas.find(item => item.name === name)
+      if (!area || this.single || this.route !== this.level) return false
+      this.pick(area)
+      return true
+    },
     pick(a) {
       if (!a || !a.name || this.single || this.route !== this.level || this.pending) return
       const event = this.region ? 'city' : 'filter'

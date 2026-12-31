@@ -1,14 +1,29 @@
 <template>
   <div class="atlas">
     <Earth v-if="intro" @approach="$refs.geography && $refs.geography.reveal()" @finish="intro = false" />
-    <div class="sky" aria-hidden="true" />
+    <div class="sky" aria-hidden="true">
+      <svg v-if="!expanded" class="isobars" viewBox="0 0 1600 900" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="atlas-ridge">
+            <stop stop-color="#4577ff" />
+            <stop offset=".38" stop-color="#498bff" stop-opacity=".18" />
+            <stop offset=".75" stop-color="#70f6ff" />
+            <stop offset="1" stop-color="#5393ff" />
+          </linearGradient>
+        </defs>
+        <g fill="none" stroke="url(#atlas-ridge)" stroke-width=".85">
+          <path v-for="i in 46" :key="i"
+            :d="'M-60 '+(395+i*7)+' C320 '+(865+i*3)+' 500 '+(135+i*16)+' 900 '+(468+i*8)+' S1340 '+(165+i*23)+' 1660 '+(278+i*10)" />
+        </g>
+      </svg>
+    </div>
     <div class="mast">
       <router-link to="/index" class="brand" title="返回设备概览">
         <svg viewBox="0 0 48 48" width="36" height="36" fill="none" stroke="currentColor" stroke-width="3.4">
           <path d="M5 32L22 4H35L18 32H5ZM43 16L26 44H13L30 16Z" /></svg
         >智能电网
       </router-link>
-      <div class="switch">
+      <div class="switch" :style="{ '--page': expanded ? (kind === 'yard' ? 1 : 2) : 0 }">
         <button :aria-pressed="!expanded" @click="national">
           <i class="el-icon-map-location" aria-hidden="true" /> 全国分布
         </button>
@@ -41,13 +56,14 @@
         :class="{ working: expanded && bound && monitor }"
         :key="expanded ? 'equipment' : 'map'"
       >
-        <h1>
+        <div v-if="!expanded" class="wordmark" aria-hidden="true">GRID ATLAS</div>
+        <h1 :key="expanded ? 'detail' : areaTitle" :style="{ '--letters': areaTitle.length }">
           {{
             expanded
               ? bound && device
                 ? device.deviceName || device.deviceNo || '设备解构'
                 : '设备解构'
-              : city || (filterKey === 'unknown' ? '待定位' : filterKey) || '电网全景'
+              : areaTitle
           }}
         </h1>
         <template v-if="!expanded">
@@ -62,9 +78,6 @@
             </div>
           </div>
           <div v-if="monitor && fleet && !delayed" class="spectrum" role="group" aria-label="告警分布">
-            <div class="distribution" aria-hidden="true">
-              <i v-for="item in levels" :key="item.name" :style="{ flexGrow: item.count }" />
-            </div>
             <button v-for="item in levels" :key="item.name" :disabled="!item.first"
                     :title="item.first ? '定位' + item.name + '告警' : '暂无' + item.name + '告警'"
                     @click="trace(item.first.alert)">
@@ -122,8 +135,8 @@
         @station="openStation"
         @prepare="prepareDevice"
       />
-      <button v-if="!expanded && nextPlace" class="drill" @click="drill">
-        <i class="el-icon-location" /> {{ nextPlace.label }} <i class="el-icon-right" />
+      <button v-if="!expanded && nextPlace" class="drill" :key="nextPlace.label" @click="drill">
+        {{ nextPlace.label }} <i class="el-icon-right" />
       </button>
       <div v-if="!expanded && shown" class="context"
            @mouseenter="holding = true" @mouseleave="holding = false"
@@ -364,6 +377,9 @@ export default {
   }),
   computed: {
     self() { return this },
+    areaTitle() {
+      return this.city || (this.filterKey === 'unknown' ? '待定位' : this.filterKey) || '电网全景'
+    },
     levels() {
       const ids = new Set(this.visible.map(d => d.deviceId))
       const groups = ['一般', '严重', '紧急'].map(name => ({ name, count: 0, first: null }))
@@ -601,6 +617,7 @@ export default {
     drill() {
       if(!this.nextPlace) return
       const {key,name}=this.nextPlace
+      if (this.$refs.geography?.navigate(name)) return
       if(key==='region') this.filter(name)
       else this.selectCity(name)
     },

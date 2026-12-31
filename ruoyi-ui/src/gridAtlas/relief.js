@@ -38,7 +38,7 @@ function solid(area) {
   return { body: geometry(triangles), lines: geometry(edges) }
 }
 
-const borderColor = 0x78edff
+const borderColor = 0x93dfff
 
 function plate(area) {
   const { body, lines } = solid(area)
@@ -56,7 +56,7 @@ function plate(area) {
       varying vec3 coord;
       void main(){
         float h=clamp((coord.y+300.)/600.,0.,1.);
-        vec3 ocean=mix(vec3(.018,.078,.26),vec3(.043,.38,.76),h);
+        vec3 ocean=mix(vec3(.014,.038,.15),vec3(.115,.39,.84),h);
         float light=clamp(.6+coord.y*.0014-coord.x*.0006,0.,1.);
         vec3 water=mix(vec3(.025,.32,.58),vec3(.06,.85,.88),light);
         vec3 color=mix(ocean,water,accent);
@@ -64,7 +64,13 @@ function plate(area) {
         if(coord.z>.01){
           vec3 n=normalize(cross(dFdx(coord),dFdy(coord)));
           float slope=dot(n,normalize(vec3(-.67,.55,.49)));
-          color+=vec3(.09,.36,.39)*smoothstep(.1,20.,coord.z);
+          float height=smoothstep(.1,21.,coord.z);
+          color+=vec3(.17,.44,.47)*height;
+          // Derivative-filtered contour lines follow the sampled relief.
+          float level=coord.z*.42;
+          float footprint=max(.001,fwidth(level));
+          float contour=1.-smoothstep(.0,footprint,abs(fract(level+.5)-.5));
+          color+=vec3(.13,.29,.34)*contour*height*(1.-smoothstep(.25,.65,footprint));
           color*=1.+.52*(slope-.49)*smoothstep(.1,3.,coord.z);
         }
         if(coord.z<-.01){
