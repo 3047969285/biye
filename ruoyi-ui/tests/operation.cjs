@@ -761,3 +761,33 @@ test('静态合批保留实例坐标、非等比缩放后的法线、颜色和�
   assert.equal(color.getX(3), 1)
   assert.equal(color.getY(3), 0)
 })
+
+test('直接进站和预加载共用天际线贴图，林下阴影与树根对齐', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const { landscape }=require('../src/gridAtlas/landscape.js')
+  const { valley }=require('../src/gridAtlas/valley.js')
+  const { Matrix4 }=require('three')
+  for (const low of [false,true]) {
+    const root=landscape(!low,low)
+    if (low) valley(root,low)
+    const ground=root.getObjectByName('山谷地形').material
+    const sky=root.getObjectByName('自然天光').material
+    for (const key of ['panorama','photoReady','cloud']) {
+      assert.ok(ground.uniforms[key])
+      assert.equal(ground.uniforms[key],sky.uniforms[key])
+    }
+    const shade=ground.uniforms.groundShade.value
+    const { width,data }=shade.image
+    assert.equal(width,low ? 512 : 1024)
+    const trees=root.getObjectByName('远景林带')
+    const pose=new Matrix4()
+    trees.getMatrixAt(0,pose)
+    const pixel=axis=>Math.floor((pose.elements[axis]/144+.5)*width)
+    assert.ok(data[pixel(14)*width+pixel(12)]>0)
+    assert.equal(data[width*width/2+width/2],0)
+    let released=false
+    shade.addEventListener('dispose',()=>{released=true})
+    ground.dispose()
+    assert.ok(released)
+  }
+})

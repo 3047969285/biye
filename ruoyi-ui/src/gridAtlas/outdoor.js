@@ -18,6 +18,10 @@ export function outdoor(view) {
     view.renderer.initTexture(texture)
     for (const uniforms of Array.isArray(target) ? target : [target]) {
       uniforms[field].value = texture
+      if (field==='panorama') {
+        fadeHorizon(view,uniforms)
+        continue
+      }
       const flag = ['reliefMap','packedMap','cavity','plate','satin'].includes(field)
         ? field.replace('Map','')+'Ready' : 'ready'
       uniforms[flag].value = 1
@@ -44,14 +48,15 @@ export function outdoor(view) {
   })
   tile('aerial_grass_rock_diff_1k.jpg', garden.getObjectByName('山谷地形').material.uniforms)
   loadPaving(view,tile,loadSteel(view,attach),garden)
-  new T.FileLoader().setResponseType('arraybuffer').load(base+'kloppenheim_06.rgb9e5', bytes => {
-    if (view.stopped || bytes.byteLength !== 1024*256*4) return
-    const texture = new T.DataTexture(new Uint32Array(bytes),1024,256,T.RGBFormat,T.UnsignedInt5999Type)
-    texture.minFilter = texture.magFilter = T.LinearFilter
-    texture.needsUpdate = true
-    texture.wrapS = T.RepeatWrapping
-    attach(texture,garden.getObjectByName('自然天光').material.uniforms,'radiance')
-  })
+  const sky=garden.getObjectByName('自然天光').material.uniforms
+  function loadPanorama(width) {
+    new T.TextureLoader().load(base+'alps_field_'+width+'.webp', texture => {
+      texture.colorSpace=T.SRGBColorSpace
+      texture.wrapS=T.RepeatWrapping
+      attach(texture,sky,'panorama')
+    },undefined,()=>{ if (width>2048 && !view.stopped) loadPanorama(2048) })
+  }
+  loadPanorama(view.ratio<1 || view.renderer.capabilities.maxTextureSize<4096 ? 2048 : 4096)
 }
 
 function loadPaving(view,tile,pending,garden) {
@@ -77,4 +82,17 @@ function loadPaving(view,tile,pending,garden) {
   }
   view.loadMaps = next
   view.mapTimer=setTimeout(next,500)
+}
+
+
+// Both materials reference the same uniform. A late image should not pop into view.
+function fadeHorizon(view,sky) {
+  const start=performance.now()
+  function frame(now) {
+    if (view.stopped) return
+    sky.photoReady.value=view.yard ? T.MathUtils.smootherstep(now-start,0,480) : 1
+    view.invalidate()
+    if (sky.photoReady.value<1) requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
 }

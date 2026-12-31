@@ -102,19 +102,19 @@ function roadside(blocks, add) {
 // Distant copses share a single draw. The entrance, road and line approach stay clear.
 function woodland(root, random, leaves, economy) {
   const rows = []
-  for (let i=0; i<(economy ? 91 : 181); i++) {
+  for (let i=0; i<(economy ? 54 : 98); i++) {
     const angle=random()*Math.PI*2
-    const radius=14+random()**1.27*53
-    for (let j=0; j<19; j++) {
+    const radius=14+random()**1.27*32
+    for (let j=0; j<15; j++) {
       const x=Math.cos(angle)*radius+random()*6-3
       const z=Math.sin(angle)*radius+random()*6-3
-      if (Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
-      const h=(.56+random()*1.45)*(1+.28*Math.sin(x*.53+z*.2))
+      if ((z>9 && Math.abs(x)<10+.37*z && z<26+6*Math.sin(.42*x)) || Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
+      const h=(.65+random()*1.58)*(1+.28*Math.sin(x*.53+z*.2))
       const color=[0x435f41,0x435c37,0x385444,0x577047][j%4]
-      rows.push({x,z,h,y:elevation(x,z)-h*.10,w:h*.86,d:h*.86,color,turn:angle})
+      rows.push({x,z,h,y:elevation(x,z)-h*.045,w:h*.96,d:h*.96,color,turn:angle})
     }
   }
-  batch(root,rows,grove(economy ? 1 : 2),leaves)
+  batch(root,rows,grove(1),leaves)
   const forest=root.children[root.children.length-1]
   forest.castShadow=forest.receiveShadow=false
   forest.name='远景林带'

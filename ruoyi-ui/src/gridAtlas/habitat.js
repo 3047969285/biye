@@ -58,6 +58,7 @@ export function grove(count) {
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geometry.setAttribute('distant',new T.Float32BufferAttribute(new Float32Array(vertices.length/3).fill(count===1 ? 1 : 0),1))
   return geometry
 }
 
@@ -68,8 +69,8 @@ export function verge(root, random, economy = false) {
     const a = i*2.4
     const x = Math.cos(a), z = Math.sin(a)
     const h = .4+.6*random(), r = .3*random()
-    points.push(x*r-.045*z,0,z*r+.045*x, x*r+.045*z,0,z*r-.045*x, x*(r+.45),h,z*(r+.45))
-    colors.push(.3,.31,.22,.4,.42,.33,1.5,1.36,.88)
+    points.push(x*r-.029*z,0,z*r+.029*x, x*r+.029*z,0,z*r-.029*x, x*(r+.45),h,z*(r+.45))
+    colors.push(.75,.78,.62,.84,.87,.69,1.65,1.55,1.13)
   }
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
@@ -83,7 +84,7 @@ export function verge(root, random, economy = false) {
     const x = side ? (i%2 ? -1 : 1)*(9.44+random()*3.75) : random()*21-10.5
     const z = side ? random()*13-7 : 8.06+random()**2*3.7
     const mass = .5+.24*Math.sin(4*x+z)+.23*Math.cos(9*z-x)
-    const h = .055+(.05+.18*mass)*random()
+    const h = .028+(.032+.085*mass)*random()
     matrix.makeRotationY(random()*6.28).scale(scale.set(h,h,h)).setPosition(x,-.131,z)
     grass.setMatrixAt(i,matrix)
     grass.setColorAt(i,tint.setHSL(.16+mass*.074,.29,.27+random()*.18))

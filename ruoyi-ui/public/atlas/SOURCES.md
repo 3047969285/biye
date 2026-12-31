@@ -4,7 +4,8 @@
 
 | 文件 | 来源 | 用途 |
 | --- | --- | --- |
-| kloppenheim_06.rgb9e5 | [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06) | 上半球 HDR 辐射贴图 |
+| alps_field_2048.webp、alps_field_4096.webp | [Alps Field](https://polyhaven.com/a/alps_field)，lone_monk | 站外草甸、山脊与天空的同源全景 |
+| kloppenheim_06.rgb9e5 | [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06) | 旧版上半球 HDR 辐射贴图，保留供旧版使用 |
 | aerial_grass_rock_diff_1k.jpg | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) | 林地和草坡 |
 | gravel_road_*_1k.jpg | [Gravel Road](https://polyhaven.com/a/gravel_road) | 站坪与油池碎石 |
 | asphalt_02_*_1k.jpg | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | 检修道路 |
@@ -14,9 +15,11 @@
 
 环境为通用示意。设备模型由项目的几何构造代码生成，尺寸未经过现场测绘。
 
-天空由 [1K HDR 原件](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_1k.hdr) 提取。使用仓库中的 `scripts/pack-sky.mjs` 转换为 WebGL 2 的 RGB9_E5 格式，运行时无需解码 Radiance 数据。
+当前远景采用 [Alps Field 全景原图](https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/alps_field.jpg)，按宽度缩放至 4096 或 2048，保留顶部 9/16，以 WebP 质量 90 编码。保留完整水平视野和地平线下 11.25° 的草甸，用同一纹理衔接三维地面和远山。照片代表通用山谷环境，并非所选变电站的实地影像。时段和天气改变色调，不代表实时拍摄。
 
-林带使用项目自制的枝叶透明纹理 `treeline.webp`。可在配置了 Playwright 和 Chrome 的开发环境中执行 `node scripts/forest-texture.cjs` 重新生成。草丛、山体和夜间照明由场景代码构建。
+旧版天空由 [1K HDR 原件](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_06_1k.hdr) 提取。使用仓库中的 `scripts/pack-sky.mjs` 转换为 WebGL 2 的 RGB9_E5 格式，运行时无需解码 Radiance 数据。
+
+林带使用项目自制的枝叶透明纹理 `treeline.webp`。可在配置了 Playwright 和 Chrome 的开发环境中执行 `node scripts/forest-texture.cjs` 重新生成。草丛、近地起伏和夜间照明由场景代码构建。
 
 ## 实景灌木与设备表面
 
