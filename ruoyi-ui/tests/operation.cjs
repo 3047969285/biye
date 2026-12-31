@@ -527,3 +527,33 @@ test('站内绑定按设备类型、回路和相别唯一匹配，过滤失效�
   assert.equal(stationAnchor('breaker',1,one.id),null)
   assert.equal(stationAnchor('transformer',1,two.id).x,two.x)
 })
+
+test('采样新鲜度与设备运行标识独立于告警、仿真和零转速', async () => {
+  const { sampleState } = await import('../src/gridAtlas/sampleState.js')
+  const row = { observed:1000, status:1, age:120, rpm:0 }
+  assert.equal(sampleState(row).rpm,0)
+  assert.equal(sampleState(row).active,true)
+  assert.equal(sampleState({...row,age:121}).label,'历史采样')
+  assert.equal(sampleState({...row,age:-1}).label,'历史采样')
+  assert.equal(sampleState({...row,status:4}).active,false)
+  assert.equal(sampleState({...row,status:2}).label,'警告')
+  assert.equal(sampleState({...row,status:3}).label,'故障')
+  assert.equal(sampleState(row,true).label,'连接中断')
+  assert.equal(sampleState({}).label,'无采样')
+})
+
+test('三维机位状态用同一批次渲染并释放失效位置', async t => {
+  resolveScene(t)
+  const { signals } = await import('../src/gridAtlas/atmosphere.js')
+  const { Scene } = await import('three')
+  const view = {yard:true,root:{},scene:new Scene(),invalidate(){}}
+  const first = {slot:'transformer/2//',color:0xff0011}
+  signals(view,[first,{...first,slot:'missing'}])
+  const mesh = view.lights
+  assert.equal(mesh.count,1)
+  assert.ok(Math.abs(mesh.instanceMatrix.array[12]-1.3)<1e-6)
+  signals(view,[])
+  assert.equal(mesh.count,0)
+  signals(view,[first])
+  assert.equal(view.lights,mesh)
+})

@@ -47,7 +47,10 @@ export function preview(view, dt) {
     view.demo = demo
   }
   const demo = view.demo
-  demo.time += dt
+  // Integrate changes instead of jumping back to the origin when a new sample arrives.
+  const base = view.previewKind === 'wind' ? 1.12 : view.previewKind === 'generator' ? 2.3 : null
+  const rate = base && Number.isFinite(view.rpm) ? T.MathUtils.clamp(view.rpm*Math.PI/30,-9,9)/base : 1
+  demo.time += dt * rate
   // 开关只演示一次分合过程，避免连续反复动作。
   if (demo.switching && demo.time - dt >= 5.6) return
   demo.update(demo.switching ? Math.min(4, Math.max(0, demo.time - 1.6)) : demo.time)

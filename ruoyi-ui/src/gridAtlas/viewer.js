@@ -1,3 +1,4 @@
+import { atmosphere, signals } from './atmosphere'
 import { nearest } from './placements'
 import { outdoor } from './outdoor'
 import { prepare } from './warmup'
@@ -50,28 +51,30 @@ function lighting(renderer, scene) {
   key.shadow.normalBias = 0.011
   key.shadow.autoUpdate = false
   scene.add(key, rim, fill)
-  return { env, key }
+  return { env, key, fill, rim }
 }
 
 function createSurface(canvas, choose) {
   // Keep the final frame visible while the adjacent manual panel reflows and the camera is idle.
-  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+  const economy = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4
+  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: !economy, preserveDrawingBuffer: true })
+  renderer.setPixelRatio(Math.min(devicePixelRatio, economy ? .88 : 2))
   const scene = new T.Scene()
-  const { env, key } = lighting(renderer, scene)
+  const { env, key, fill, rim } = lighting(renderer, scene)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   const camera = new T.PerspectiveCamera(32, 1, 0.01, 200)
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.zoomSpeed = 0.65
-  const view = { key, renderer, scene, camera, controls, canvas, choose }
+  const view = { fill, rim, key, renderer, scene, camera, controls, canvas, choose }
   navigation(view)
   const tour = showcase(view, (dt) => preview(view, dt))
   const resize = observeSize(view)
   const unbind = bindPick(view)
   return { view, key, tour,
     dispose() {
+      clearAsset(view)
       clearSection(view)
       play(view, null)
       view.tween = null
@@ -98,6 +101,9 @@ function releaseSurface(view, env) {
   if (view.saved) release(view.saved.root)
   view.lines?.forEach(line => line.dispose())
   if (view.ground) release(view.ground)
+  view.lights?.geometry.dispose()
+  view.lights?.material.dispose()
+  view.lights?.dispose()
   key.shadow.dispose()
   if (view.garden) release(view.garden)
   if (view.root) release(view.root)
@@ -127,6 +133,8 @@ function preloading(view) {
 
 function stationControls(view, canvas) {
   return {
+    light(index, instant) { atmosphere(view,index,instant) },
+    signals(rows) { signals(view,rows) },
     vantage(aerial) {
       if (!view.yard) return
       view.aerial = aerial
@@ -190,9 +198,11 @@ export function createViewer(canvas, choose) {
     },
     load(type) {
       clearSection(view)
+      clearAsset(view)
       replaceModel(view, type, key)
       return view.root.children.map((g) => (view.yard ? { type: g.userData.type } : describe(g)))
     },
+    asset(asset, select) { mountAsset(view,asset,select) },
     section(mode, percent) {
       key.shadow.needsUpdate = true
       section(view, mode, percent)
@@ -210,6 +220,7 @@ export function createViewer(canvas, choose) {
     },
     show(explode, index, reset, sub, inside = false) {
       view.arriving = false
+      clearAsset(view)
       clearSection(view)
       play(view, null)
       if (view.yard && view.selectedBay) {
@@ -223,6 +234,11 @@ export function createViewer(canvas, choose) {
 }
 
 function configureCamera(view, type) {
+  view.weather = null
+  if (view.lights) view.lights.count = 0
+  view.key.color.setHex(0xffe9cd)
+  view.fill.intensity = .47
+  view.rim.intensity = .82
   view.marker = null
   view.yard = type === 'yard'
   view.selectedBay = 0
@@ -301,6 +317,30 @@ function replaceModel(view, type, key) {
   frame(view, true)
 }
 
+function mountAsset(view,asset,select) {
+  const bounds = new T.Box3().setFromObject(view.root)
+  const scale = bounds.getSize(new T.Vector3()).length()/asset.bounds.getSize(new T.Vector3()).length()
+  asset.root.position.sub(asset.bounds.getCenter(new T.Vector3())).multiplyScalar(scale)
+    .add(bounds.getCenter(new T.Vector3()))
+  asset.root.scale.multiplyScalar(scale)
+  asset.root.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true })
+  view.asset = asset
+  view.asset.select = select
+  view.root.visible = false
+  view.scene.add(asset.root)
+  view.key.shadow.needsUpdate = true
+  view.invalidate()
+}
+
+function clearAsset(view) {
+  if (!view.asset) return
+  view.scene.remove(view.asset.root)
+  view.asset.dispose()
+  view.asset = null
+  view.root.visible = true
+  view.key.shadow.needsUpdate = true
+}
+
 function clearPiece(view) {
   if (!view.piece) return
   view.root.remove(view.piece)
@@ -355,6 +395,7 @@ function bindPick(view) {
       camera
     )
     if (!view.root || view.piece) return
+    if (view.asset) return view.asset.select(view.asset.pick(ray))
     const hit = ray
       .intersectObjects(
         view.root.children.filter((g) => g.visible),

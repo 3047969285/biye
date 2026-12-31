@@ -3,6 +3,7 @@ import { bays } from './routes'
 import { idle } from './idle'
 import * as T from 'three'
 import { landscape } from './landscape'
+import { valley } from './valley'
 import { prepareYard } from './yard'
 
 // Submit station buffers and shader variants to the same WebGL context without
@@ -38,7 +39,15 @@ export function prepare(view) {
   view.warm = prepareYard(root => {
     view.compiling = root
     view.lines = []
-    view.ground = landscape()
+    view.ground = landscape(false)
+    view.cancelUpload = idle(() => buildTerrain(view), 24)
+  })
+}
+
+function buildTerrain(view) {
+  valley(view.ground,view.ratio < 1)
+  view.cancelUpload = idle(() => {
+    const root = view.compiling
     root.traverse(m => {
       if (!m.isMesh) return
       m.castShadow = m.receiveShadow = true
@@ -54,7 +63,7 @@ export function prepare(view) {
       renderer.compileAsync(view.ground, camera, scene)
     ])
     view.cancelUpload = idle(() => stage(view), 24)
-  })
+  }, 24)
 }
 
 function stage(view) {

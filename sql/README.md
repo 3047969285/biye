@@ -32,3 +32,7 @@
 ### 大屏设备权限
 
 在首次导入或现有库升级后执行 [migration_atlas_read_permissions.sql](migration_atlas_read_permissions.sql)。它给设备管理菜单补齐设备列表和设备详情的可选权限，重复执行不增加重复项。由管理员按角色分配权限并重新登录。已有库不要重新导入主脚本。
+
+### 三维场站机位和模型资产
+
+新库导入主脚本后、已有库升级前，执行 [migration_atlas_assets.sql](migration_atlas_assets.sql)。两张表依赖 InnoDB 的 `eq_device.device_id`，字符集和排序规则应与主脚本一致。迁移可重复执行。机位以台账中的完整位置和机位编号唯一，迁站后需要重新绑定。资产及机位随设备硬删除级联清理，请将两张表纳入备份。源图纸和 GLB 分开保存，各保留当前一份。替换前请先下载原件。

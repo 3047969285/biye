@@ -4,7 +4,7 @@ import { contact, foliage, paving, firCrown } from './habitat'
 import * as T from 'three'
 
 // 围栏外的场地独立于设备拾取与取景包围盒。树冠避开进线走廊和站门。
-export function landscape() {
+export function landscape(terrain = true) {
   const root = new T.Group()
   const blocks = [],
     crowns = [],
@@ -53,7 +53,7 @@ export function landscape() {
   contact(root,trunks)
   woodland(root, random)
   approach(root)
-  valley(root)
+  if (terrain) valley(root)
   return root
 }
 

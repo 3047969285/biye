@@ -38,10 +38,11 @@ export function navigation(view) {
         view.size.w === view.canvas.clientWidth && view.size.h === view.canvas.clientHeight) view.arrive()
     if (view.tween) advance(view, time)
     const moving = controls.update(view.turn(time))
-    if (view.animate) view.animate(time)
+    view.weather?.(time)
+    view.animate?.(time)
     balance(view, time, adapt(time))
     try { draw(view) } finally { queued = 0 }
-    if (view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
+    if (view.weather || view.animate || view.tween || controls.autoRotate || (moving && controls.enableDamping)) invalidate()
   }
   controls.enableDamping = !reduced()
   controls.dampingFactor = 0.21
@@ -49,9 +50,8 @@ export function navigation(view) {
   controls.addEventListener('change', invalidate)
   controls.addEventListener('start', interrupt)
   const observer = new IntersectionObserver(entries => {
-    const entry = entries[entries.length - 1]
-    if (visible === entry.isIntersecting) return
-    visible = entry.isIntersecting
+    const entry = entries[entries.length - 1].isIntersecting
+    visible = entry
     if (visible) invalidate()
   })
   observer.observe(view.canvas)
@@ -94,7 +94,7 @@ function balance(view, time, ratio) {
     view.canvas.closest('.atlas')?.classList.toggle('economy', ratio < 1)
   }
   const running = view.animate || (view.previewKind && controls.autoRotate)
-  if (view.key.castShadow && ((running && time - lastShadow >= 100) || (!running && view.moved))) {
+  if (view.key.castShadow && ((running && time - lastShadow >= (view.yard ? 160 : 100)) || (!running && view.moved))) {
     view.key.shadow.needsUpdate = true
     view.lastShadow = time
   }

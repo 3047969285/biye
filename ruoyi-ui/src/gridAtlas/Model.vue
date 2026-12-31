@@ -22,6 +22,10 @@
           </button>
         </template>
       </div>
+      <select v-if="parts.length" class="light-mode" aria-label="场景光照" v-model.number="lighting"
+        @change="viewer.light(lighting,windowReduced())">
+        <option v-for="(item,i) in ['晴日','阴天','暮色','夜景']" :key="item" :value="i">{{ item }}</option>
+      </select>
       <button v-if="parts.length" class="vantage" @click="toggleView">
         <i class="el-icon-view" /> {{ aerial ? '返回近景' : '俯瞰全站' }}
       </button>
@@ -43,6 +47,15 @@
       <p v-else-if="!parts.length">正在装配模型…</p>
     </div>
     <div class="inspector" v-if="expanded && !yard && kind">
+      <template v-if="assetPath">
+        <h2>装配模型</h2>
+        <div v-for="(part,i) in assetPath" :key="i">
+          <button class="play" v-if="parts.some(p => p.name === part)" @click="openName(part)">{{ part }} ↗</button>
+          <span v-else>{{ part }}</span>
+        </div>
+        <button class="play" @click="display(2)">返回拆解视图</button>
+      </template>
+      <template v-else>
       <h2>{{ current ? current.labels[sub] || current.name : title }}</h2>
       <PartChat ref="chat" v-if="canAsk && identity && (current || wholeChat)" :key="JSON.stringify([identity,current && current.name,sub])"
         @layout="refreshCanvas" :device-id="identity" :part="current ? [current.name,current.labels[sub]].filter(Boolean).join(' · ') : '整机'" />
@@ -109,6 +122,7 @@
           </button>
         </div>
       </details>
+      </template>
     </div>
   </section>
 </template>
@@ -127,6 +141,8 @@ export default {
     alert: Object,
     stationAlert: Object,
     marker: Object,
+    revision: String,
+    indicators: Array,
     circuits: Number,
     kind: String,
     expanded: Boolean,
@@ -138,6 +154,8 @@ export default {
     wholeChat: false,
     spinning: false,
     feed: 0,
+    lighting: 0,
+    assetPath: null,
     aerial: false,
     exporting: false,
     inside: false,
@@ -182,6 +200,8 @@ export default {
     }
   },
   watch: {
+    revision() { if (this.assetPath) this.display(2) },
+    indicators(rows) { this.viewer?.signals(rows) },
     marker() { this.markBay() },
     spinning() { this.present() },
     circuits(mask) {
@@ -300,6 +320,7 @@ export default {
     adjust() {
       this.viewer.section(this.mode, this.amount)
     },
+    windowReduced() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches },
     run() {
       if (this.playing) return this.display(2)
       if (this.kind === 'breaker') this.display(3)
@@ -352,6 +373,7 @@ export default {
       }
     },
     load() {
+      this.assetPath = null
       this.aerial = false
       this.spinning = this.wholeChat = false
       this.inside = false
@@ -368,7 +390,9 @@ export default {
           return
         }
         this.parts = this.viewer.load(this.kind)
+        this.viewer.signals(this.indicators || [])
         if (this.yard) {
+          this.viewer.light(this.lighting,true)
           this.markBay()
           this.viewer.warn(this.circuits)
           this.run()
@@ -397,7 +421,14 @@ export default {
       const next = this.sub === null ? (step < 0 ? count - 1 : 0) : step ? (this.sub + step + count) % count : null
       this.focus(this.index, next)
     },
+    showAsset(asset) {
+      if (!this.viewer || this.yard || !this.expanded || !this.parts.length) return asset.dispose()
+      this.display(2)
+      this.assetPath = []
+      this.viewer.asset(asset,path => { this.assetPath = path })
+    },
     focus(i, sub = null, point) {
+      this.assetPath = null
       if (this.yard) {
         const part = this.parts[i]
         if (part && part.type) this.$emit('visit', part.type, point)
@@ -415,6 +446,7 @@ export default {
       if (zoom) this.enterModel()
     },
     display(i) {
+      this.assetPath = null
       if (this.exit && this.expanded) {
         this.exit.cancel()
         this.entry?.cancel()
@@ -721,6 +753,7 @@ summary {
   background:#75e4d611;
   color:#8eefdf;
 }
+.light-mode { background:#0a2137; color:#e0edff; font:inherit; font-size:var(--control); padding:8px 12px; border:1px solid #abcdee32; border-radius:10px; }
 .site-controls { align-self:center; min-width:0; display:grid; gap:clamp(18px,3.5vh,50px); }
 .station-alert { text-align:left; color:#ffb976; font-size:var(--control); line-height:1.55; overflow-wrap:anywhere; }
 .sim { display:grid; grid-template-columns:repeat(3,1fr); border-block:1px solid #abcdee32; padding:18px 0; gap:6px; }

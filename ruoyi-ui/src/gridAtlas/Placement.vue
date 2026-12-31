@@ -1,9 +1,11 @@
 <template>
   <details v-if="rows.length" class="mapping">
-    <summary>机位绑定 · 本机</summary>
+    <summary>机位绑定</summary>
     <label v-for="row in rows" :key="row.id">
       <span>{{ row.title }}</span>
-      <select :value="bindings.get(row.id) || ''" @change="$emit('assign', row.id, $event.target.value)">
+      <button v-if="legacy.some(pair => pair[0] === row.id)" :disabled="busy"
+        @click="$emit('assign',row.id,legacy.find(pair => pair[0] === row.id)[1])">导入本机</button>
+      <select :disabled="busy" :value="bindings.get(row.id) || ''" @change="$emit('assign', row.id, $event.target.value)">
         <option value="">未绑定</option>
         <option v-for="s in row.slots" :key="s.id" :value="s.id" :disabled="occupied.has(s.id) && bindings.get(row.id)!==s.id">
           {{ s.label }}
@@ -16,7 +18,7 @@
 import { slots } from './placements'
 import { modelOf } from './catalogue'
 export default {
-  props: { devices:Array, bindings: Map },
+  props: { devices:Array, busy:Boolean, legacy:Array, bindings: Map },
   computed: {
     rows() {
       return this.devices.map(d => {

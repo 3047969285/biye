@@ -13,13 +13,14 @@ export function elevation(x, z) {
   return -.124 + corridor * (.14 + .86*clearing) * (near * (1.9 + .72*ridge + .21*crag) + far * (6.6 + 2.65*ridge + .78*crag))
 }
 
-function hills() {
-  const geo = new T.PlaneGeometry(216,216,160,160).rotateX(-Math.PI/2)
+function hills(economy) {
+  const divisions = economy ? 96 : 160
+  const geo = new T.PlaneGeometry(216,216,divisions,divisions).rotateX(-Math.PI/2)
   const p = geo.attributes.position
   for (let i=0; i<p.count; i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
   geo.computeVertexNormals()
   const mesh = new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{ sunDir:{value:sun}, albedo:{value:null}, ready:{value:0} },
+    uniforms:{ sunDir:{value:sun.clone()}, grade:{value:new T.Color(0xffffff)}, albedo:{value:null}, ready:{value:0} },
     vertexShader:`
       varying vec3 world;
       varying float light;
@@ -30,6 +31,7 @@ function hills() {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
+      uniform vec3 grade;
       varying vec3 world;
       varying float light;
       uniform sampler2D albedo;
@@ -60,7 +62,7 @@ function hills() {
         land=mix(asphalt,land,smoothstep(.65,.76+px,road));
         float haze=smoothstep(14.,118.,d);
         land=mix(land,vec3(.49,.64,.74),sqrt(haze)*.94);
-        gl_FragColor=vec4(land,1.);
+        gl_FragColor=vec4(land*grade,1.);
         #include <colorspace_fragment>
       }`
   }))
@@ -70,7 +72,7 @@ function hills() {
 
 function atmosphere() {
   const sky = new T.Mesh(new T.SphereGeometry(1,24,12),new T.ShaderMaterial({
-    side:T.BackSide, depthWrite:false, uniforms:{sunDir:{value:sun}, radiance:{value:null}, ready:{value:0}},
+    side:T.BackSide, depthWrite:false, uniforms:{sunDir:{value:sun.clone()}, grade:{value:new T.Color(0xffffff)}, cloud:{value:0}, radiance:{value:null}, ready:{value:0}},
     vertexShader:`
       varying vec3 ray;
       void main(){
@@ -79,9 +81,11 @@ function atmosphere() {
         gl_Position=clip.xyww;
       }`,
     fragmentShader:`
+      uniform vec3 grade;
       varying vec3 ray;
       uniform vec3 sunDir;
       uniform sampler2D radiance;
+      uniform float cloud;
       uniform float ready;
       float noise(vec2 p){
         vec2 i=floor(p),f=fract(p);
@@ -101,7 +105,8 @@ function atmosphere() {
         vec3 hdr=texture2D(radiance,uv).rgb;
         color=mix(color,hdr/(hdr+.38),.82*ready*smoothstep(.03,.16,h));
         color+=vec3(1.,.86,.64)*(.38*pow(glow,10.)+pow(glow,400.));
-        gl_FragColor=vec4(color,1.);
+        color=mix(color,vec3(.72,.75,.78)*(.72+.34*n-.28*h),cloud);
+        gl_FragColor=vec4(color*grade,1.);
         #include <colorspace_fragment>
       }`
   }))
@@ -111,15 +116,15 @@ function atmosphere() {
   return sky
 }
 
-export function valley(root) {
-  root.add(hills(),atmosphere())
+export function valley(root,economy = false) {
+  root.add(hills(economy),atmosphere())
 }
 
 // Apply the same distance haze as the hillside and soften the tree line at its base.
 export function canopy() {
   return new T.ShaderMaterial({
     vertexColors:true,
-    uniforms:{sunDir:{value:sun}},
+    uniforms:{sunDir:{value:sun.clone()}, grade:{value:new T.Color(0xffffff)}},
     vertexShader:`
       uniform vec3 sunDir;
       varying vec3 tint;
@@ -133,12 +138,13 @@ export function canopy() {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`
+      uniform vec3 grade;
       varying vec3 tint;
       varying vec3 world;
       void main(){
         vec3 p=floor(world*24.);
         float n=fract(sin(dot(p,vec3(13.7,29.1,4.8)))*4731.);
-        gl_FragColor=vec4(tint*(.84+n*.32),1.);
+        gl_FragColor=vec4(grade*tint*(.84+n*.32),1.);
         #include <colorspace_fragment>
       }`
   })

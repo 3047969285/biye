@@ -74,6 +74,8 @@
         <div v-if="expanded && bound && monitor" class="score" title="按未解决告警计分，一般扣10分、严重扣25分、紧急扣40分">
           告警健康分 · {{ score(device) }} {{ change(device) }}
         </div>
+        <AssetPanel v-if="expanded && kind !== 'yard' && bound && currentSample" :key="currentSample.id"
+          :row="currentSample" :offline="disconnected" @refresh="refreshStation" @asset="$refs.model.showAsset($event)" />
         <DeviceRecord v-if="expanded && bound && device && sources" :key="device.deviceId"
           :device="device" :sources="sources" :busy="busy" />
         <AlertCare ref="care"
@@ -121,7 +123,7 @@
         </button>
       </div>
       <Model
-        :marker="stationMarker"
+        :revision="currentSample && currentSample.revision" :marker="stationMarker" :indicators="indicators"
         @marker="openMarker"
         :station-alert="stationEvents[0] && stationEvents[0].alert"
         :circuits="circuits"
@@ -134,7 +136,7 @@
         :title="title"
         :expanded="expanded"
         :presenting="!expanded && !panelOpen && !holding && !pinned && !planning && !!shown && visible.includes(shown)"
-        :operating="!expanded && !!shown && Number(shown.status) === 1"
+        :operating="!expanded && !!shown && Number(shown.status) === 1 && (!currentSample || !!previewState.active)"
         :cycling="!expanded && lineup.length > 1"
         @advance="advance"
         :alert="shown === device && bound ? focusedAlert : null"
@@ -197,7 +199,7 @@
         </header>
         <template v-if="kind === 'yard'">
           <Circuit @visit="visit" />
-          <Placement v-if="bindingKey" :devices="regional" :bindings="bindings" @assign="assign" />
+          <Placement v-if="bindingKey" :devices="regional" :bindings="bindings" :legacy="legacy" :busy="!canAssign || syncing || disconnected || !snapshots.length" @assign="assign" />
           <details class="yard-models">
             <summary>场站模型</summary>
             <button v-for="[code, label] in yardTypes" :key="code" @click="visit(code)">{{ label }}</button>
@@ -267,7 +269,10 @@ import { inspect } from './inspection'
 import Circuit from './Circuit'
 import Placement from './Placement'
 import DeviceRecord from './DeviceRecord'
-import { assigned, slots } from './placements'
+import live from './stationSync'
+import { sampleState } from './sampleState'
+import AssetPanel from './AssetPanel'
+import { slots } from './placements'
 const AlertCare = () => import(/* webpackChunkName: "grid-alert-care" */ './AlertCare')
 import AlarmList from './AlarmList'
 import { healthIndex } from './health'
@@ -283,7 +288,8 @@ import { catalogue, modelOf } from './catalogue'
 
 
 export default {
-  components: { DeviceRecord, Placement, Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
+  mixins:[live],
+  components: { AssetPanel, DeviceRecord, Placement, Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
     sources: Object,
@@ -329,7 +335,6 @@ export default {
     panelOpen: false,
     holding: false,
     pinned: false,
-    bindingCache: null,
     planning: false,
     fromStation: false,
     sample: null
@@ -362,14 +367,7 @@ export default {
       if (!user || !this.site || !this.filterKey || this.filterKey === 'unknown') return ''
       return 'atlas.slots.' + JSON.stringify([user,this.filterKey,this.city,this.site])
     },
-    bindings() {
-      if (!this.bindingKey) return new Map()
-      if (this.bindingCache?.key === this.bindingKey) return assigned(this.regional,this.bindingCache.pairs,modelOf)
-      try {
-        const saved = JSON.parse(localStorage.getItem(this.bindingKey) || '[]')
-        return assigned(this.regional, saved, modelOf)
-      } catch { return new Map() }
-    },
+    previewState() { return sampleState(this.currentSample,this.disconnected) },
     stationMarker() {
       if (this.kind !== 'yard' || !this.bindings.size) return null
       const event = this.stationEvents.find(e => this.bindings.has(String(e.d.deviceId)))
@@ -377,7 +375,8 @@ export default {
       if (!d) return null
       const slot = this.bindings.get(String(d.deviceId))
       const position = slots.find(s => s.id === slot)
-      return { d, slot, type:position.type, alert:event?.alert, label:[position.label,d.deviceNo || d.deviceName].join(' · ') }
+      const state = this.indicators.find(item => item.slot === slot)
+      return { d, slot, type:position.type, alert:event?.alert, label:[position.label,d.deviceNo || d.deviceName,state?.label].join(' · ') }
     },
     stationEvents() {
       if (this.kind !== 'yard' || !this.site) return []
@@ -529,19 +528,6 @@ export default {
       if (!target) return
       if (target.alert) return this.trace(target.alert)
       this.choose(target.d)
-    },
-    assign(id, slot) {
-      const key = this.bindingKey
-      if (!key) return
-      try {
-        const current = assigned(this.regional, JSON.parse(localStorage.getItem(key) || '[]'), modelOf)
-        current.delete(id)
-        if (slot) current.set(id,slot)
-        const pairs = [...current]
-        if (assigned(this.regional,pairs,modelOf).size !== pairs.length) return Message.warning('机位已被占用或不匹配')
-        localStorage.setItem(key, JSON.stringify(pairs))
-        this.bindingCache = {key,pairs}
-      } catch { Message.warning('机位绑定未保存，请检查浏览器存储') }
     },
     rememberView(level, pose) {
       if (pose) this.mapViews.set(level, pose)
