@@ -23,21 +23,25 @@ export function contact(root) {
 // Instance-local position keeps road grain fixed during camera movement.
 export function paving() {
   const material = new T.MeshStandardMaterial({roughness:.94})
+  const road=material.userData.road={albedo:{value:null},ready:{value:0}}
   material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms,road)
     shader.vertexShader = 'varying vec3 sitePoint;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nsitePoint=(instanceMatrix*vec4(position,1.)).xyz;')
-    shader.fragmentShader = 'varying vec3 sitePoint;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'uniform sampler2D albedo; uniform float ready; varying vec3 sitePoint;\n' + shader.fragmentShader.replace(
       '#include <color_fragment>', `#include <color_fragment>
       vec2 uv=sitePoint.xz;
       float footprint=length(fwidth(uv));
-      vec2 p=floor(uv*32.);
+      vec2 p=floor(uv*145.);
       float noise=fract(52.982*fract(dot(p,vec2(.06711,.00584))))-.5;
       float grain=noise*(1.-smoothstep(.012,.065,footprint));
-      float grass=1.-step(-.09,sitePoint.y);
+      vec3 pavement=texture2D(albedo,uv*.38).rgb;
+      float asphalt=step(6.49,uv.y)*step(uv.y,7.91)*step(sitePoint.y,-.047);
+      diffuseColor.rgb*=mix(vec3(1.),clamp(.38+pavement*5.5,.29,1.74),asphalt*ready);
       float skirt=1.-smoothstep(-.17,-.11,sitePoint.y);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.069,.085,.099),skirt);
       float patches=sin(uv.x*3.5+sin(uv.y*5.))*cos(uv.y*2.-uv.x*.8);
-      diffuseColor.rgb*=1.+grain*mix(.32,.63,grass)+patches*mix(.033,.14,grass);`)
+      diffuseColor.rgb*=1.+grain*.17+patches*.044;`)
   }
   return material
 }

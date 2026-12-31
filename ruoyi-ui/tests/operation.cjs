@@ -783,8 +783,8 @@ test('直接进站和预加载共用天际线贴图，林下阴影与树根对�
     const pose=new Matrix4()
     trees.getMatrixAt(0,pose)
     const pixel=axis=>Math.floor((pose.elements[axis]/144+.5)*width)
-    assert.ok(data[pixel(14)*width+pixel(12)]>0)
-    assert.equal(data[width*width/2+width/2],0)
+    assert.ok(data[4*(pixel(14)*width+pixel(12))]>0)
+    assert.equal(data[4*(width*width/2+width/2)],0)
     let released=false
     shade.addEventListener('dispose',()=>{released=true})
     ground.dispose()
@@ -883,4 +883,34 @@ test('巡检快速转身经过方位角接缝时保持视距和水平视线', {s
   }
   assert.ok(target.z>8.99)
   stop()
+})
+
+test('站外道路两端连续转弯，林带让开道路和草甸主视野', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const { landscape }=require('../src/gridAtlas/landscape.js')
+  const { serviceZ,elevation }=require('../src/gridAtlas/valley.js')
+  const { Matrix4 }=require('three')
+  assert.equal(serviceZ(10.82),7.22)
+  assert.ok(serviceZ(30)<serviceZ(20))
+  for(let x=-45;x<=45;x+=.5) {
+    assert.equal(serviceZ(x),serviceZ(-x))
+    assert.equal(elevation(x,serviceZ(x)),-.124)
+  }
+  for(const low of [false,true]) {
+    const root=landscape(true,low)
+    const matrix=new Matrix4()
+    for(const name of ['远景林带','树干']) {
+      const group=root.getObjectByName(name)
+      assert.ok(group.count)
+      for(let i=0;i<group.count;i++) {
+        group.getMatrixAt(i,matrix)
+        const x=matrix.elements[12],z=matrix.elements[14]
+        assert.ok(Math.abs(z-serviceZ(x))>1.17)
+        assert.ok(z<9 || Math.abs(x)>12)
+      }
+    }
+    const map=root.getObjectByName('山谷地形').material.uniforms.groundShade.value.image
+    assert.equal(map.data.length,map.width*map.height*4)
+    for(const layer of [1,2,3]) assert.ok(map.data.some((a,i)=>i%4===layer && a>0))
+  }
 })

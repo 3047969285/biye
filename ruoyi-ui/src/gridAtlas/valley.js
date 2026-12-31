@@ -2,6 +2,12 @@ import { breeze } from './breeze'
 import * as T from 'three'
 import { sun } from './daylight'
 
+// A level approach continues beyond both kerbs and curves behind the trees.
+const bendStart=12, bendDepth=12, bendLength=30
+export function serviceZ(x) {
+  return 7.22-bendDepth*T.MathUtils.smoothstep(Math.abs(x),bendStart,bendStart+bendLength)
+}
+
 // Seeded relief in station coordinates. Keep the switchyard and road level.
 export function elevation(x, z) {
   const d = Math.hypot(x, z)
@@ -9,13 +15,13 @@ export function elevation(x, z) {
   const crag = Math.sin(.44*x + .38*z) * Math.cos(.73*z) + .34*Math.sin(1.8*x - z)
   const near = T.MathUtils.smoothstep(d, 16, 37)
   const far = T.MathUtils.smoothstep(d, 31, 82)
-  const corridor = T.MathUtils.smoothstep(Math.abs(z - 7.22), 1, 6)
+  const corridor = T.MathUtils.smoothstep(Math.abs(z - serviceZ(x)), 1, 6)
   const clearing = z < 0 ? T.MathUtils.smoothstep(Math.abs(x+1), 3.8, 12) : 1
   return -.124 + corridor * (.54 + .46*clearing) * (near * (.45 + .25*ridge + .09*crag) + far * (1.1 + .73*ridge + .18*crag))
 }
 
 // Sample the same photographed horizon on the terrain perimeter and at infinity.
-// The top 9/16 of the equirectangular image includes 11.25 degrees below level.
+// The top two thirds of the equirectangular image include 30 degrees below level.
 const haze = `float aerial(float range){ return 1.-exp(-.0028*max(0.,range-7.)); }`
 const horizon = `
   uniform sampler2D panorama;
@@ -24,7 +30,7 @@ const horizon = `
   vec3 backdrop(vec3 rayDir) {
     vec3 d=normalize(rayDir);
     float u=atan(-d.x,d.z)*.159154943+.5;
-    float v=(1.+asin(clamp(d.y,-1.,1.))*5.09295818)/9.;
+    float v=(.25+asin(clamp(d.y,-1.,1.))*.47746483);
     // Wrap the horizontal derivatives at the longitude seam.
     vec2 uv=vec2(u,v);
     vec2 dx=dFdx(uv),dy=dFdy(uv);
@@ -57,42 +63,47 @@ const groundFragment = `
         float d=length(p);
         float range=distance(cameraPosition,world);
         float px=length(fwidth(p));
-        float m=.46*sin(p.x*.43+sin(p.y*.54))*cos(p.y*.76+p.x*.18)
-          +.36*sin(dot(p,vec2(.18,.39)))+.18*cos(dot(p,vec2(.87,-.55)));
-        float grain=(hash(floor(p*19.))-.5)*(1.-smoothstep(.02,.12,px));
-        float grove=(texture2D(albedo,p*.026).g-.2)*ready;
-        vec3 meadow=mix(vec3(.064,.094,.022),vec3(.189,.204,.074),.5+.45*m);
-        vec3 forest=mix(vec3(.021,.068,.043),vec3(.092,.16,.082),.5+m*.4+grove*.45);
-        vec3 land=mix(meadow,forest,.16*smoothstep(14.,27.,d+4.*m));
-        land*=(.54+.78*light)*(1.+.28*grain+.14*grove);
-        vec3 turf=texture2D(albedo,p*.28).rgb;
-        vec3 moss=texture2D(albedo,vec2(p.y,-p.x)*.093).rgb;
-        vec3 variation=mix(turf,moss,.41+.21*m);
-        vec3 mulch=variation*vec3(.65,.94,.51)*(.58+.65*light);
-        land=mix(land,mulch,.58*ready*(1.-smoothstep(16.,40.,d)));
-        // Project the photographed meadow onto the ground in station space.
-        // At the perimeter converge to the sky ray so no horizon seam opens.
-        float edge=smoothstep(42.,92.,d);
-        vec3 field=backdrop(mix(vec3(p.x,-1.72,p.y),world-cameraPosition,edge));
-        float meadowMix=smoothstep(10.,29.,d+1.3*m)*photoReady;
-        meadowMix*=1.-.72*smoothstep(3.,12.,cameraPosition.y);
-        land=mix(land,field*(.97+.095*m+.11*grain),.87*meadowMix);
-        // Keep the albedo fixed; passing gusts change blade highlights only.
-        float sweep=gust(p)*smoothstep(0.,.8,windTime)*(1.-smoothstep(28.,54.,d));
-        float tuftMix=dot(variation,vec3(.9,1.7,.4))-.5;
-        land*=1.+.13*tuftMix+.13*grove+.21*grain+.13*sweep;
-        float road=abs(p.y-7.22);
-        float shoulder=road-.76+.055*m+.05*grain;
-        vec3 soil=vec3(.22,.184,.127)*(.95+.4*grain+.13*m);
-        land=mix(soil,land,smoothstep(.025,.38,shoulder));
-        float stripe=1.-smoothstep(.015,.015+px,road);
-        vec3 asphalt=vec3(.063,.078,.09)*(1.+.32*grain);
-        asphalt+=.41*stripe*step(.5,fract(p.x/.8+.25))*(1.-smoothstep(.05,.24,px));
-        land=mix(asphalt,land,smoothstep(.65,.76+min(.14,px),road));
-        float contact=texture2D(groundShade,p/144.+.5).r;
-        float penumbra=texture2D(groundShade,(p+sunDir.xz*.93)/144.+.5).r;
-        land*=1.-.33*penumbra;
-        land*=1.-.64*contact;
+        // Project the photographic foreground onto fixed world coordinates.
+        // Only the far perimeter converges to the sky ray. Walking does not
+        // translate the grass or move the road markings with the viewer.
+        float edge=smoothstep(24.,66.,d);
+        float height=mix(1.86,1.48,smoothstep(8.,35.,d));
+        vec3 field=backdrop(mix(vec3(p.x,-height,p.y),world-cameraPosition,edge));
+        vec3 turf=texture2D(albedo,p*.18).rgb;
+        vec3 mulch=texture2D(albedo,mat2(.055,.039,-.039,.055)*p).rgb;
+        float fleck=dot(turf,vec3(.23,.68,.09))-.19;
+        float grain=(hash(floor(p*37.))-.5)*(1.-smoothstep(.019,.09,px));
+        float sweep=gust(p)*smoothstep(0.,.8,windTime);
+        float detail=1.-smoothstep(12.,39.,d);
+        vec3 base=mix(vec3(.14,.18,.064),mulch*vec3(.73,1.,.55),ready);
+        float aerialView=smoothstep(2.,13.,cameraPosition.y);
+        float meadowMix=photoReady*(1.-.56*aerialView)*mix(.085,1.,smoothstep(12.,33.,d));
+        base=mix(base,turf*vec3(.63,.93,.42),.62*ready);
+        vec3 land=mix(base,field,meadowMix);
+        land*=mix(1.,.76+.39*light,detail);
+        land*=1.+detail*(.94*fleck*ready+.13*grain+.085*sweep);
+        float curve=smoothstep(${bendStart}.0,${bendStart+bendLength}.0,abs(p.x));
+        float road=abs(p.y-7.22+${bendDepth}.0*curve);
+        float aa=min(.08,.53*fwidth(road));
+        float shoulder=road-.72+.08*fleck;
+        vec3 soil=vec3(.15,.125,.09)*(.92+.5*grain+fleck);
+        land=mix(soil,land,smoothstep(.015,.24,shoulder));
+        vec3 asphalt=vec3(.063,.078,.09)*(1.+.38*grain+.47*fleck);
+        float paint=1.-smoothstep(.009,.016+aa,road);
+        float stripe=abs(fract((p.x+curve*2.8)/.8+.5)-.5);
+        asphalt+=.42*paint*(1.-smoothstep(.2,.27,stripe))*(1.-smoothstep(.045,.21,px));
+        land=mix(asphalt,land,smoothstep(.65-aa,.7+aa,road));
+        // The four channels store roots and three height bands. Project the
+        // crowns separately so taller groups cast longer shadows at dusk.
+        vec2 groundUv=p/144.+.5;
+        vec2 ray=sunDir.xz/(144.*max(.38,sunDir.y));
+        float contact=texture2D(groundShade,groundUv).r;
+        vec2 jitter=(mulch.rg-.2)*.0032;
+        float shadow=texture2D(groundShade,groundUv+ray*.72+jitter).g;
+        shadow=max(shadow,texture2D(groundShade,groundUv+ray*1.46+jitter).b);
+        shadow=max(shadow,texture2D(groundShade,groundUv+ray*2.23+jitter).a);
+        land*=1.-.58*contact;
+        land*=mix(vec3(1.),vec3(.32,.39,.51),shadow*(1.-.78*cloud));
         land=mix(land,vec3(.44,.54,.65),aerial(range)*(1.-.9*meadowMix));
         land=mix(land,field,photoReady*edge);
         gl_FragColor=vec4(land*grade,1.);
@@ -193,7 +204,7 @@ export function canopy(windTime) {
         float variant=floor(4.*fract(root.x*12.35+root.z*7.4));
         st=(clamp(uv,.006,.994)+vec2(mod(variant,2.),floor(variant*.5)))*.5;
         float light=.54+.63*tip+.22*dot(normalize(instanceMatrix[0].xyz),sunDir)*(uv.x-.5);
-        tint=(vec3(.49,.52,.56)+instanceColor)*light;
+        tint=(vec3(.47,.46,.5)+instanceColor)*light;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
       }`,
     fragmentShader:`
@@ -210,7 +221,7 @@ export function canopy(windTime) {
         float fringe=smoothstep(.48,.95,tip);
         vec3 color=texel.rgb*tint*mix(.46,1.,texel.a);
         color*=mix(vec3(.65,.73,.77),vec3(1.23,1.14,.91),fringe);
-        color=mix(color,vec3(dot(color,vec3(.21,.72,.07))),.24);
+        color=mix(color,vec3(dot(color,vec3(.21,.72,.07))),.48);
         gl_FragColor=vec4(grade*mix(color,vec3(.44,.54,.65),haze),1.);
         #include <colorspace_fragment>
       }`
@@ -220,16 +231,24 @@ export function canopy(windTime) {
 
 // Rasterize soft footprints once. Sampling in world XZ keeps them on the slope.
 function forestShade(root,size) {
-  const pixels=new Uint8Array(size*size)
+  const pixels=new Uint8Array(size*size*4)
   const scale=size/144
   function stamp(x,z,w,h) {
     const cx=x*scale+size/2,cy=z*scale+size/2
-    const radius=Math.max(1,(.48*w+.28*h)*scale)
+    const radius=Math.max(1,.54*w*scale)
     const radius2=radius*radius
     for (let j=Math.max(0,Math.floor(cy-radius));j<Math.min(size,cy+radius);j++) {
       for (let i=Math.max(0,Math.floor(cx-radius));i<Math.min(size,cx+radius);i++) {
-        const weight=1.-((i+.5-cx)**2+(j+.5-cy)**2)/radius2
-        if (weight>0) pixels[j*size+i]=Math.max(pixels[j*size+i],255*weight*weight)
+        const r2=((i+.5-cx)**2+(j+.5-cy)**2)/radius2
+        if (r2>=1) continue
+        const k=4*(j*size+i)
+        pixels[k]=Math.max(pixels[k],255*(1-r2)**5)
+        const leaves=.76+.18*Math.sin(2.82*i+.23*j)+.06*Math.cos(3.7*j)
+        for(let layer=1;layer<4;layer++){
+          const y=layer*.74/h
+          const density=1-r2*1.6-((y-.71)/.41)**2
+          if(density>0) pixels[k+layer]=Math.max(pixels[k+layer],255*leaves*Math.min(1,density*2.8))
+        }
       }
     }
   }
@@ -242,7 +261,7 @@ function forestShade(root,size) {
       stamp(m[12],m[14],Math.hypot(m[0],m[2]),m[5])
     }
   }
-  const map=new T.DataTexture(pixels,size,size,T.RedFormat)
+  const map=new T.DataTexture(pixels,size,size,T.RGBAFormat)
   map.minFilter=map.magFilter=T.LinearFilter
   map.needsUpdate=true
   return map

@@ -1,7 +1,7 @@
 import { meadow } from './meadow'
 import { siteLighting } from './siteLighting'
 import { approach } from './approach'
-import { valley, elevation, canopy } from './valley'
+import { valley, elevation, canopy, serviceZ } from './valley'
 import { contact, paving, grove, verge } from './habitat'
 import * as T from 'three'
 
@@ -19,13 +19,19 @@ export function landscape(terrain = true, economy = false) {
     return seed / 2147483647
   }
   function tree(x, z, h) {
-    add(trunks, 0x59463a, x, h * 0.25 - 0.11, z, 0.065, h * 0.5, 0.065)
+    add(trunks, 0x59463a, x, h * 0.25 + elevation(x,z)-.024, z, 0.065, h * 0.5, 0.065)
     const diameter = h*(.78+.31*random())
-    add(trees,0x96a386,x,-.118,z,diameter,h*1.38,diameter,random()*6)
+    add(trees,0x96a386,x,elevation(x,z)-.024,z,diameter,h*1.38,diameter,random()*6)
   }
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 12; i++) tree(side * (10.15 + random() * 2.41), i * 1.08 - 7 + .51 * random(), 1.24 + random() * 1.12)
-    for (let i = 0; i < 7; i++) tree(side * (4.4 + i * 0.91), -8.46 + random() * 0.35, 1.12 + random() * 0.63)
+  // Keep the pasture open. Cluster the taller stems by the two bends,
+  // leaving clear sightlines between the yard and the real foothills.
+  for (const side of [-1,1]) {
+    for (const [x,z,h] of [[11,-5,2.4],[13,-4,1.4],[10.8,-1.4,1.65],[12.7,2,2.78],
+      [14,2.6,1.42],[11,3.8,1.7],[15.7,3.3,2.52],[17.5,3.8,1.97],
+      [14.8,9.8,2.2],[16.1,10.3,1.76],[18.1,9.45,2.5],[17.7,11.65,1.55]]) {
+      tree(side*(x+random()*.76),z+random()*.63,h*(.88+.21*random()))
+    }
+    for (let i=0;i<7;i++) tree(side*(4.4+i*.91),-8.46+random()*.35,1.12+random()*.63)
   }
   if (economy) {
     // Drop the same alternating stems from geometry, fallback and ground shading.
@@ -35,7 +41,7 @@ export function landscape(terrain = true, economy = false) {
     }
   }
   shrubs(trees, add, random)
-  batch(root, blocks, new T.BoxGeometry(), paving())
+  batch(root, blocks, new T.BoxGeometry(), paving()).name='站外路面'
   batch(root,trunks,new T.CylinderGeometry(.65,1,1,6)).name='树干'
   const wind=root.userData.wind={value:0}
   const leaves = canopy(wind)
@@ -112,23 +118,21 @@ function roadside(blocks, add) {
 function woodland(root, random, leaves, economy) {
   const rows = []
   // Broken woodland edges and small clearings leave sightlines into the valley.
-  for (let i=0; i<102; i++) {
-    const angle=random()*Math.PI*2
-    const radius=14+random()**1.14*38
-    const maturity=.84+random()*.72
-    const spread=2.1+random()*3.7
-    for (let j=0; j<14; j++) {
-      const offset=random()*6.28, distance=spread*Math.sqrt(random())
-      const x=Math.cos(angle)*radius+Math.cos(offset)*distance
-      const z=Math.sin(angle)*radius+Math.sin(offset)*distance*.7
-      const range=Math.hypot(x,z)
-      if (range<12.9 || Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
-      if (z>9 && Math.abs(x+3)<6+.26*z && z<29+6*Math.sin(.42*x)) continue
-      const h=maturity*(1.35+random()*1.53)*(1-.32*distance/spread)
-      const width=h*(.92+random()*.61)
-      const color=[0x606537,0x526033,0x415644,0x74704b][j%4]
-      if (economy && j%2) continue
-      rows.push({x,z,h,y:elevation(x,z)-h*.055,w:width,d:width,color,turn:offset})
+  const pockets=[
+    [-23,4,5],[-28,1,7],[-24,-5,6],[23,4,4],[28,1,6],[24,-5,5],
+    [-16,-16,6],[12,-21,6],[-27,-28,9],[24,-31,8],
+    [-25,12,3],[29,12,5],[-35,17,4],[37,14,4]
+  ]
+  for(const [cx,cz,radius] of pockets) {
+    for(let j=0;j<radius*3;j++) {
+      const angle=random()*Math.PI*2,distance=radius*Math.sqrt(random())
+      const x=cx+Math.cos(angle)*distance,z=cz+Math.sin(angle)*distance*.65
+      if (Math.abs(z-serviceZ(x))<1.18 || (z<0 && Math.abs(x+1)<4)) continue
+      const h=(1.32+random()*2.65)*(1-.47*distance/radius)
+      const width=h*(.88+random()*.64)
+      const color=[0x855c31,0x605033,0x465042,0x74704b][j%4]
+      if(economy && j%2) continue
+      rows.push({x,z,h,y:elevation(x,z)-h*.05,w:width,d:width,color,turn:angle})
     }
   }
   const forest=batch(root,rows,grove(economy ? 2 : 3),leaves)

@@ -40,6 +40,7 @@ export function outdoor(view) {
   function tile(url, uniforms, field='albedo') {
     surfaceImage(view,url).then(texture => {
       texture.wrapS = texture.wrapT = T.RepeatWrapping
+      if (view.ratio>=1 && field==='albedo') texture.anisotropy=4
       if (field === 'albedo' || field === 'plate') texture.colorSpace = T.SRGBColorSpace
       attach(texture,uniforms,field)
     }).catch(()=>{ /* Procedural fallback remains active. */ })
@@ -52,13 +53,13 @@ export function outdoor(view) {
   loadPaving(view,tile,loadSteel(view,attach),garden)
   const sky=garden.getObjectByName('自然天光').material.uniforms
   function loadPanorama(width) {
-    new T.TextureLoader().load(base+'alps_field_'+width+'.webp', texture => {
+    new T.TextureLoader().load(base+'pasture_'+width+'.webp', texture => {
       texture.colorSpace=T.SRGBColorSpace
       texture.wrapS=T.RepeatWrapping
       attach(texture,sky,'panorama')
     },undefined,()=>{ if (width>2048 && !view.stopped) loadPanorama(2048) })
   }
-  loadPanorama(view.ratio<1 || view.renderer.capabilities.maxTextureSize<4096 ? 2048 : 4096)
+  loadPanorama(view.ratio<1 || view.renderer.capabilities.maxTextureSize<6144 ? 2048 : 6144)
 }
 
 function loadPaving(view,tile,pending,garden) {
@@ -70,7 +71,11 @@ function loadPaving(view,tile,pending,garden) {
     if (!groups.has(name)) groups.set(name,new Set())
     groups.get(name).add(data.surface)
   })
-  for (const [name,set] of groups) tile(name+'_diff_1k.jpg',[...set])
+  for (const [name,set] of groups) {
+    const destinations=[...set]
+    if (name==='asphalt_02') destinations.push(garden.getObjectByName('站外路面').material.userData.road)
+    tile(name+'_diff_1k.jpg',destinations)
+  }
   if (view.ratio >= 1) for (const [name,set] of groups) {
     pending.push([name+'_nor_gl_1k.jpg',[...set],'reliefMap'],[name+'_arm_1k.jpg',[...set],'packedMap'])
   }
