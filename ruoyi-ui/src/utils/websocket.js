@@ -22,7 +22,7 @@ class WebSocketClient {
     this.ws = new WebSocket(url)
     this.ws.onopen = () => {
       this.reconnectCount = 0
-      if (!window.location.pathname.endsWith('/operations')) Message.success('WebSocket 已连接')
+      if (!/\/(operations|login|intro)\/?$/.test(window.location.pathname)) Message.success('WebSocket 已连接')
       this.dispatch({ type: 'socket_ready' })
     }
     this.ws.onmessage = event => {

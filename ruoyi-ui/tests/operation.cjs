@@ -158,6 +158,12 @@ test('三维地图转动、俯仰和复位后标记仍对齐抬升的省份', { 
   motion.reset()
   check()
   assert.ok(Math.hypot(marker[0] - initial[0], marker[1] - initial[1]) < 1e-6)
+  group.children[index].userData.altitude = 12
+  motion.rotate(.14, -.08)
+  tick(performance.now())
+  motion.approach(national[index].point)
+  tick(performance.now())
+  assert.ok(Math.hypot(marker[0] - 380, marker[1] - 325) < 1e-6, '镜头以地形上的抬升标记为中心')
 })
 
 test('三维地图缓存的取景轮廓与全国完整边界在各方向的极值一致', { skip: !registerHooks }, (t) => {

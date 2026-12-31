@@ -821,7 +821,7 @@ export default {
   }
 }
 
-.board-link { margin: 0 12px 0 auto; color: #a04413; font-size: 14px; font-weight: 600; }
+.board-link { margin: 0 12px 0 auto; color: #0b5dac; font-size: 14px; font-weight: 600; }
 .dashboard-header {
   display: flex;
   justify-content: space-between;
@@ -959,7 +959,7 @@ export default {
       
       .el-input__prefix {
         .el-input__icon {
-          color: #e98235;
+          color: #176ac9;
         }
       }
     }

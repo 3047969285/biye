@@ -27,7 +27,7 @@
 
       <el-dropdown class="avatar-container" trigger="hover">
         <div class="avatar-wrapper">
-          <img :src="avatar" class="user-avatar">
+          <img :src="avatar" class="user-avatar" alt="" @error="fallbackAvatar">
           <span class="user-nickname"> {{ nickName }} </span>
         </div>
         <el-dropdown-menu slot="dropdown">
@@ -48,6 +48,7 @@
 
 <script>
 import { mapGetters } from 'vuex'
+import defaultAvatar from '@/assets/images/profile.jpg'
 import Breadcrumb from '@/components/Breadcrumb'
 import TopNav from '@/components/TopNav'
 import Hamburger from '@/components/Hamburger'
@@ -92,6 +93,9 @@ export default {
     }
   },
   methods: {
+    fallbackAvatar({ target }) {
+      if (target.getAttribute('src') !== defaultAvatar) target.src = defaultAvatar
+    },
     toggleSideBar() {
       this.$store.dispatch('app/toggleSideBar')
     },

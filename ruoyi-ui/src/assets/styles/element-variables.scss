@@ -3,8 +3,8 @@
 * So I modified the default color and you can modify it to your liking.
 **/
 
-/* theme color - 暖白能源主题 */
-$--color-primary: #E98235;
+/* theme color - 电网运维 */
+$--color-primary: #1262C7;
 $--color-success: #37866A;
 $--color-warning: #D49A3F;
 $--color-danger: #CF5C50;
@@ -14,10 +14,10 @@ $--button-font-weight: 400;
 
 // $--color-text-regular: #1f2d3d;
 
-$--border-color-light: #e8e3db;
-$--border-color-lighter: #f0ede7;
+$--border-color-light: #dae5f2;
+$--border-color-lighter: #e7f0fc;
 
-$--table-border: 1px solid #e8e3db;
+$--table-border: 1px solid #dae5f2;
 
 /* icon font path, required */
 $--font-path: '~element-ui/lib/theme-chalk/fonts';

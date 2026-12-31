@@ -155,13 +155,13 @@ export default {
   min-height: 100vh;
   height: 100%;
   padding: 24px;
-  background: #f6f4ef;
+  background: #eff5fc;
   background-attachment: fixed;
 }
 .title {
   margin: 0px auto 30px auto;
   text-align: center;
-  color: #20252b;
+  color: #0c1b35;
   font-size: 24px;
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -184,8 +184,8 @@ export default {
       color: #292f33;
       
       &:focus {
-        border-color: #e98235;
-        box-shadow: 0 0 0 2px rgba(233, 130, 53, 0.1);
+        border-color: #1262c7;
+        box-shadow: 0 0 0 2px rgba(39, 130, 245, 0.1);
       }
     }
   }

@@ -11,14 +11,14 @@
 @import './dropdown-fix.scss';
 
 :root {
-  --primary-bg: #f6f4ef;
+  --primary-bg: #eff5fc;
   --secondary-bg: #ffffff;
-  --border-color: #e8e3db;
-  --accent-color: #e98235;
-  --text-primary: #20252b;
+  --border-color: #dae5f2;
+  --accent-color: #1262c7;
+  --text-primary: #0c1b35;
   --text-secondary: #666d73;
   --text-disabled: #969da2;
-  --hover-bg: rgba(233, 130, 53, 0.1);
+  --hover-bg: rgba(39, 130, 245, 0.1);
   --shadow: 0 8px 26px rgba(35, 31, 26, 0.06);
   --motion-fast: 180ms;
   --motion-normal: 280ms;
@@ -264,9 +264,9 @@ body::before {
   z-index: -2;
   pointer-events: none;
   background:
-    radial-gradient(1000px 600px at 92% -12%, rgba(233, 130, 53, 0.07), transparent 62%),
+    radial-gradient(1000px 600px at 92% -12%, rgba(39, 130, 245, 0.07), transparent 62%),
     radial-gradient(780px 520px at -18% 18%, rgba(209, 177, 136, 0.12), transparent 60%),
-    linear-gradient(160deg, #faf9f6 0%, #f6f4ef 56%, #f4f1eb 100%);
+    linear-gradient(160deg, #faf9f6 0%, #eff5fc 56%, #f4f1eb 100%);
 }
 
 #app::after {

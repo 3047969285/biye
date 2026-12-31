@@ -1,21 +1,21 @@
 /*
- * Shared visual layer inspired by the warm editorial direction of Awwwards' energy sites.
+ * Shared visual layer inspired by the grid atlas, with pale work surfaces for dense tables.
  * Business layout, routes and component behavior remain owned by the existing Vue screens.
  */
 :root {
-  --primary-bg: #f6f4ef;
+  --primary-bg: #eff5fc;
   --secondary-bg: #ffffff;
-  --border-color: #e8e3db;
-  --accent-color: #e98235;
-  --text-primary: #20252b;
+  --border-color: #dae5f2;
+  --accent-color: #1262c7;
+  --text-primary: #0c1b35;
   --text-secondary: #666d73;
   --text-disabled: #969da2;
-  --hover-bg: rgba(233, 130, 53, 0.1);
+  --hover-bg: rgba(39, 130, 245, 0.1);
   --shadow: 0 8px 26px rgba(35, 31, 26, 0.06);
   --radius: 10px;
   --surface-1: #ffffff;
-  --text-1: #20252b;
-  --border-1: #e8e3db;
+  --text-1: #0c1b35;
+  --border-1: #dae5f2;
   --shadow-1: 0 12px 38px rgba(35, 31, 26, 0.08);
 }
 
@@ -29,9 +29,9 @@ body,
 
 body::before {
   background:
-    radial-gradient(900px 560px at 96% -10%, rgba(233, 130, 53, 0.08), transparent 62%),
-    radial-gradient(780px 520px at -18% 18%, rgba(209, 177, 136, 0.12), transparent 60%),
-    linear-gradient(160deg, #faf9f6 0%, #f6f4ef 56%, #f4f1eb 100%);
+    radial-gradient(900px 560px at 96% -10%, rgba(39, 130, 245, 0.08), transparent 62%),
+    radial-gradient(780px 520px at -18% 18%, rgba(120, 196, 251, 0.12), transparent 60%),
+    linear-gradient(160deg, #f9fbff 0%, #eff5fc 56%, #eef5fc 100%);
 }
 
 #app::after {
@@ -53,14 +53,14 @@ body::before {
 }
 
 .sidebar-container {
-  background: #fff !important;
-  border-right: 1px solid #eee9e2;
+  background: #071328 !important;
+  border-right: 1px solid #dfebf8;
   box-shadow: 1px 0 0 rgba(32, 37, 43, 0.025) !important;
 }
 
 .sidebar-container .scrollbar-wrapper,
 .sidebar-container .el-menu {
-  background: #fff !important;
+  background: #071328 !important;
 }
 
 .sidebar-container .el-menu-item,
@@ -69,7 +69,7 @@ body::before {
   margin: 2px 10px;
   width: calc(100% - 20px);
   border-radius: 7px;
-  color: #676d72 !important;
+  color: #b0c5e1 !important;
   transition: color 180ms ease, background-color 180ms ease;
 }
 
@@ -77,13 +77,13 @@ body::before {
 .sidebar-container .el-submenu__title:hover,
 .sidebar-container .nest-menu .el-submenu > .el-submenu__title,
 .sidebar-container .el-submenu .el-menu-item {
-  background: #faf7f2 !important;
-  color: #292e32 !important;
+  background: #102341 !important;
+  color: #edf7ff !important;
 }
 
 .sidebar-container .el-menu-item.is-active {
-  background: #fbf1e7 !important;
-  color: #b8611d !important;
+  background: #154269 !important;
+  color: #b3f6ff !important;
   font-weight: 600;
 }
 
@@ -94,24 +94,24 @@ body::before {
   left: -10px;
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: #e98235;
+  background: #86ebff;
   content: '';
 }
 
 .sidebar-container .svg-icon,
 .sidebar-container .sub-el-icon {
-  color: #8b8e8f !important;
+  color: #8ba8cc !important;
 }
 
 .sidebar-container .el-menu-item.is-active .svg-icon,
 .sidebar-container .el-menu-item:hover .svg-icon {
-  color: #e98235 !important;
+  color: #86ebff !important;
 }
 
 .navbar {
   height: 60px !important;
   background: rgba(255, 255, 255, 0.94) !important;
-  border-bottom: 1px solid #eee9e2 !important;
+  border-bottom: 1px solid #dfebf8 !important;
   box-shadow: 0 1px 0 rgba(32, 37, 43, 0.025) !important;
   backdrop-filter: blur(12px);
 }
@@ -119,7 +119,7 @@ body::before {
 .navbar .hamburger-container:hover,
 .navbar .navbar-tool-slot.is-clickable:hover,
 .navbar .avatar-container:hover {
-  background: #fbf1e7 !important;
+  background: #dfedff !important;
 }
 
 .navbar .navbar-tool-slot,
@@ -130,8 +130,8 @@ body::before {
 }
 
 .navbar .avatar-container .user-avatar {
-  border-color: #e8e3db !important;
-  box-shadow: 0 0 0 3px rgba(233, 130, 53, 0.07) !important;
+  border-color: #dae5f2 !important;
+  box-shadow: 0 0 0 3px rgba(39, 130, 245, 0.07) !important;
 }
 
 .breadcrumb-container,
@@ -142,7 +142,7 @@ body::before {
 
 .tags-view-container {
   background: #f8f6f2 !important;
-  border-bottom: 1px solid #e8e3db !important;
+  border-bottom: 1px solid #dae5f2 !important;
   box-shadow: none !important;
 }
 
@@ -154,17 +154,17 @@ body::before {
 }
 
 .tags-view-container .tags-view-item.active {
-  border-color: #ead6c3 !important;
-  color: #b8611d !important;
+  border-color: #b6d9ff !important;
+  color: #115eaa !important;
   background: #fff !important;
 }
 
 .tags-view-container .tags-view-item:hover {
-  color: #b8611d !important;
+  color: #115eaa !important;
 }
 
 .tags-view-container .contextmenu {
-  border: 1px solid #e8e3db !important;
+  border: 1px solid #dae5f2 !important;
   border-radius: 7px !important;
   background: #fff !important;
   color: #343a3e !important;
@@ -177,7 +177,7 @@ body::before {
 }
 
 .app-wrapper .copyright {
-  border-top: 1px solid #e8e3db !important;
+  border-top: 1px solid #dae5f2 !important;
   background: rgba(255, 255, 255, 0.94) !important;
   color: #777e82 !important;
   box-shadow: 0 -3px 14px rgba(35, 31, 26, 0.035);
@@ -186,7 +186,7 @@ body::before {
 .app-container,
 .dashboard-container,
 .components-container {
-  color: #20252b;
+  color: #0c1b35;
 }
 
 .app-container h1,
@@ -195,7 +195,7 @@ body::before {
 .dashboard-title,
 .card-title,
 .card-header-title {
-  color: #20252b;
+  color: #0c1b35;
   letter-spacing: -0.025em;
 }
 
@@ -205,19 +205,19 @@ body::before {
 .tree-border,
 .popup-main,
 .crontab-main {
-  border: 1px solid #e9e4dc !important;
+  border: 1px solid #d6e3f4 !important;
   border-radius: 9px !important;
   background: #fff !important;
-  color: #20252b !important;
+  color: #0c1b35 !important;
   box-shadow: 0 7px 22px rgba(35, 31, 26, 0.045) !important;
 }
 
 .el-card__header,
 .el-dialog__header {
-  border-bottom: 1px solid #eee9e2 !important;
+  border-bottom: 1px solid #dfebf8 !important;
   border-radius: 9px 9px 0 0;
   background: #fff !important;
-  color: #20252b !important;
+  color: #0c1b35 !important;
 }
 
 .el-card__body,
@@ -232,7 +232,7 @@ body::before {
 }
 
 .el-dialog__title {
-  color: #20252b !important;
+  color: #0c1b35 !important;
   font-weight: 650;
 }
 
@@ -257,8 +257,8 @@ body::before {
 .el-button--primary,
 .el-button--primary:hover,
 .el-button--primary:focus {
-  border-color: #e98235 !important;
-  background: #e98235 !important;
+  border-color: #1262c7 !important;
+  background: #1262c7 !important;
   color: #fff !important;
 }
 
@@ -292,7 +292,7 @@ body::before {
 .el-date-picker,
 .el-picker-panel,
 .el-time-panel {
-  border-color: #e3ddd4 !important;
+  border-color: #dae5f2 !important;
   border-radius: 6px !important;
   background: #fff !important;
   color: #252b2f !important;
@@ -307,8 +307,8 @@ body::before {
 .el-input__inner:focus,
 .el-textarea__inner:focus,
 .el-input.is-active .el-input__inner {
-  border-color: #e98235 !important;
-  box-shadow: 0 0 0 2px rgba(233, 130, 53, 0.11) !important;
+  border-color: #1262c7 !important;
+  box-shadow: 0 0 0 2px rgba(39, 130, 245, 0.11) !important;
 }
 
 .el-input__inner::placeholder,
@@ -318,7 +318,7 @@ body::before {
 
 .el-input.is-disabled .el-input__inner,
 .el-textarea.is-disabled .el-textarea__inner {
-  background: #f6f4ef !important;
+  background: #eff5fc !important;
   color: #969da2 !important;
 }
 
@@ -342,8 +342,8 @@ body::before {
 }
 
 .el-select-dropdown__item.selected {
-  background: #fbf1e7 !important;
-  color: #b8611d !important;
+  background: #dfedff !important;
+  color: #115eaa !important;
 }
 
 .el-table,
@@ -353,7 +353,7 @@ body::before {
 .el-table .el-table__body-wrapper,
 .el-table .el-table__header-wrapper,
 .el-table .el-table__empty-block {
-  border-color: #eee9e2 !important;
+  border-color: #dfebf8 !important;
   background: #fff !important;
   color: #353b3f !important;
 }
@@ -381,7 +381,7 @@ body::before {
 .el-table::before,
 .el-table--border::after,
 .el-table--group::after {
-  background: #e8e3db !important;
+  background: #dae5f2 !important;
 }
 
 .el-table .cell {
@@ -404,13 +404,13 @@ body::before {
 
 .el-pagination .el-pager li.active,
 .el-pagination.is-background .el-pager li:not(.disabled).active {
-  background: #e98235 !important;
+  background: #1262c7 !important;
   color: #fff !important;
 }
 
 .el-pagination .el-pager li:hover,
 .el-pagination button:hover {
-  color: #b8611d !important;
+  color: #115eaa !important;
 }
 
 .el-tag {
@@ -445,7 +445,7 @@ body::before {
 .el-tabs--border-card,
 .el-tabs--border-card > .el-tabs__header,
 .el-tabs--border-card > .el-tabs__content {
-  border-color: #e8e3db !important;
+  border-color: #dae5f2 !important;
   background: #fff !important;
 }
 
@@ -458,16 +458,16 @@ body::before {
 }
 
 .el-tabs--border-card > .el-tabs__header .el-tabs__item.is-active {
-  border-right-color: #e8e3db !important;
-  border-left-color: #e8e3db !important;
-  color: #b8611d !important;
+  border-right-color: #dae5f2 !important;
+  border-left-color: #dae5f2 !important;
+  color: #115eaa !important;
   background: #fff !important;
 }
 
 .el-collapse,
 .el-collapse-item__header,
 .el-collapse-item__wrap {
-  border-color: #e8e3db !important;
+  border-color: #dae5f2 !important;
   background: #fff !important;
   color: #30363a !important;
 }
@@ -501,13 +501,13 @@ body::before {
 }
 
 .el-loading-spinner .path {
-  stroke: #e98235 !important;
+  stroke: #1262c7 !important;
 }
 
 .el-message,
 .el-notification,
 .el-message-box {
-  border-color: #e8e3db !important;
+  border-color: #dae5f2 !important;
   border-radius: 9px !important;
   background: #fff !important;
   color: #30363a !important;
@@ -540,7 +540,7 @@ body::before {
 
 .vue-treeselect__control,
 .vue-treeselect__menu {
-  border-color: #e3ddd4 !important;
+  border-color: #dae5f2 !important;
   border-radius: 6px !important;
   background: #fff !important;
   color: #343a3e !important;
@@ -555,13 +555,13 @@ body::before {
 .popup-title,
 .popup-result .title,
 .pagination-container {
-  border-color: #e8e3db !important;
+  border-color: #dae5f2 !important;
   background: #fff !important;
   color: #30363a !important;
 }
 
 .popup-result {
-  border-color: #e8e3db !important;
+  border-color: #dae5f2 !important;
   background: #fff !important;
 }
 
@@ -571,17 +571,30 @@ body::before {
 }
 
 .dashboard-container::before {
-  background: radial-gradient(circle, rgba(233, 130, 53, 0.1), transparent 72%) !important;
+  background: radial-gradient(circle, rgba(39, 130, 245, 0.1), transparent 72%) !important;
   filter: none !important;
 }
 
 .dashboard-container .dashboard-header {
   margin-bottom: 20px !important;
+  padding: clamp(20px,2.3vw,40px);
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 85% 5%,#164778,transparent 65%),#071328;
+  flex-wrap:wrap;
+  gap:12px;
+}
+.dashboard-container .dashboard-header .overview-meta {color:#adcae8}
+.dashboard-container .dashboard-header .board-link {color:#a3edff}
+.dashboard-container .dashboard-header .el-button.el-button--primary {
+  background:#b5f6ff!important;color:#071328!important;border:0!important;border-radius:32px!important;
+}
+.dashboard-container .device-type-collapse .el-collapse-item {
+  box-shadow:none!important;
 }
 
 .dashboard-container .dashboard-title {
-  color: #20252b !important;
-  font-size: clamp(21px, 2vw, 28px) !important;
+  color: #eefaff !important;
+  font-size: clamp(26px, 2.6vw, 44px) !important;
   font-weight: 700 !important;
   letter-spacing: -0.04em !important;
   text-transform: none !important;
@@ -592,7 +605,7 @@ body::before {
 .dashboard-container .device-info-card,
 .dashboard-container .device-data-card,
 .dashboard-container .device-list-card {
-  border: 1px solid #e9e4dc !important;
+  border: 1px solid #d6e3f4 !important;
   border-radius: 9px !important;
   background: #fff !important;
   box-shadow: 0 7px 22px rgba(35, 31, 26, 0.045) !important;
@@ -600,7 +613,7 @@ body::before {
 }
 
 .dashboard-container .stat-card {
-  border-left: 3px solid #e98235 !important;
+  border-left: 3px solid #1262c7 !important;
 }
 
 .dashboard-container .stat-card--normal {
@@ -620,7 +633,7 @@ body::before {
 }
 
 .dashboard-container .stat-card .stat-value {
-  color: #20252b !important;
+  color: #0c1b35 !important;
   font-size: 26px !important;
   font-weight: 700 !important;
 }
@@ -635,11 +648,11 @@ body::before {
 .dashboard-container .card-title,
 .dashboard-container .card-header-title,
 .dashboard-container .device-card .device-name {
-  color: #20252b !important;
+  color: #0c1b35 !important;
 }
 
 .dashboard-container .device-card {
-  border-left: 3px solid #e98235 !important;
+  border-left: 3px solid #1262c7 !important;
 }
 
 .dashboard-container .device-card.status-normal {
@@ -659,8 +672,8 @@ body::before {
 }
 
 .dashboard-container .device-card:hover {
-  border-color: #e6c4a4 !important;
-  background: #fffdfb !important;
+  border-color: #9accff !important;
+  background: #f4faff !important;
   box-shadow: 0 12px 28px rgba(35, 31, 26, 0.08) !important;
 }
 
@@ -668,13 +681,13 @@ body::before {
 .dashboard-container .device-info-row--foot,
 .dashboard-container .device-card-footer,
 .dashboard-container .pagination-container {
-  border-color: #eee9e2 !important;
+  border-color: #dfebf8 !important;
 }
 
 .dashboard-container .device-list-card .el-card__header,
 .dashboard-container .device-info-card .el-card__header,
 .dashboard-container .device-data-card .el-card__header {
-  border-color: #eee9e2 !important;
+  border-color: #dfebf8 !important;
   background: #fff !important;
 }
 
@@ -686,20 +699,20 @@ body::before {
 .dashboard-container .device-type-collapse .el-collapse-item__wrap,
 .dashboard-container .tab-pane-inner,
 .dashboard-container .empty-data-tip {
-  border-color: #e8e3db !important;
+  border-color: #dae5f2 !important;
   background: #fff !important;
   color: #30363a !important;
 }
 
 .dashboard-container .device-info-card .info-item {
-  border-color: #eee9e2 !important;
+  border-color: #dfebf8 !important;
   border-radius: 6px !important;
-  background: #faf8f4 !important;
+  background: #f4f8fd !important;
 }
 
 .dashboard-container .device-search-input .el-input__inner,
 .dashboard-container .pagination-container .el-select .el-input__inner {
-  border-color: #e3ddd4 !important;
+  border-color: #dae5f2 !important;
   background: #fff !important;
   color: #252b2f !important;
 }
@@ -713,7 +726,7 @@ body::before {
 .device-detail-dialog .el-card__body,
 .device-detail-dialog .el-tabs--border-card,
 .device-detail-dialog .el-tabs__content {
-  border-color: #e8e3db !important;
+  border-color: #dae5f2 !important;
   background: #fff !important;
   color: #30363a !important;
 }
@@ -723,7 +736,7 @@ body::before {
 .device-detail-dialog .el-table td,
 .device-detail-dialog .el-table tr,
 .device-detail-dialog .el-table .el-table__body-wrapper {
-  border-color: #eee9e2 !important;
+  border-color: #dfebf8 !important;
   background: #fff !important;
   color: #353b3f !important;
 }
@@ -742,9 +755,9 @@ body::before {
 }
 
 .power-forecast-page .metric-box {
-  border: 1px solid #eee9e2;
+  border: 1px solid #dfebf8;
   border-radius: 7px;
-  background: #faf8f4;
+  background: #f4f8fd;
 }
 
 .power-forecast-page .metric-label {
@@ -752,11 +765,11 @@ body::before {
 }
 
 .power-forecast-page .metric-value {
-  color: #b8611d !important;
+  color: #115eaa !important;
 }
 
 .power-forecast-page .chart-container {
-  border: 1px solid #eee9e2;
+  border: 1px solid #dfebf8;
   border-radius: 8px;
   background: #fff !important;
 }
@@ -764,7 +777,7 @@ body::before {
 .chart-wrapper,
 .dashboard-editor-container .chart-wrapper,
 .dashboard-editor-container > .el-row {
-  border-color: #e8e3db !important;
+  border-color: #dae5f2 !important;
   border-radius: 9px;
   background: #fff !important;
   box-shadow: 0 7px 22px rgba(35, 31, 26, 0.045);

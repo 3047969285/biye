@@ -1,6 +1,7 @@
 <template>
   <div class="intro-page">
     <div class="intro-atmosphere" aria-hidden="true">
+      <AtlasDust />
       <div class="ambient-grid" />
       <div class="halo halo-outer" />
       <div class="halo halo-inner" />
@@ -49,12 +50,13 @@
           :class="{ active: index === activeIndex, complete: index < activeIndex }"
         />
       </div>
-      <span class="footer-label">让每一度电，都有迹可循</span>
+
     </footer>
   </div>
 </template>
 
 <script>
+import AtlasDust from '@/gridAtlas/AtlasDust'
 const characterOrigins = [
   { x: '-5.5rem', y: '-3.8rem', rotation: '-16deg' },
   { x: '4.8rem', y: '-4.6rem', rotation: '13deg' },
@@ -64,6 +66,7 @@ const characterOrigins = [
 
 export default {
   name: 'IntroPage',
+  components: { AtlasDust },
   data() {
     return {
       activeIndex: 0,
@@ -123,10 +126,10 @@ export default {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  color: #272b2d;
+  color: #edf6ff;
   background:
-    radial-gradient(ellipse at 50% 43%, rgba(233, 130, 53, 0.1), transparent 43%),
-    linear-gradient(145deg, #faf9f6 0%, #f5f2ec 58%, #f7f5f0 100%);
+    radial-gradient(ellipse at 50% 43%, rgba(70, 181, 255, 0.1), transparent 43%),
+    linear-gradient(145deg, #040918 0%, #0a244f 58%, #040918 100%);
 }
 
 .intro-atmosphere {
@@ -152,7 +155,7 @@ export default {
   position: absolute;
   left: 50%;
   top: 46%;
-  border: 1px solid rgba(196, 146, 105, 0.19);
+  border: 1px solid rgba(100, 195, 255, 0.19);
   border-radius: 50%;
   transform: translate(-50%, -50%);
 }
@@ -165,7 +168,7 @@ export default {
 .halo-inner {
   width: min(54vw, 640px);
   aspect-ratio: 1;
-  border-color: rgba(196, 146, 105, 0.13);
+  border-color: rgba(100, 195, 255, 0.13);
 }
 
 .light-orbit {
@@ -174,7 +177,7 @@ export default {
   top: 46%;
   width: min(84vw, 1040px);
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(233, 130, 53, 0.38), transparent);
+  background: linear-gradient(90deg, transparent, rgba(70, 181, 255, 0.38), transparent);
   transform: translate(-50%, -50%) rotate(-18deg);
   animation: orbit-breathe 6s ease-in-out infinite;
 }
@@ -198,14 +201,14 @@ export default {
   display: inline-flex;
   align-items: center;
   gap: 13px;
-  color: rgba(39, 43, 45, 0.72);
+  color: rgba(224, 241, 255, 0.72);
   font-size: 12px;
   letter-spacing: 0.12em;
 }
 
 .intro-brand b {
   padding: 0 5px;
-  color: rgba(233, 130, 53, 0.68);
+  color: rgba(70, 181, 255, 0.68);
   font-weight: 400;
 }
 
@@ -220,7 +223,7 @@ export default {
   display: block;
   width: 2px;
   height: 9px;
-  background: #e98235;
+  background: #89ebff;
   transform: skew(-24deg);
 }
 
@@ -240,7 +243,7 @@ export default {
   gap: 12px;
   padding: 9px 0 9px 12px;
   border: 0;
-  color: rgba(39, 43, 45, 0.58);
+  color: rgba(224, 241, 255, 0.58);
   background: transparent;
   font: inherit;
   font-size: 12px;
@@ -251,16 +254,16 @@ export default {
 
 .skip-button:hover,
 .skip-button:focus-visible {
-  color: #bd641e;
+  color: #b5f6ff;
 }
 
 .skip-button:focus-visible {
-  outline: 1px solid rgba(233, 130, 53, 0.6);
+  outline: 1px solid rgba(70, 181, 255, 0.6);
   outline-offset: 5px;
 }
 
 .skip-button span {
-  color: #e98235;
+  color: #89ebff;
   font-size: 16px;
 }
 
@@ -281,7 +284,7 @@ export default {
 
 .word-kicker {
   margin: 0 0 clamp(20px, 4vh, 38px);
-  color: rgba(160, 112, 72, 0.82);
+  color: rgba(161, 232, 255, 0.82);
   font-size: 11px;
   letter-spacing: 0.3em;
 }
@@ -292,8 +295,8 @@ export default {
   gap: clamp(8px, 2.1vw, 28px);
   margin: 0;
   padding: 0 0 0 0.12em;
-  color: #262a2d;
-  font-family: 'STSong', 'Songti SC', 'Noto Serif SC', 'Microsoft YaHei', serif;
+  color: #fff;
+  font-family:inherit;
   font-size: clamp(58px, 13vw, 156px);
   font-weight: 700;
   line-height: 1.12;
@@ -307,7 +310,7 @@ export default {
   min-width: 1em;
   opacity: 0;
   color: transparent;
-  background: linear-gradient(150deg, #282d30 4%, #5d6466 52%, #df7f35 100%);
+  background: linear-gradient(150deg, #fff 4%, #c7e7ff 52%, #83dfff 100%);
   background-clip: text;
   -webkit-background-clip: text;
   filter: blur(12px);
@@ -321,7 +324,7 @@ export default {
   inset: 0;
   color: transparent;
   content: attr(data-character);
-  -webkit-text-stroke: 1px rgba(191, 113, 52, 0.5);
+  -webkit-text-stroke: 1px rgba(76, 181, 255, 0.5);
   clip-path: inset(0 100% 0 0);
   animation: outline-assemble 720ms ease-out var(--outline-delay) both;
 }
@@ -340,14 +343,14 @@ export default {
   left: 50%;
   width: 34%;
   height: 1px;
-  background: #e98235;
-  box-shadow: 0 0 12px rgba(233, 130, 53, 0.35);
+  background: #89ebff;
+  box-shadow: 0 0 12px rgba(70, 181, 255, 0.35);
   transform: translateX(-50%);
 }
 
 .word-subtitle {
   margin: 0;
-  color: rgba(69, 75, 77, 0.67);
+  color: rgba(230, 244, 255, 0.67);
   font-size: clamp(12px, 1.2vw, 15px);
   letter-spacing: 0.2em;
 }
@@ -361,19 +364,19 @@ export default {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: rgba(67, 73, 75, 0.48);
+  color: rgba(217, 237, 255, 0.48);
   font-size: 11px;
   letter-spacing: 0.12em;
 }
 
 .count-current {
-  color: #c66d28;
+  color: #96ebff;
 }
 
 .count-divider {
   width: 22px;
   height: 1px;
-  background: rgba(161, 119, 82, 0.35);
+  background: rgba(145, 202, 255, 0.35);
 }
 
 .sequence-progress {
@@ -388,22 +391,22 @@ export default {
   display: block;
   width: 24px;
   height: 2px;
-  background: rgba(161, 119, 82, 0.17);
+  background: rgba(145, 202, 255, 0.17);
   transition: background-color 240ms ease, width 240ms ease;
 }
 
 .sequence-progress i.active {
   width: 38px;
-  background: #e98235;
-  box-shadow: 0 0 10px rgba(233, 130, 53, 0.28);
+  background: #89ebff;
+  box-shadow: 0 0 10px rgba(70, 181, 255, 0.28);
 }
 
 .sequence-progress i.complete {
-  background: rgba(233, 130, 53, 0.52);
+  background: rgba(70, 181, 255, 0.52);
 }
 
 .footer-label {
-  color: rgba(67, 73, 75, 0.42);
+  color: rgba(217, 237, 255, 0.42);
   font-size: 10px;
   letter-spacing: 0.14em;
 }

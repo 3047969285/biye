@@ -2,6 +2,7 @@
   <div class="atlas">
     <Earth v-if="intro" @approach="$refs.geography && $refs.geography.reveal()" @finish="intro = false" />
     <div class="sky" aria-hidden="true">
+      <AtlasDust />
       <svg v-if="!expanded" class="isobars" viewBox="0 0 1600 900" preserveAspectRatio="none">
         <defs>
           <linearGradient id="atlas-ridge">
@@ -317,13 +318,14 @@ import { circuitOf } from './network'
 import { depart, bridge } from './flight'
 import { locate } from './links'
 import GridMap from './GridMap'
+import AtlasDust from './AtlasDust'
 import Model from './Model'
 import { catalogue, modelOf } from './catalogue'
 
 
 export default {
   mixins:[live],
-  components: { Guide, AssetPanel, DeviceRecord, Placement, Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
+  components: { AtlasDust, Guide, AssetPanel, DeviceRecord, Placement, Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
     sources: Object,

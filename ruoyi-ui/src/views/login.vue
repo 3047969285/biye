@@ -6,34 +6,19 @@
           <span class="login-brand-mark"><i /><i /><i /></span>
           <span>智能电网 <b>/</b> 运维平台</span>
         </div>
+        <AtlasDust />
         <div class="login-story-copy">
-          <p class="login-eyebrow">SMART GRID · ENERGY OPERATIONS</p>
-          <h1>让每一度电，<br><span>都有迹可循。</span></h1>
-          <p class="login-story-note">从实时感知到提前预判，<br>让复杂的能源运行，回到清晰而可靠。</p>
+          <p class="login-eyebrow">GRID ATLAS</p>
+          <h1>电网全景<br><span>三维运维</span></h1>
         </div>
-        <div class="login-orbit" aria-hidden="true">
-          <i class="orbit orbit-one" />
-          <i class="orbit orbit-two" />
-          <i class="orbit orbit-three" />
-          <i class="orbit-point" />
-          <span class="orbit-core">ENERGY<br>IN MOTION</span>
-        </div>
-        <div class="login-story-meta">
-          <span>感知 · 分析 · 守护</span>
-          <span>GRID / 01</span>
-        </div>
+        <Orbit class="login-orbit" />
       </section>
 
       <section class="login-access">
-        <div class="login-access-top">
-          <span class="login-access-label">SECURE ACCESS</span>
-          <span class="system-status"><i />系统入口</span>
-        </div>
         <div class="login-card">
           <div class="login-heading">
-            <span class="login-step">01 <i /> SIGN IN</span>
             <h3 class="title">{{title}}</h3>
-            <p>登录以继续管理你的能源网络</p>
+
           </div>
           <el-form ref="loginForm" :model="loginForm" :rules="loginRules" class="login-form">
       <el-form-item prop="username">
@@ -80,18 +65,21 @@
     </main>
     <div class="el-login-footer">
       <span>© 2026 智能电网运维系统</span>
-      <span>RELIABLE ENERGY · CLEAR OPERATIONS</span>
+
     </div>
   </div>
 </template>
 
 <script>
 import { getCodeImg } from "@/api/login"
+import AtlasDust from '@/gridAtlas/AtlasDust'
+import Orbit from '@/gridAtlas/Orbit'
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from '@/utils/jsencrypt'
 
 export default {
   name: "Login",
+  components: { AtlasDust, Orbit },
   data() {
     return {
       title: '智能电网运维系统',
@@ -172,14 +160,14 @@ export default {
   --story-ink: #24272b;
   --story-muted: #777c7d;
   --story-line: #e5dfd6;
-  --story-orange: #e98235;
+  --story-accent: #9aefff;
   display: flex;
   min-height: 100vh;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   padding: 30px 36px 70px;
-  background: #f6f4ef;
+  background: radial-gradient(ellipse at 35% 33%,#112e62,#040918 76%);
   color: var(--story-ink);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
@@ -190,9 +178,9 @@ export default {
   width: min(1180px, 100%);
   min-height: min(630px, calc(100vh - 116px));
   overflow: hidden;
-  border: 1px solid #ebe6de;
+  border: 1px solid #284065;
   border-radius: 12px;
-  background: #fff;
+  background: #0a152d;
   box-shadow: 0 22px 72px rgba(45, 39, 32, 0.08);
   animation: floatIn 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -205,14 +193,10 @@ export default {
   justify-content: space-between;
   overflow: hidden;
   padding: clamp(30px, 4vw, 58px);
-  background:
-    radial-gradient(circle at 78% 79%, rgba(233, 130, 53, 0.08), transparent 29%),
-    linear-gradient(145deg, #faf8f4 0%, #f4f0e9 100%);
+  background:radial-gradient(ellipse at 86% 68%,#195e9a,#0c244f 43%,#050c20 86%);
 }
 
-.login-brand,
-.login-story-meta,
-.login-access-top {
+.login-brand {
   position: relative;
   z-index: 2;
   display: flex;
@@ -223,7 +207,7 @@ export default {
 .login-brand {
   justify-content: flex-start;
   gap: 12px;
-  color: #34383a;
+  color: #d5e7ff;
   font-size: 13px;
   font-weight: 650;
   letter-spacing: 0.03em;
@@ -231,7 +215,7 @@ export default {
 
 .login-brand b {
   padding: 0 5px;
-  color: var(--story-orange);
+  color: var(--story-accent);
   font-weight: 500;
 }
 
@@ -246,7 +230,7 @@ export default {
   width: 3px;
   height: 11px;
   border-radius: 2px;
-  background: var(--story-orange);
+  background: var(--story-accent);
   transform: skew(-20deg);
 }
 
@@ -268,10 +252,8 @@ export default {
   padding: 68px 0 62px;
 }
 
-.login-eyebrow,
-.login-access-label,
-.login-step {
-  color: #9a7e65;
+.login-eyebrow {
+  color: #90eaff;
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.19em;
@@ -283,8 +265,8 @@ export default {
 
 .login-story-copy h1 {
   margin: 0;
-  color: #20252b;
-  font-family: 'STSong', 'Songti SC', 'Noto Serif SC', 'Microsoft YaHei', serif;
+  color: #ecf6ff;
+  font-family: inherit;
   font-size: clamp(38px, 5vw, 62px);
   font-weight: 700;
   line-height: 1.26;
@@ -292,107 +274,23 @@ export default {
 }
 
 .login-story-copy h1 span {
-  color: var(--story-orange);
-}
-
-.login-story-note {
-  margin: 22px 0 0;
-  color: var(--story-muted);
-  font-size: 14px;
-  line-height: 1.9;
-  letter-spacing: 0.035em;
+  color: var(--story-accent);
 }
 
 .login-orbit {
-  position: absolute;
-  right: -44px;
-  bottom: 72px;
-  width: clamp(180px, 24vw, 300px);
-  aspect-ratio: 1;
-  color: var(--story-orange);
+  position:absolute;
+  width:96%;
+  right:-34%;
+  bottom:-24%;
+  color:#78dcff;
+  transform:rotate(-35deg) scaleY(.57);
+  pointer-events:none;
 }
-
-.orbit {
-  position: absolute;
-  inset: 0;
-  border: 1px solid rgba(204, 135, 81, 0.24);
-  border-radius: 50%;
-}
-
-.orbit-two {
-  inset: 13%;
-  border-color: rgba(204, 135, 81, 0.2);
-}
-
-.orbit-three {
-  inset: 27%;
-  border-color: rgba(204, 135, 81, 0.2);
-}
-
-.orbit-point {
-  position: absolute;
-  top: 13%;
-  left: 56%;
-  width: 9px;
-  height: 9px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: var(--story-orange);
-  box-shadow: 0 0 0 4px rgba(233, 130, 53, 0.14);
-}
-
-.orbit-core {
-  position: absolute;
-  inset: 36%;
-  display: grid;
-  place-content: center;
-  border-radius: 50%;
-  background: rgba(233, 130, 53, 0.09);
-  color: #a96e3e;
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 1.65;
-  letter-spacing: 0.13em;
-  text-align: center;
-}
-
-.login-story-meta {
-  color: #858987;
-  font-size: 10px;
-  letter-spacing: 0.12em;
-}
-
 .login-access {
   display: flex;
   flex-direction: column;
   padding: 30px clamp(28px, 4vw, 54px);
-  background: #fff;
-}
-
-.login-access-top {
-  min-height: 26px;
-}
-
-.login-access-label {
-  color: #989b9c;
-  font-size: 9px;
-  letter-spacing: 0.18em;
-}
-
-.system-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: #777e7e;
-  font-size: 11px;
-}
-
-.system-status i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #4e9a73;
-  box-shadow: 0 0 0 3px rgba(78, 154, 115, 0.1);
+  background: #0a152d;
 }
 
 .login-card {
@@ -405,23 +303,9 @@ export default {
   margin-bottom: 30px;
 }
 
-.login-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: #b78257;
-  font-size: 9px;
-}
-
-.login-step i {
-  width: 28px;
-  height: 1px;
-  background: #d5b69b;
-}
-
 .login-heading .title {
   margin: 17px 0 8px;
-  color: #20252b;
+  color: #ecf6ff;
   font-size: 25px;
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -454,14 +338,14 @@ export default {
 .login-form .el-input input {
   border: 1px solid #e6e1d9;
   border-radius: 6px;
-  background: #fff;
+  background: #0a152d;
   color: #292f33;
   box-shadow: none;
 }
 
 .login-form .el-input input:focus {
-  border-color: #e98235;
-  box-shadow: 0 0 0 3px rgba(233, 130, 53, 0.1);
+  border-color: #9aefff;
+  box-shadow: 0 0 0 3px rgba(91, 203, 255, 0.1);
 }
 
 .login-form .input-icon {
@@ -470,33 +354,33 @@ export default {
 }
 
 .login-form .el-checkbox {
-  margin: 0 0 17px !important;
+  margin: 0 14px 17px 0 !important;
 }
 
-.login-form .el-checkbox__label {
-  color: #6c7377;
+.login-page .login-form .el-checkbox .el-checkbox__label {
+  color: #bfdaff !important;
   font-size: 12px;
 }
 
 .login-form .el-button--primary {
   min-height: 45px;
   border: 0;
-  border-radius: 6px !important;
-  background: #e98235 !important;
-  box-shadow: 0 8px 18px rgba(233, 130, 53, 0.18) !important;
-  color: #fff !important;
+  border-radius: 40px !important;
+  background: #9aefff !important;
+  box-shadow: 0 8px 18px rgba(91, 203, 255, 0.18) !important;
+  color: #05172d !important;
   letter-spacing: 0.1em;
 }
 
 .login-form .el-button--primary:hover {
-  background: #d97527 !important;
-  box-shadow: 0 10px 22px rgba(233, 130, 53, 0.22) !important;
+  background: #c2fbff !important;
+  box-shadow: 0 10px 22px rgba(91, 203, 255, 0.22) !important;
   transform: translateY(-1px);
 }
 
 .login-form .link-type {
   margin-top: 10px;
-  color: #b8611d;
+  color: #9aefff;
   font-size: 12px;
 }
 
@@ -557,10 +441,7 @@ export default {
     font-size: clamp(34px, 8vw, 48px);
   }
 
-  .login-story-note {
-    margin-top: 12px;
-    font-size: 12px;
-  }
+
 
   .login-orbit {
     right: -70px;
@@ -588,4 +469,10 @@ export default {
     display: none;
   }
 }
+.login-page .login-form .el-input__inner {
+  color:#ebf6ff !important; background:#101f39 !important; border-color:#34496a !important;
+}
+.login-page .login-form .el-input__inner::placeholder {color:#adc7e1!important}
+.login-page .login-form .el-input__inner:focus {border-color:#90eaff !important}
+@media(prefers-reduced-motion:reduce){.login-shell,.login-card {animation:none}}
 </style>

@@ -59,10 +59,10 @@ export default {
   width: 100%;
   height: 66px;
   line-height: 66px;
-  background: #fff;
+  background: #071328;
   text-align: center;
   overflow: hidden;
-  border-bottom: 1px solid #eee9e2;
+  border-bottom: 1px solid #223652;
 
   & .sidebar-logo-link {
     height: 100%;
@@ -80,7 +80,7 @@ export default {
       vertical-align: middle;
       margin-right: 12px;
       transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-      filter: sepia(0.35) saturate(1.5);
+      filter: brightness(1.25);
     }
 
     & .sidebar-title {

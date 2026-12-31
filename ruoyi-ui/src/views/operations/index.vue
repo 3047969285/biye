@@ -2,79 +2,81 @@
   <main class="ops">
     <Atlas ref="atlas" :revision="revision" @changed="orderChanged" :sources="sources" :reading="sources.reading" :alerts="openAlerts" :fleet="fleet" :delayed="delayed" :monitor="monitor" :diagnose="can('ai:chat:list') && can('equipment:device:query')" :devices="devices" :device="device" :ready="ready" :normal="normal" :busy="busy"
            @report="showReport" @pick="pick" @refresh="reload" @analysis="analysis" />
-    <div ref="analysis" class="section-title">
-      <h2>运维分析</h2>
-      <button class="back-atlas" @click="$refs.atlas.$el.scrollIntoView({block:'start'})">返回三维大屏 ↑</button>
-      <small>{{ updated ? '更新于 ' + updated : '等待读取' }}</small>
-    </div>
-    <p v-if="notice" role="alert">{{ notice }}</p>
-    <template v-if="devices.length">
-      <nav>
-        <el-select v-model="id" filterable placeholder="选择设备" @change="changeRecord">
-          <el-option v-for="d in devices" :key="d.deviceId" :label="(d.deviceName || '未命名') + ' · ' + (d.deviceNo || d.deviceId)" :value="String(d.deviceId)" />
-        </el-select>
-        <button v-if="device" class="trace" @click="$refs.atlas.showRecord(device, true)">三维定位 ↗</button>
-        <span v-if="device">{{ device.location || '位置未登记' }} · {{ device.statusName || '状态未知' }}</span>
-        <el-radio-group v-model="mode" size="small">
-          <el-radio-button label="date">日报</el-radio-button>
-          <el-radio-button label="week">周报</el-radio-button>
-          <el-radio-button label="month">月报</el-radio-button>
-        </el-radio-group>
-        <el-date-picker :key="mode" v-model="dates[mode]" :type="mode === 'week' ? 'date' : mode" size="small" :editable="false" :clearable="false"
-                        :value-format="mode === 'month' ? 'yyyy-MM' : 'yyyy-MM-dd'" />
-        <el-button type="primary" size="small" :disabled="busy || !hasData" @click="preview=true">查看报告</el-button>
-      </nav>
-      <div v-if="device" v-loading="busy" class="panels">
-        <article class="events">
-          <h2>运维事件趋势 <small>{{ period }} · 按{{ mode !== 'date' ? '日' : '小时' }}</small></h2>
-          <div class="totals">
-            <div v-for="t in report.totals" :key="t.key">
-              <span><i :class="t.key" />{{ t.title }}</span>
-              <strong>{{ t.available ? t.count : '—' }}</strong>
-              <small>{{ t.available ? (t.key === 'maintenance' ? '已完成 ' : '已解决 ') + t.completed : '不可用' }}</small>
-            </div>
-          </div>
-          <div v-if="report.max" class="bars">
-            <div v-for="(b,j) in report.bins" :key="b.label" :title="describe(b)">
-              <i v-for="(t,k) in report.totals" :key="t.key" :class="t.key" :style="{height: 100 * b.counts[k] / report.max + '%'}" />
-              <small v-if="j%4===0">{{ b.label }}</small>
-            </div>
-          </div>
-          <p v-else>{{ hasData ? '本期可用数据中暂无可绘制的事件' : '暂无可用数据' }}</p>
-        </article>
-        <article>
-          <h2>未解决告警 <small>全部日期 · {{ openAlerts ? openAlerts.length + ' 条' : '不可用' }}</small></h2>
-          <p v-if="!openAlerts || !openAlerts.length">{{ openAlerts ? '暂无未解决告警' : '未能读取告警记录' }}</p>
-          <div v-for="a in (openAlerts || []).slice(0,4)" :key="a.alertId" class="alarm">
-            <div>{{ a.alertType || '告警 #' + a.alertId }}<small>{{ alertTime(a) || '时间未知' }}</small></div>
-            <button v-if="alertDay(a)" :disabled="busy || !hasData" class="day-report" @click="selectDay(a)">查看当日报告</button>
-            <button class="trace" @click="$refs.atlas.trace(a)">{{ states.alert[a.status] }} · 定位 ↗</button>
-          </div>
-          <router-link v-if="can('ai:chat:list') && can('equipment:device:query')" :to="link('/ai-chat')">AI 诊断 ↗</router-link>
-        </article>
-        <article>
-          <h2>风电功率 <small>最近一次可比点</small></h2>
-          <template v-if="point">
-            <div class="totals">
-              <div>实测 kW<strong>{{ point.actual }}</strong></div>
-              <div>预测 kW<strong>{{ point.predicted }}</strong></div>
-              <div>MAE · kW<strong>{{ point.mae }}</strong></div>
-            </div>
-            <small>{{ point.time }} · 误差统计覆盖 {{ point.count }} 个有效点</small>
-          </template>
-          <p v-else>本设备暂无可核对的功率数据</p>
-          <router-link v-if="can('power:forecast:list')" :to="link('/power-forecast')">预测与误差 ↗</router-link>
-        </article>
-        <article>
-          <h2>处置流程 <small>当前设备</small></h2>
-          <div class="steps">
-            <template v-for="(t,k) in report.totals">
-              <router-link v-if="permitted(t.key)" :key="t.key" :to="link(routes[t.key])">0{{ k+1 }}　{{ ['确认告警','登记故障','跟踪维护'][k] }} ↗</router-link>
-            </template>
-          </div>
-        </article>
+    <section ref="analysis" class="analysis">
+      <div class="section-title">
+        <h2>运维分析</h2>
+        <button class="back-atlas" @click="scrollToSection($refs.atlas.$el)">返回大屏 ↑</button>
+        <small>{{ updated ? '更新于 ' + updated : '等待读取' }}</small>
       </div>
-    </template>
+      <p v-if="notice" role="alert">{{ notice }}</p>
+      <template v-if="devices.length">
+        <nav>
+          <el-select v-model="id" filterable placeholder="选择设备" @change="changeRecord">
+            <el-option v-for="d in devices" :key="d.deviceId" :label="(d.deviceName || '未命名') + ' · ' + (d.deviceNo || d.deviceId)" :value="String(d.deviceId)" />
+          </el-select>
+          <button v-if="device" class="trace" @click="$refs.atlas.showRecord(device, true)">三维定位 ↗</button>
+          <span v-if="device">{{ device.location || '位置未登记' }} · {{ device.statusName || '状态未知' }}</span>
+          <el-radio-group v-model="mode" size="small">
+            <el-radio-button label="date">日报</el-radio-button>
+            <el-radio-button label="week">周报</el-radio-button>
+            <el-radio-button label="month">月报</el-radio-button>
+          </el-radio-group>
+          <el-date-picker :key="mode" v-model="dates[mode]" :type="mode === 'week' ? 'date' : mode" size="small" :editable="false" :clearable="false"
+                          :value-format="mode === 'month' ? 'yyyy-MM' : 'yyyy-MM-dd'" />
+          <el-button type="primary" size="small" :disabled="busy || !hasData" @click="preview=true">查看报告</el-button>
+        </nav>
+        <div v-if="device" v-loading="busy" class="panels">
+          <article class="events">
+            <h2>事件趋势 <small>{{ period }} · 按{{ mode !== 'date' ? '日' : '小时' }}</small></h2>
+            <div class="totals">
+              <div v-for="t in report.totals" :key="t.key">
+                <span><i :class="t.key" />{{ t.title }}</span>
+                <strong>{{ t.available ? t.count : '—' }}</strong>
+                <small>{{ t.available ? (t.key === 'maintenance' ? '已完成 ' : '已解决 ') + t.completed : '不可用' }}</small>
+              </div>
+            </div>
+            <div v-if="report.max" class="bars">
+              <div v-for="(b,j) in report.bins" :key="b.label" :title="describe(b)">
+                <i v-for="(t,k) in report.totals" :key="t.key" :class="t.key" :style="{height: 100 * b.counts[k] / report.max + '%'}" />
+                <small v-if="j%4===0">{{ b.label }}</small>
+              </div>
+            </div>
+            <p v-else>{{ hasData ? '本期暂无事件记录' : '暂无可用数据' }}</p>
+          </article>
+          <article>
+            <h2>未解决告警 <small>全部日期 · {{ openAlerts ? openAlerts.length + ' 条' : '不可用' }}</small></h2>
+            <p v-if="!openAlerts || !openAlerts.length">{{ openAlerts ? '暂无未解决告警' : '未能读取告警记录' }}</p>
+            <div v-for="a in (openAlerts || []).slice(0,4)" :key="a.alertId" class="alarm">
+              <div>{{ a.alertType || '告警 #' + a.alertId }}<small>{{ alertTime(a) || '时间未知' }}</small></div>
+              <button v-if="alertDay(a)" :disabled="busy || !hasData" class="day-report" @click="selectDay(a)">当日报告</button>
+              <button class="trace" @click="$refs.atlas.trace(a)">{{ states.alert[a.status] }} · 定位 ↗</button>
+            </div>
+            <router-link v-if="can('ai:chat:list') && can('equipment:device:query')" :to="link('/ai-chat')">AI 诊断 ↗</router-link>
+          </article>
+          <article>
+            <h2>风电功率 <small>最新可比点</small></h2>
+            <template v-if="point">
+              <div class="totals">
+                <div>实测 kW<strong>{{ point.actual }}</strong></div>
+                <div>预测 kW<strong>{{ point.predicted }}</strong></div>
+                <div>MAE · kW<strong>{{ point.mae }}</strong></div>
+              </div>
+              <small>{{ point.time }} · 误差统计覆盖 {{ point.count }} 个有效点</small>
+            </template>
+            <p v-else>暂无可比数据</p>
+            <router-link v-if="can('power:forecast:list')" :to="link('/power-forecast')">预测与误差 ↗</router-link>
+          </article>
+          <article>
+            <h2>处置流程 <small>当前设备</small></h2>
+            <div class="steps">
+              <template v-for="(t,k) in report.totals">
+                <router-link v-if="permitted(t.key)" :key="t.key" :to="link(routes[t.key])">0{{ k+1 }}　{{ ['确认告警','登记故障','跟踪维护'][k] }} ↗</router-link>
+              </template>
+            </div>
+          </article>
+        </div>
+      </template>
+    </section>
     <el-dialog append-to-body custom-class="grid-report-dialog" title="运维报告预览" :visible.sync="preview" width="min(720px, 94vw)">
       <pre class="ops-report">{{ text }}</pre>
       <el-button type="primary" :disabled="busy || !hasData" @click="download">下载 TXT</el-button>
@@ -211,8 +213,11 @@ export default {
       this.dates.date=day
       this.preview=true
     },
+    scrollToSection(el) {
+      el.scrollIntoView({block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
+    },
     analysis() {
-      this.$refs.analysis.scrollIntoView({block:'start'})
+      this.scrollToSection(this.$refs.analysis)
     },
     pick(device) {
       if (this.device === device) return
@@ -284,7 +289,7 @@ export default {
 </script>
 <style lang="scss" scoped>
 .ops {
-  background: radial-gradient(ellipse 60vw 75vh at 49% 38vh,#0b3563,transparent 79%), linear-gradient(135deg,#030e21,#061c39 48%,#030e20);
+  background: radial-gradient(ellipse 72vw 78vh at 80% 100vh,#0c2854,transparent 85%),#040918;
   color: #e9f6ff;
   min-height: 100vh;
   padding: 0 max(3.5vw, 16px) 36px;
@@ -298,20 +303,21 @@ export default {
   }
   nav { margin-bottom: 18px; }
   nav .el-radio-group, h2 small { margin-left: auto; }
+  .analysis {min-height:calc(100svh - 36px)}
   .section-title { padding: 28px 0 20px; justify-content: space-between; }
   .section-title h2 { margin: 0; font-size: 24px; }
   ::v-deep .overline { color:#79e6ef; font: 12px monospace; letter-spacing: .16em }
   ::v-deep nav .el-input__inner, ::v-deep nav .el-radio-button__inner {
-    background:#0b294e !important; color:#cde5ff !important; border-color:#31527b !important;
+    background:#10203b !important; color:#cde5ff !important; border-color:#31527b !important;
   }
   ::v-deep nav .is-active .el-radio-button__inner, ::v-deep nav .el-button--primary {
-    background:#6ef4db !important; border-color:#6ef4db !important; color:#062747 !important; box-shadow:none !important;
+    background:#abf4ff !important; border-color:#abf4ff !important; color:#062747 !important; box-shadow:none !important;
   }
-  article a { color: #72fbe5; font-weight: 600; padding: 8px 0; display: inline-block; }
+  article a { color: #97eaff; font-weight: 600; padding: 8px 0; display: inline-block; }
   a:hover { text-decoration: underline; }
   nav .el-date-editor { width: 142px; }
   .panels { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 16px; }
-  article { padding: 22px; border-radius: 14px; background: #0a2549; border:1px solid #163963; overflow-wrap: anywhere; }
+  article { padding: 22px; border-radius: 20px; background: linear-gradient(125deg,#112547bf,#08152bd9); border:1px solid #a2ceff24; overflow-wrap: anywhere; }
   h2 { font-size: 19px; margin: 0 0 18px; }
   small { display: block; font-size: 13px; color: #9dbddb; line-height: 1.6; font-weight: 400; }
   p { color: #a7c6e7; padding: 12px 0; }
@@ -339,19 +345,29 @@ export default {
     .trace {font-size:15px;color:#ffb677;background:none;border:0;cursor:pointer}
   }
   .steps { margin-bottom: 16px; }
+  .events strong {font-size:clamp(32px,3vw,80px);font-weight:500}
+  nav ::v-deep .el-input__inner,nav ::v-deep .el-button {border-radius:40px!important;height:40px}
+  nav ::v-deep .el-radio-button__inner {padding:12px 16px}
+  nav ::v-deep .el-radio-button:first-child .el-radio-button__inner {border-radius:32px 0 0 32px}
+  nav ::v-deep .el-radio-button:last-child .el-radio-button__inner {border-radius:0 32px 32px 0}
+  @media(prefers-reduced-motion:no-preference) {
+    .bars i {transition:height .55s cubic-bezier(.2,.75,.15,1)}
+    article {transition:border-color .35s}
+    article:hover {border-color:#9cecff55}
+  }
 }
 .ops {
   .section-title {border-top:1px solid #48d4f440}
-  .section-title h2 {font-size:clamp(26px,2vw,50px);border-left:4px solid #70fbe0;padding-left:.55em}
+  .section-title h2 {font-size:clamp(32px,3.1vw,90px);letter-spacing:-.045em}
   .section-title small {margin-left:auto}
-  .back-atlas, nav .trace, .day-report {background:#0b3554;border:1px solid #42d8e580;color:#8efff0;padding:.5em .76em;border-radius:6px;font:inherit;cursor:pointer}
+  .back-atlas, nav .trace, .day-report {background:#132746;border:1px solid #96caff38;color:#b3edff;padding:.5em .76em;border-radius:48px;font:inherit;cursor:pointer}
   .day-report {margin-left:auto}
   .day-report:disabled {opacity:.5;cursor:default}
   .back-atlas:hover,nav .trace:hover,.day-report:enabled:hover {background:#10547a}
   @media(min-width:951px){
     .panels {grid-template-columns:minmax(0,1.18fr) minmax(0,1fr)}
     .panels,nav,.section-title {font-size:clamp(17px,1.04vw,29px)}
-    .panels article {background:linear-gradient(125deg,#0c2d50,#071e37);border-color:#3c9deb55;border-radius:8px}
+    .panels article {padding:clamp(22px,1.9vw,52px)}
     .panels h2 {font-size:1.23em}
     .panels small,.section-title small,.alarm .trace {font-size:.9em}
     .bars {height:clamp(140px,19vh,340px)}
@@ -376,9 +392,10 @@ export default {
 </style>
 
 <style>
-.grid-report-dialog.el-dialog {background:linear-gradient(130deg,#0c2d4c,#071a2c);border:1px solid #51ebff66;border-radius:12px;box-shadow:0 16px 80px #00122688}
-.grid-report-dialog .el-dialog__title {font-size:24px;color:#b5fff7}
+.grid-report-dialog.el-dialog {background:#09162e!important;border:1px solid #51ebff66;border-radius:12px;box-shadow:0 16px 80px #00122688}
+.grid-report-dialog .el-dialog__header,.grid-report-dialog .el-dialog__body {background:transparent!important;color:#e4f4ff!important}
+.el-dialog.grid-report-dialog .el-dialog__header :is(.el-dialog__title,.el-dialog__close) {font-size:22px;color:#b5efff!important}
 .grid-report-dialog .el-dialog__body {color:#e4f4ff;padding-top:12px}
 .grid-report-dialog .ops-report {border-top:1px solid #55dbff40;padding-top:15px;margin:0 0 16px}
-.grid-report-dialog .el-button--primary {background:#71ffe8;color:#031f33;border:none;font-size:17px}
+.el-dialog.grid-report-dialog .el-dialog__body .el-button.el-button--primary {background:#a5f1ff!important;color:#031f33!important;border:none;font-size:17px}
 </style>

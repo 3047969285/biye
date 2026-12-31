@@ -1,5 +1,5 @@
 .atlas {
-  --mint: #6ef0d8;
+  --mint: #a0efff;
   --control: clamp(16px, 1.14vw, 32px);
   --line: #b5d7ff24;
   --mast: clamp(72px, 9svh, 158px);
@@ -89,6 +89,7 @@
   letter-spacing: 0.015em;
 }
 .inspection .stationTitle {
+  letter-spacing:-.04em;
   margin: 0;
   font-size: clamp(28px, 3.02vw, 100px);
   line-height: 1.26;
@@ -656,8 +657,11 @@
     bottom: 5vh;
     width: 36vw;
   }
-  .inspection ::v-deep .tools button {
-    border-radius: 8px;
+  .inspection ::v-deep .tools button,
+  .inspection ::v-deep .play,
+  .inspection .directory .browse,
+  .inspection .site-links .browse {
+    border-radius: 40px;
     border: 1px solid var(--line);
   }
   .inspection ::v-deep .tools button[aria-pressed="true"] {

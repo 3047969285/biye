@@ -91,8 +91,8 @@ function update(view, now) {
   const k = T.MathUtils.smootherstep(t, 0, 1)
   const { group, camera, from, goal } = view
   group.rotation.set(-T.MathUtils.lerp(from.pitch, goal.pitch, k), 0, T.MathUtils.lerp(from.yaw, goal.yaw, k))
-  group.position.set(goal.x * k, T.MathUtils.lerp(11, goal.y, k), 0)
-  camera.zoom = T.MathUtils.lerp(from.zoom, goal.zoom, k)
+  group.position.set(T.MathUtils.lerp(from.x, goal.x, k), T.MathUtils.lerp(from.y, goal.y, k), 0)
+  camera.zoom = from.zoom * Math.pow(goal.zoom / from.zoom, k)
   camera.updateProjectionMatrix()
   let moving = k < 1
   for (const mesh of group.children) {
@@ -123,7 +123,7 @@ export function mapCamera(view) {
   function aim(yaw, pitch, duration, x = 0, y = 11, zoom = null) {
     view.start = performance.now()
     view.duration = duration
-    view.from = { yaw: group.rotation.z, pitch: -group.rotation.x, zoom: camera.zoom }
+    view.from = { x:group.position.x, y:group.position.y, yaw: group.rotation.z, pitch: -group.rotation.x, zoom: camera.zoom }
     view.goal = { yaw, pitch, x, y, zoom }
     schedule()
   }
@@ -135,10 +135,11 @@ export function mapCamera(view) {
     enter(areas, pose) {
       points = outline(areas, cosine)
       const { yaw, pitch } = pose || { yaw: 0, pitch: home }
-      group.rotation.set(-Math.min(1.25, pitch + 0.31), 0, yaw)
-      camera.zoom = 0.7 * fit(points, yaw, pitch)
+      group.position.set(0, 11, 0)
+      group.rotation.set(-Math.min(1.25, pitch + 0.26), 0, yaw - (pose ? 0 : 0.09))
+      camera.zoom = 0.81 * fit(points, yaw, pitch)
       view.last = performance.now()
-      aim(yaw, pitch, 610)
+      aim(yaw, pitch, 760)
     },
     rotate(dx, dy) {
       aim(view.goal.yaw - dx * tau, T.MathUtils.clamp(view.goal.pitch + dy * 2, 0.31, 1.12), 0)
@@ -147,11 +148,16 @@ export function mapCamera(view) {
       group.rotation.z %= tau
       aim(Math.round(group.rotation.z / tau) * tau, home, 440)
     },
-    approach([x, y]) {
+    approach(point) {
+      const [x, y] = point
       const yaw = group.rotation.z,
-        pitch = -group.rotation.x
-      const target = new T.Vector3(x - 380, (318 - y) / cosine, 0).applyEuler(group.rotation)
-      aim(yaw, pitch, 420, -target.x, -target.y, camera.zoom * 1.68)
+        pitch = Math.max(.31, -group.rotation.x - .14)
+      const plate = group.children.find(mesh => mesh.userData.point === point)
+      const height = (plate?.userData.lift || 0) + (plate?.userData.altitude || 0)
+      const target = new T.Vector3(x - 380, (318 - y) / cosine, height)
+        .applyEuler(new T.Euler(-pitch, 0, yaw))
+      const centerY = (camera.top + camera.bottom) / 2
+      aim(yaw, pitch, 420, -target.x, centerY - target.y, camera.zoom * 1.68)
     }
   }
 }

@@ -32,7 +32,7 @@
         <button class="vantage" :aria-pressed="aerial" @click="toggleView('above')">俯瞰</button>
       </div>
       <div v-if="parts.length" class="controls-hint">
-        {{ road ? '点击画面后用 WASD 移动，拖动环顾' : '拖动旋转，滚轮缩放，点击设备查看结构' }}
+        {{ road ? '点击后 WASD 移动 · 拖动环顾' : '拖动旋转 · 滚轮缩放 · 点选设备' }}
       </div>
       <slot name="navigation" />
     </div>
@@ -840,22 +840,22 @@ summary {
 .controls-hint {font-size:clamp(16px,1.08vw,26px);line-height:1.6;color:#c2e3ff}
 @media(pointer:coarse){.controls-hint {display:none}}
 .stationView canvas:focus { outline:none; }
-.perspectives { display:grid; grid-template-columns:repeat(3,1fr); padding:4px; background:#75e4d611; border-radius:10px; }
-.perspectives button { padding:.58em 0; color:#c0d1e5; border-radius:8px; font-size:var(--control); }
-.perspectives button[aria-pressed=true] { background:#5ae1d828; color:#85fff1; }
-.perspectives button:hover { color:white; }
+.perspectives { display:grid; grid-template-columns:repeat(3,1fr); padding:4px; background:#b0d6ff0b; border:1px solid #b0d6ff28; border-radius:40px; }
+.perspectives button { padding:.58em 0; color:#c0d1e5; border-radius:40px; font-size:var(--control); }
+.perspectives button[aria-pressed=true] { background:#b5f6ff; color:#071931; }
+.perspectives button:not([aria-pressed=true]):hover { color:white; }
 .component { width:100%; min-width:0; }
-.light-mode { background:#0a2137; color:#e0edff; font:inherit; font-size:var(--control); padding:8px 12px; border:1px solid #abcdee32; border-radius:10px; }
+.light-mode { background:#0a2137; color:#e0edff; font:inherit; font-size:var(--control); padding:10px 15px; border:1px solid #abcdee32; border-radius:40px; }
 .site-controls { align-self:center; min-width:0; display:grid; gap:clamp(18px,3.5vh,50px); }
 .station-alert { text-align:left; color:#ffb976; font-size:var(--control); line-height:1.55; overflow-wrap:anywhere; }
 .sim { display:grid; grid-template-columns:repeat(3,1fr); border-block:1px solid #abcdee32; padding:18px 0; gap:6px; }
-.sim button { padding:10px 0; font-size:var(--control); border-radius:10px; color:#adbed3; }
+.sim button { padding:10px 0; font-size:var(--control); border-radius:40px; color:#adbed3; }
 .sim button:first-child { background:none; grid-column:1/-1; text-align:left; color:#e2f0ff; }
 .sim button:first-child:before { content:'▶'; color:var(--mint); display:inline-block; margin-right:12px; }
 .sim button:first-child[aria-pressed=true]:before { content:'Ⅱ'; font-weight:bold; }
 .sim button:not(:first-child) { background:#98cbff0d; }
-.sim button:not(:first-child)[aria-pressed=true] { background:#5ae1d828; color:#85fff1; }
-.sim button:hover { color:white; background:#74bfff22; }
+.sim button:not(:first-child)[aria-pressed=true] { background:#b5f6ff; color:#071931; }
+.sim button:not([aria-pressed=true]):hover { color:white; background:#74bfff22; }
 @media(min-width:951px) {
   .stationView { grid-template-columns:20% minmax(0,1fr); gap:2%; }
   .site-controls { gap:clamp(18px,3vh,42px); }
@@ -880,5 +880,12 @@ summary {
   .sim button { flex:1; font-size:16px; }
   .sim button:first-child { flex:1.8; }
   .stationView .frame { height:clamp(280px,46svh,560px); }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .site-controls {animation:site-in .7s cubic-bezier(.2,.78,.2,1) both}
+  .stationView .frame {animation:scene-in .85s cubic-bezier(.17,.77,.16,1) both}
+  .perspectives button,.sim button,.tools button,.play {transition:background-color .28s,color .28s}
+  @keyframes site-in {from {opacity:0;transform:translateX(-16px)}}
+  @keyframes scene-in {from {opacity:.35;transform:scale(.974)}}
 }
 </style>

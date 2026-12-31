@@ -399,6 +399,7 @@ export default {
       const next = () => this.$emit(event, a.name)
       if (!this.map || reduced()) return next()
       this.pending = a.name
+      this.highlight()
       this.stage(a).catch(() => { this.prepared = null })
       this.map.approach(a.point)
       this.timer = setTimeout(next, 420)
