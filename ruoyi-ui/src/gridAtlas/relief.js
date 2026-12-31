@@ -154,7 +154,7 @@ function staging() {
 }
 
 export function relief(canvas, svg) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true })
   const camera = new T.OrthographicCamera(-380, 380, 318, -332, 1, 2000)
   camera.position.z = 1000
   const group = new T.Group()

@@ -89,6 +89,8 @@ function createSurface(canvas, choose) {
       view.warm?.cancel()
       view.next?.cancel()
       view.cancelUpload?.()
+      view.cancelFittings?.()
+      clearTimeout(view.mapTimer)
       view.stopped = true
       view.stop()
       controls.dispose()
@@ -271,7 +273,7 @@ function configureCamera(view, type) {
 function setEnvironment(view) {
   const { scene, key } = view
   if (view.yard) {
-    view.garden = view.ground || landscape()
+    view.garden = view.ground || landscape(true,view.ratio<1)
     view.ground = null
     scene.add(view.garden)
     outdoor(view)
@@ -425,7 +427,7 @@ function bindPick(view) {
       )
       .find(
         (h) =>
-          (!view.plane || view.plane.distanceToPoint(h.point) >= 0) &&
+          h.object.parent.visible && (!view.plane || view.plane.distanceToPoint(h.point) >= 0) &&
           (!view.shell || h.object.parent.userData.internal)
       )
     const custom = stationHit(view,ray)

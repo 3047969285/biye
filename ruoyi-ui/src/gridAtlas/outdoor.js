@@ -3,7 +3,10 @@ import * as T from 'three'
 
 // Load once for this viewer. The procedural surface remains usable offline or on a failed request.
 export function outdoor(view) {
-  if (view.assets) return
+  if (view.assets) {
+    clearTimeout(view.mapTimer)
+    return view.loadMaps?.()
+  }
   const assets = view.assets = []
   const base = process.env.BASE_URL + 'atlas/'
   const garden = view.garden
@@ -14,7 +17,8 @@ export function outdoor(view) {
     view.renderer.initTexture(texture)
     for (const uniforms of Array.isArray(target) ? target : [target]) {
       uniforms[field].value = texture
-      uniforms.ready.value = 1
+      const flag = {reliefMap:'reliefReady',packedMap:'packedReady'}[field] || 'ready'
+      uniforms[flag].value = 1
     }
     view.invalidate()
     if (queue.length) requestAnimationFrame(() => idle(upload))
@@ -25,11 +29,11 @@ export function outdoor(view) {
     queue.push({texture,target,field})
     if (queue.length === 1) idle(upload)
   }
-  function tile(url, uniforms) {
+  function tile(url, uniforms, field='albedo') {
     new T.TextureLoader().load(base+url, texture => {
       texture.wrapS = texture.wrapT = T.RepeatWrapping
-      texture.colorSpace = T.SRGBColorSpace
-      attach(texture,uniforms,'albedo')
+      if (field === 'albedo') texture.colorSpace = T.SRGBColorSpace
+      attach(texture,uniforms,field)
     })
   }
   new T.TextureLoader().load(base+'treeline.webp', texture => {
@@ -37,12 +41,7 @@ export function outdoor(view) {
     attach(texture,garden.getObjectByName('远景林带').material.uniforms,'leaves')
   })
   tile('aerial_grass_rock_diff_1k.jpg', garden.getObjectByName('山谷地形').material.uniforms)
-  const surfaces = new Set()
-  view.root.traverse(mesh => {
-    const surface = mesh.material?.userData.surface
-    if (surface) surfaces.add(surface)
-  })
-  if (surfaces.size) tile('gravel_road_diff_1k.jpg',[...surfaces])
+  loadPaving(view,tile)
   new T.FileLoader().setResponseType('arraybuffer').load(base+'kloppenheim_06.rgb9e5', bytes => {
     if (view.stopped || bytes.byteLength !== 1024*256*4) return
     const texture = new T.DataTexture(new Uint32Array(bytes),1024,256,T.RGBFormat,T.UnsignedInt5999Type)
@@ -51,4 +50,28 @@ export function outdoor(view) {
     texture.wrapS = T.RepeatWrapping
     attach(texture,garden.getObjectByName('自然天光').material.uniforms,'radiance')
   })
+}
+
+function loadPaving(view,tile) {
+  const groups = new Map()
+  view.root.traverse(mesh => {
+    const data = mesh.material?.userData
+    if (!data?.family) return
+    const name = data.family === 'sump' ? 'gravel_road' : data.family
+    if (!groups.has(name)) groups.set(name,new Set())
+    groups.get(name).add(data.surface)
+  })
+  for (const [name,set] of groups) tile(name+'_diff_1k.jpg',[...set])
+  if (view.ratio < 1) return
+  const pending = []
+  for (const [name,set] of groups) {
+    pending.push([name+'_nor_gl_1k.jpg',[...set],'reliefMap'],[name+'_arm_1k.jpg',[...set],'packedMap'])
+  }
+  const next = () => {
+    if (view.stopped || !pending.length) return
+    if (view.yard && !view.tween && !view.arriving) tile(...pending.shift())
+    if (pending.length && view.yard) view.mapTimer=setTimeout(next,180)
+  }
+  view.loadMaps = next
+  view.mapTimer=setTimeout(next,500)
 }

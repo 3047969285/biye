@@ -40,7 +40,7 @@ export function prepare(view) {
     view.compiling = root
     view.lines = []
     view.cancelUpload = idle(() => {
-      view.ground = landscape(false)
+      view.ground = landscape(false,view.ratio<1)
       view.cancelUpload = idle(() => buildTerrain(view), 24)
     },24)
   })

@@ -639,11 +639,11 @@ test('巡检沿检修路平移，保留视线并在退出时清除惯性', { ski
   const direction = position.clone().sub(view.controls.target)
   for (let i=0;i<120;i++) stepRoad(view,i*16,()=>false)
   assert.equal(view.walk,null)
-  assert.ok(Math.abs(position.x-4.22)<1e-10)
+  assert.ok(position.x>3.32 && position.x<=3.46, "打开的门扇应阻挡横向移动")
   assert.ok(position.clone().sub(view.controls.target).distanceTo(direction)<1e-10)
   wheel(-100000)
   stepRoad(view,2000,()=>true)
-  assert.ok(Math.abs(position.x+6.5)<1e-10)
+  assert.ok(position.x>=-8.18 && position.x< -8.08, "不能穿过围栏转角摄像杆")
   assert.ok(Math.abs(position.z-5.4)<1e-10)
   wheel(120)
   roadMode(view,false)
@@ -653,4 +653,64 @@ test('巡检沿检修路平移，保留视线并在退出时清除惯性', { ski
   stop()
   roadMode(view,true)
   assert.equal(wheel(120),true)
+})
+
+test('自由巡检按镜头朝向移动，碰到围堰贴边滑行，失焦停止', { skip: !registerHooks }, t => {
+  resolveScene(t)
+  const { Vector3 } = require('three')
+  const { bindRoad, roadMode, stepRoad } = require('../src/gridAtlas/roadView.js')
+  const { slide, clearPath } = require('../src/gridAtlas/walk.js')
+  const p = new Vector3(-3.3,.96,5.4)
+  const view = {yard:true,canvas:new EventTarget(),camera:{position:p},
+    controls:{target:new Vector3(-3.3,1.5,2.5)},invalidate(){}}
+  const stop = bindRoad(view)
+  roadMode(view,true)
+  const press = code => view.canvas.dispatchEvent(Object.assign(new Event('keydown'),{code}))
+  press('KeyW')
+  for (let i=0;i<100;i++) stepRoad(view,i*16,()=>false)
+  assert.ok(p.z>=4.23 && p.z<4.27)
+  press('KeyA')
+  for (let i=100;i<190;i++) stepRoad(view,i*16,()=>false)
+  assert.ok(p.x< -4.5 && clearPath(p.x,p.z))
+  view.canvas.dispatchEvent(new Event('blur'))
+  assert.equal(stepRoad(view,4000,()=>false),false)
+  slide(view,-1.6,0)
+  slide(view,0,-30)
+  assert.ok(p.z< -5.7 && p.z>=-5.8)
+  assert.ok(Math.abs(view.controls.target.z-p.z+2.9)<1e-10)
+  assert.equal(p.y,.96)
+  assert.equal(clearPath(7,-3),false)
+  assert.equal(clearPath(3.76,5.55),false)
+  for (const [dx,dz] of [[10.7,0],[0,10.5],[-10.7,0]]) {
+    slide(view,dx,dz)
+    assert.ok(clearPath(p.x,p.z))
+  }
+  assert.ok(p.x< -5.6 && p.z>4.6)
+  stop()
+})
+
+test('巡检远近切换保留主变机位，复用附件，隐藏被替换的模型', {skip:!registerHooks}, t=>{
+  resolveScene(t)
+  const {yard} = require('../src/gridAtlas/yard.js')
+  const {nearEquipment} = require('../src/gridAtlas/closeFittings.js')
+  const {Vector3} = require('three')
+  const jobs = []
+  const before = global.window
+  global.window={requestAnimationFrame:fn=>jobs.push(fn)}
+  t.after(()=>{global.window=before})
+  const view={yard:true,root:yard(),camera:{position:new Vector3(-1,1,5)},ratio:1,invalidate(){}}
+  nearEquipment(view)
+  assert.equal(jobs.length,1)
+  jobs.shift()()
+  nearEquipment(view)
+  const [a,b]=view.mounts
+  assert.ok(a.mesh.visible && b.mesh.visible)
+  assert.equal(a.mesh.children[0].geometry,b.mesh.children[0].geometry)
+  a.group.visible=false
+  nearEquipment(view)
+  assert.ok(!a.mesh.visible && b.mesh.visible)
+  view.camera.position.y=18
+  nearEquipment(view)
+  assert.equal(b.mesh.visible,false)
+  assert.equal(jobs.length,0)
 })

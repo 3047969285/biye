@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { fasteners, fanHardware } from './closeFittings'
 import { activePart } from './activePart'
 import { flange, sleeve } from './fittings'
 import { silver, blue, iron, copper, dark, ice, porcelain, enamel, gold, teal, X, Z } from './kit'
@@ -203,9 +204,10 @@ function radiatorValves({cyl, box, put, compact}, s) {
 }
 
 function cooling(kit) {
-  const { part, box, cyl, tube } = kit
+  const { part, box, cyl, tube, put, compact } = kit
   for (const s of [-1, 1]) {
     part((s < 0 ? '后' : '前') + '侧散热器', '成排薄片扩大散热面积，上下集管与油箱相连。', [0, 0, s * 2])
+    if (s>0 && !kit.compact) fanHardware(kit)
     radiatorValves(kit,s)
     for (const x of [-0.96, 0.29]) fan(kit, x, s)
     for (const y of [-0.77, 0.73]) {
@@ -214,7 +216,8 @@ function cooling(kit) {
     }
     for (let i = 0; i < 32; i++) {
       const x = -1.55 + i * 0.08
-      box(silver, [x, 0, s * 1.3], [0.038, 1.67, 0.53], 0.016)
+      if (compact) put('coolingFin',()=>new T.BoxGeometry(.038,1.67,.53),silver,[x,0,s*1.3],undefined,'散热片')
+      else box(silver, [x, 0, s * 1.3], [0.038, 1.67, 0.53], 0.016)
       for (const y of [-0.58, 0.58]) box(blue, [x, y, s * 1.563], [0.04, 0.03, 0.02], 0)
     }
   }
@@ -336,6 +339,7 @@ export function transformer(kit) {
     kit.internals(false)
   }
   tank(kit)
+  if (!kit.compact) fasteners(kit)
   lidHardware(kit)
   conservator(kit)
   cooling(kit)

@@ -10,7 +10,7 @@ export function elevation(x, z) {
   const far = T.MathUtils.smoothstep(d, 31, 82)
   const corridor = T.MathUtils.smoothstep(Math.abs(z - 7.22), 1, 6)
   const clearing = z < 0 ? T.MathUtils.smoothstep(Math.abs(x+1), 3.8, 12) : 1
-  return -.124 + corridor * (.54 + .46*clearing) * (near * (1.25 + .45*ridge + .13*crag) + far * (4.85 + 1.85*ridge + .38*crag))
+  return -.124 + corridor * (.54 + .46*clearing) * (near * (1.25 + .45*ridge + .13*crag) + far * (6.3 + 2.23*ridge + .64*crag + .36*Math.sin(x*.85+ridge*3.)))
 }
 
 function hills(economy) {
@@ -63,8 +63,9 @@ function hills(economy) {
         vec3 asphalt=vec3(.063,.078,.09)*(1.+.32*grain);
         asphalt+=.41*stripe*step(.5,fract(p.x/.8+.25))*(1.-smoothstep(.05,.24,px));
         land=mix(asphalt,land,smoothstep(.65,.76+px,road));
-        float haze=smoothstep(10.,104.,d);
-        land=mix(land,vec3(.56,.67,.74),pow(haze,.62)*.91);
+        float escarpment=smoothstep(44.,84.,d)*smoothstep(.25,.76,1.-light+.24*m);
+        land=mix(land,vec3(.18,.17,.14)*(.55+2.*variation),escarpment*.54);
+        land=mix(land,vec3(.56,.67,.74),pow(smoothstep(10.,104.,d),.62)*.91);
         gl_FragColor=vec4(land*grade,1.);
         #include <colorspace_fragment>
       }`
@@ -153,7 +154,9 @@ export function canopy() {
       void main(){
         vec4 texel=texture2D(leaves,st);
         if(ready<.5 || texel.a<.32) discard;
-        vec3 color=texel.rgb*tint*mix(.54,1.,texel.a);
+        float fringe=smoothstep(.48,.95,st.y);
+        vec3 color=texel.rgb*tint*mix(.46,1.,texel.a);
+        color*=mix(vec3(.65,.73,.77),vec3(1.23,1.14,.91),fringe);
         gl_FragColor=vec4(grade*mix(color,vec3(.56,.67,.74),haze),1.);
         #include <colorspace_fragment>
       }`

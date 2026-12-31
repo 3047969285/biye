@@ -6,7 +6,11 @@
 | --- | --- | --- |
 | kloppenheim_06.rgb9e5 | [Kloppenheim 06](https://polyhaven.com/a/kloppenheim_06) | 上半球 HDR 辐射贴图 |
 | aerial_grass_rock_diff_1k.jpg | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) | 林地和草坡 |
-| gravel_road_diff_1k.jpg | [Gravel Road](https://polyhaven.com/a/gravel_road) | 站坪碎石 |
+| gravel_road_*_1k.jpg | [Gravel Road](https://polyhaven.com/a/gravel_road) | 站坪与油池碎石 |
+| asphalt_02_*_1k.jpg | [Asphalt 02](https://polyhaven.com/a/asphalt_02) | 检修道路 |
+| concrete_wall_004_*_1k.jpg | [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) | 混凝土围堰、基础与墙面 |
+
+三组地表素材的 diff 为颜色，nor_gl 为 OpenGL 法线，arm 的 RGB 依次为环境遮蔽、粗糙度和金属度。低配置设备仅请求颜色贴图，其余设备在进站动画结束后分批请求细节贴图。
 
 环境为通用示意。设备模型由项目的几何构造代码生成，尺寸未经过现场测绘。
 

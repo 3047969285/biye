@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { tilt } from './geography'
-import { reduced } from './motion'
+import { reduced } from './resolution'
 import { outline } from './mapBounds'
 
 const home = tilt + 0.105

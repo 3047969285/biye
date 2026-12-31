@@ -30,3 +30,5 @@ export function quality(maximum) {
 export function bufferRatio(width, height, ratio) {
   return Math.min(ratio, Math.sqrt(4000000 / (width * height)) * Math.min(1, ratio))
 }
+
+export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches

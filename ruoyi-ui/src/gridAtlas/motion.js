@@ -1,10 +1,11 @@
+import { nearEquipment } from './closeFittings'
 import { roadPose, stepRoad } from './roadView'
 import { bays } from './routes'
 import { detail } from './detail'
-import { quality, bufferRatio } from './resolution'
+import { quality, bufferRatio, reduced } from './resolution'
 import * as T from 'three'
 
-export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+export { reduced }
 
 // Changing the drawing-buffer dimensions clears the canvas. Resize and paint
 // together even if the page was backgrounded between layout and animation.
@@ -15,6 +16,7 @@ export function draw(view) {
     view.size = {w,h}
     view.renderer.setDrawingBufferSize(w,h,bufferRatio(w,h,view.ratio))
   }
+  if (view.yard) nearEquipment(view)
   view.renderer.render(view.scene,view.camera)
   if (view.size && view.marker) view.marker()
 }
@@ -163,7 +165,7 @@ function startPose(view, goal) {
 
 // Retain the actual eye and orbit pivot as the starting pose of a detail shot.
 export function zoomTo(view) {
-  view.walk = null
+  view.stopWalk?.()
   const goal = target(view, true)
   if (reduced()) return frame(view, true)
   const start = startPose(view,goal)
@@ -224,8 +226,7 @@ function advance(view, time) {
     const distance = start.distance * Math.pow(goal.distance / start.distance, weight)
     if (goal.road || (view.yard && start.fov > goal.fov)) {
       // Interpolate the eye separately so changing bays stays on the road.
-      center.copy(goal.center).addScaledVector(goal.dir,goal.distance).lerp(start.origin,1-weight)
-      if (start.fov !== goal.fov) center.y += 6*weight*(1-weight)
+      trackEye(start,goal,center,weight)
       center.addScaledVector(eye,-distance)
     }
     apply(view,center,eye,distance,T.MathUtils.lerp(start.fov,goal.fov ?? start.fov,weight))
@@ -242,4 +243,20 @@ export function settle(view) {
   }
   if (view.tween.groups.length) view.key.shadow.needsUpdate = true
   view.tween = null
+}
+
+
+// Move vertically clear of the equipment before crossing a bay from a free
+// walk position. The usual entry from the front stays on a shallow arc.
+function trackEye(start,goal,center,weight) {
+  center.copy(goal.center).addScaledVector(goal.dir,goal.distance)
+  const overYard = Math.min(start.origin.z,center.z)<4.55
+  const acrossGate = (start.origin.x-3.76)*(center.x-3.76)<0
+  if (overYard) {
+    center.lerp(start.origin,1-ease((weight-.16)/.68))
+    center.y += 5*ease(Math.min(weight,1-weight)*5)
+  } else {
+    center.lerp(start.origin,1-weight)
+    if (start.fov!==goal.fov || acrossGate) center.y+=6*weight*(1-weight)
+  }
 }

@@ -1,3 +1,4 @@
+import { keyboard, slide, stride } from './walk'
 import * as T from 'three'
 
 // Keep the eye on the service road. Orbiting around a transformer from here
@@ -11,6 +12,7 @@ export function roadPose(bay) {
 }
 
 export function roadMode(view, active) {
+  view.stopWalk?.()
   view.road = active
   view.walk = null
   view.controls.enabled = !active
@@ -19,10 +21,13 @@ export function roadMode(view, active) {
 
 export function bindRoad(view) {
   const { canvas, camera, controls } = view
+  const unbind = keyboard(view)
   let drag
   const direction = new T.Vector3()
+  const aim = new T.Vector3()
   const down = e => {
     if (!view.road || view.tween || !e.isPrimary || e.button !== 0) return
+    canvas.focus({preventScroll:true})
     canvas.setPointerCapture(e.pointerId)
     drag = { id:e.pointerId, x:e.clientX, y:e.clientY, angles:new T.Spherical().setFromVector3(
       controls.target.clone().sub(camera.position)) }
@@ -34,34 +39,44 @@ export function bindRoad(view) {
     const {radius,phi,theta} = drag.angles
     const k = 1.35 / canvas.clientHeight
     direction.setFromSphericalCoords(radius,T.MathUtils.clamp(phi-dy*k,.57,2.48),theta+dx*k)
-    controls.target.copy(camera.position).add(direction)
+    view.turning = true
     view.invalidate()
+  }
+  view.look = (dt,instant) => {
+    aim.copy(controls.target).sub(camera.position)
+    const finish = instant || aim.distanceToSquared(direction)<1e-6
+    aim.lerp(direction,finish ? 1 : 1-Math.exp(-dt/32)).setLength(direction.length())
+    controls.target.copy(camera.position).add(aim)
+    view.turning = !finish
   }
   const end = () => { drag = null }
   const wheel = e => {
     if (!view.road || e.ctrlKey) return
     e.preventDefault()
-    if (view.tween) return
+    if (view.tween || view.stride) return
     const delta = e.deltaY * (e.deltaMode ? 16 : 1)
-    view.walk = T.MathUtils.clamp((view.walk ?? camera.position.x)+delta*.004,-6.5,4.22)
+    view.walk = T.MathUtils.clamp((view.walk ?? camera.position.x)+delta*.004,-8.56,8.56)
     view.invalidate()
   }
   const events = {pointerdown:down,pointermove:move,lostpointercapture:end,wheel}
   for (const [name,fn] of Object.entries(events)) canvas.addEventListener(name,fn,{passive:false})
   return () => {
+    unbind()
     for (const [name,fn] of Object.entries(events)) canvas.removeEventListener(name,fn)
   }
 }
 
 export function stepRoad(view,time,reduced) {
-  if (view.walk == null) return false
+  if (!view.road || view.tween || (view.walk == null && !view.turning && !view.stride && !view.vx && !view.vz)) return false
   const dt = T.MathUtils.clamp(time-(view.walkTime ?? time-16),0,40)
   view.walkTime = time
+  if (view.turning) view.look(dt,reduced())
+  if (view.walk == null) return stride(view,dt,reduced()) || view.turning
   const dx = view.walk-view.camera.position.x
   const end = Math.abs(dx)<.001 || reduced()
   const step = end ? dx : dx*(1-Math.exp(-dt/110))
-  view.camera.position.x += step
-  view.controls.target.x += step
-  if (end) view.walk = null
-  return !end
+  const before = view.camera.position.x
+  slide(view,step,0)
+  if (end || before === view.camera.position.x) view.walk = null
+  return view.walk != null || view.turning
 }

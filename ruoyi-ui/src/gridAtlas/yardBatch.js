@@ -1,51 +1,13 @@
+import { pavingMaterial } from './yardPbr'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const animated = new Set(['表针', '通信指示灯', '轴流风扇叶片', '悬垂绝缘子串', '光伏电池串'])
 
-// 站坪使用世界尺度的碎石纹理，照片加载前保留程序纹理。
-function gravel(material, stone, pit) {
-  const surface = { wet:{value:0}, albedo:{value:null}, ready:{value:0} }
-  material.userData.surface = surface
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms,surface)
-    shader.vertexShader =
-      'varying vec2 yardUv;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nyardUv = (instanceMatrix * vec4(position,1.)).xz;')
-    shader.fragmentShader =
-      'varying vec2 yardUv; uniform float wet; uniform sampler2D albedo; uniform float ready;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-       vec2 p = floor(yardUv * 119.);
-       float grain = fract(4375.14*sin(dot(p,vec2(41.35,71.51))));
-       float amount = 1. - smoothstep(.008,.026,length(fwidth(yardUv)));
-       float variation=sin(yardUv.x*3.+sin(yardUv.y*7.))*sin(yardUv.y*2.+yardUv.x);
-       vec2 bay = vec2(abs(abs(yardUv.x+1.)-2.3),yardUv.y);
-       vec2 pad = max(abs(bay-vec2(0.,2.55))-vec2(1.845,1.38),0.);
-       vec2 wall = max(abs(yardUv-vec2(7.01,-3.45))-vec2(1.4,2.065),0.);
-       vec2 aisle = max(abs(bay-vec2(0.,-3.))-vec2(1.55,.645),0.);
-       vec2 switchBase = max(abs(bay-vec2(0.,-1.27))-vec2(1.55,.335),0.);
-       float edge = min(min(length(pad),length(wall)),min(length(aisle),length(switchBase)));
-       float occlusion = ${pit ? 'smoothstep(0.,.23,min(abs(bay.x-.866)-.16,1.36-abs(bay.y-2.55)))' : 'smoothstep(0.,.32,edge)'};
-       ${pit ? `vec2 wheel=vec2(abs(bay.x-.866),abs(abs(bay.y-2.55)-.625));
-       occlusion*=.48+.52*smoothstep(.77,1.47,length((bay-vec2(0.,2.55))*vec2(.82,1.12)));
-       occlusion*=smoothstep(.06,.33,length(wheel));` : ''}
-       float rock=dot(texture2D(albedo,yardUv*${pit ? ".57" : stone ? ".33" : "1.12"}).rgb,vec3(.24,.65,.11));
-       diffuseColor.rgb*=mix(1.,${pit ? 'clamp(rock*5.2+.16,.22,2.)' : stone ? 'clamp(rock*3.1+.49,.54,1.56)' : 'clamp(rock*1.75+.72,.69,1.35)'},ready);
-       float lane = abs(abs(yardUv.x+.795)-5.455);
-       lane = min(lane,min(abs(yardUv.y-4.91),abs(yardUv.y+5.48)));
-       float tire = 1.-smoothstep(.035,.16,abs(lane-.39));
-       ${!stone && !pit ? 'diffuseColor.rgb *= 1.-.19*tire*(.75+.25*variation);' : ''}
-       diffuseColor.rgb *= (.85 + variation*.062 + (grain - .5) * .72 * amount) * mix(.31,1.,occlusion);
-       float damp=wet*smoothstep(-1.4,.68,variation+.21*grain);
-       diffuseColor.rgb*=1.-.39*damp;`
-      ).replace('#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.19,damp*.87);`
-      )
-  }
-}
+const families = new Map([
+  [0x767d79,'gravel_road'], [0x797670,'sump'], [0x303a40,'asphalt_02'],
+  [0x96a0aa,'concrete_wall_004'], [0xa9acaa,'concrete_wall_004']
+])
 
 // Diffuse dirt gathers at the foot of the plinth and beneath rain streaks.
 // Surface variation is measured in station coordinates, including duplicated bays.
@@ -63,18 +25,28 @@ function exposed(shader) {
     float paint=1.-smoothstep(.48,.7,metalness);
     diffuseColor.rgb*=vec3(1.,.99,.95)*(.97+.125*grain+.038*wav*paint);
     diffuseColor.rgb*=mix(vec3(1.),vec3(.68,.625,.56),foot*paint);
-    roughnessFactor=clamp(roughnessFactor+.08*foot+.055*grain+.018*wav,.16,1.);
+    float seam=pow(max(0.,sin(s*44.+.66*sin(s*92.))),10.);
+    float run=seam*(1.-smoothstep(0.,.86,abs(plant.y-2.12+wav*.19)));
+    vec2 local=vec2(abs(abs(plant.x+1.)-2.3),abs(plant.z-2.55));
+    float tank=(1.-smoothstep(1.17,1.42,local.x))*(1.-smoothstep(1.,1.41,local.y));
+    float under=tank*(1.-smoothstep(.48,1.02,plant.y));
+    float lip=tank*smoothstep(2.02,2.18,plant.y)*(1.-smoothstep(2.18,2.21,plant.y));
+    diffuseColor.rgb*=1.-.39*under-.22*lip-.087*run;
+    roughnessFactor=clamp(roughnessFactor+.08*foot+.055*grain+.018*wav+.09*run,.16,1.);
   `)
 }
 
 function collect(mesh, batches) {
   const { material, geometry } = mesh
   const hex = material.color.getHex()
-  if ([0x767d79,0x303a40,0x797670].includes(hex)) {
-    const stone=material.color.getHex() === 0x767d79
-    if (stone) mesh.name='站坪碎石'
-    material.customProgramCacheKey = () => 'aggregate-' + hex
-    gravel(material,stone,hex === 0x797670)
+  if (families.has(hex)) {
+    if (hex === 0x767d79) mesh.name='站坪碎石'
+    pavingMaterial(material,families.get(hex))
+    return
+  }
+  if (mesh.name === '散热片') {
+    mesh.material = material.clone()
+    mesh.material.onBeforeCompile = pressedSteel
     return
   }
   if (animated.has(mesh.name) || mesh.count > 30) return
@@ -123,4 +95,21 @@ export function* batchGroup(group) {
       group.add(mesh)
     }
   return group
+}
+
+// Recesses between the pressed fins receive much less sky light than the
+// rolled edges. The local position follows both mirrored radiator banks.
+function pressedSteel(shader) {
+  shader.vertexShader='varying vec3 fin; varying vec3 bank;\n'+shader.vertexShader.replace(
+    '#include <begin_vertex>', '#include <begin_vertex>\nfin=position; bank=(instanceMatrix*vec4(position,1.)).xyz;')
+  shader.fragmentShader='varying vec3 fin; varying vec3 bank;\n'+shader.fragmentShader.replace(
+    '#include <opaque_fragment>', `
+      float ridge=smoothstep(.232,.265,abs(fin.z));
+      float flange=smoothstep(.766,.835,abs(fin.y));
+      float cavity=.29+.65*max(ridge,flange);
+      float dx=min(abs(bank.x+3.9816),abs(bank.x+3.0941));
+      float rotor=1.-smoothstep(.27,.48,length(vec2(dx,bank.y-1.415)));
+      float streak=.96+.04*sin(111.*bank.x+.9*sin(23.*bank.x)+bank.y);
+      outgoingLight*=streak*cavity*(1.-.46*rotor);
+      #include <opaque_fragment>`)
 }

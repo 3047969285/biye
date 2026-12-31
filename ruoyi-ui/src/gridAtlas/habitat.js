@@ -62,7 +62,7 @@ export function grove(count) {
 }
 
 // One instanced draw for dry seed heads and mixed grass at the edge of the access road.
-export function verge(root, random) {
+export function verge(root, random, economy = false) {
   const points=[], colors=[]
   for (let i=0;i<10;i++) {
     const a = i*2.4
@@ -76,11 +76,12 @@ export function verge(root, random) {
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geometry.computeVertexNormals()
   const material = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  const grass = new T.InstancedMesh(geometry,material,2700)
+  const grass = new T.InstancedMesh(geometry,material,economy ? 1600 : 4800)
   const matrix = new T.Matrix4(), scale = new T.Vector3(), tint = new T.Color()
   for (let i=0;i<grass.count;i++) {
-    const x = random()*21-10.5
-    const z = 8.06+random()**2*3.7
+    const side = i%3===0
+    const x = side ? (i%2 ? -1 : 1)*(9.44+random()*3.75) : random()*21-10.5
+    const z = side ? random()*13-7 : 8.06+random()**2*3.7
     const mass = .5+.24*Math.sin(4*x+z)+.23*Math.cos(9*z-x)
     const h = .055+(.05+.18*mass)*random()
     matrix.makeRotationY(random()*6.28).scale(scale.set(h,h,h)).setPosition(x,-.131,z)

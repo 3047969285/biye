@@ -38,7 +38,8 @@
         v-show="!failed && kind"
         key="webgl"
         ref="canvas"
-        :title="operating ? animation + '演示' : null"
+        :tabindex="road ? 0 : -1"
+        :title="road ? 'WASD 或方向键移动，拖动环顾' : operating ? animation + '演示' : null"
         :aria-label="title + ' 三维结构'"
       />
       <canvas key="snapshot" ref="previous" class="previous" aria-hidden="true" />
@@ -331,10 +332,12 @@ export default {
       this.aerial = mode === 'above'
       this.road = mode === 'road'
       this.viewer.vantage(this.aerial, this.road)
+      if (this.road) this.$nextTick(() => this.$refs.canvas?.focus({preventScroll:true}))
     },
     selectFeed(i) {
       this.feed = i
       this.viewer.feed(i)
+      if (this.road) this.$refs.canvas.focus({preventScroll:true})
     },
     inspect(mode) {
       this.display(0)
@@ -781,6 +784,7 @@ summary {
   overflow:hidden;
   box-shadow:0 16px 54px #010d1d42;
 }
+.stationView canvas:focus { outline:none; }
 .perspectives { display:grid; grid-template-columns:repeat(3,1fr); padding:4px; background:#75e4d611; border-radius:10px; }
 .perspectives button { padding:.58em 0; color:#c0d1e5; border-radius:8px; font-size:var(--control); }
 .perspectives button[aria-pressed=true] { background:#5ae1d828; color:#85fff1; }

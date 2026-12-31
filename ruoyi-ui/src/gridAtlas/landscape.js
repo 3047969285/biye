@@ -5,7 +5,7 @@ import { contact, paving, grove, verge } from './habitat'
 import * as T from 'three'
 
 // 围栏外的场地独立于设备拾取与取景包围盒。树冠避开进线走廊和站门。
-export function landscape(terrain = true) {
+export function landscape(terrain = true, economy = false) {
   const root = new T.Group()
   const blocks = [],
     trees = [], trunks = []
@@ -36,10 +36,10 @@ export function landscape(terrain = true) {
   belt.castShadow = false
   siteLighting(root)
   contact(root,trunks)
-  woodland(root, random, leaves)
-  verge(root, random)
+  woodland(root, random, leaves, economy)
+  verge(root, random, economy)
   approach(root)
-  if (terrain) valley(root)
+  if (terrain) valley(root,economy)
   return root
 }
 
@@ -100,21 +100,21 @@ function roadside(blocks, add) {
 }
 
 // Distant copses share a single draw. The entrance, road and line approach stay clear.
-function woodland(root, random, leaves) {
+function woodland(root, random, leaves, economy) {
   const rows = []
-  for (let i=0; i<135; i++) {
+  for (let i=0; i<(economy ? 91 : 181); i++) {
     const angle=random()*Math.PI*2
-    const radius=16+random()*38
+    const radius=14+random()**1.27*53
     for (let j=0; j<19; j++) {
       const x=Math.cos(angle)*radius+random()*6-3
       const z=Math.sin(angle)*radius+random()*6-3
       if (Math.abs(z-7.22)<2.3 || (z<0 && Math.abs(x+1)<4)) continue
-      const h=.65+random()*1.25
+      const h=(.56+random()*1.45)*(1+.28*Math.sin(x*.53+z*.2))
       const color=[0x435f41,0x435c37,0x385444,0x577047][j%4]
       rows.push({x,z,h,y:elevation(x,z)-h*.10,w:h*.86,d:h*.86,color,turn:angle})
     }
   }
-  batch(root,rows,grove(2),leaves)
+  batch(root,rows,grove(economy ? 1 : 2),leaves)
   const forest=root.children[root.children.length-1]
   forest.castShadow=forest.receiveShadow=false
   forest.name='远景林带'

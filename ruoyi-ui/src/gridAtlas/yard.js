@@ -47,6 +47,7 @@ function place(type, placements) {
   const matrices = placements.map(({ x, y, z, scale }) =>
     new T.Matrix4().makeScale(scale, scale, scale).setPosition(x, y - base * scale, z)
   )
+  if (type === 'transformer') group.userData.fittingPose = matrices[0].toArray()
   for (const item of source.children)
     for (const mesh of item.children) {
       const batch = new T.InstancedMesh(mesh.geometry, mesh.material, placements.length * mesh.count)
