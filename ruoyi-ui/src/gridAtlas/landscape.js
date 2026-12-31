@@ -1,3 +1,5 @@
+import { litter } from './litter'
+import { copse } from './copse'
 import { meadow } from './meadow'
 import { siteLighting } from './siteLighting'
 import { approach } from './approach'
@@ -62,6 +64,7 @@ export function landscape(terrain = true, economy = false) {
   woodland(root, random, leaves, economy)
   verge(root, random, economy, elevation)
   meadow(root,random,economy)
+  litter(root,random,economy)
   approach(root)
   if (terrain) valley(root,economy)
   return root
@@ -153,7 +156,7 @@ function woodland(root, random, leaves, economy) {
         d:height*1.46,color:0x656438,turn:angle+1.25})
     }
   }
-  const forest=batch(root,rows,grove(economy ? 2 : 3),leaves)
+  const forest=batch(root,rows,copse(economy),leaves)
   forest.castShadow=forest.receiveShadow=false
   forest.name='远景林带'
 }

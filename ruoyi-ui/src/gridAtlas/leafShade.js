@@ -29,7 +29,7 @@ export function shadeLinks(data) {
   const read=(key,fallback)=>({get value(){return data.canopy?.[key].value ?? fallback}})
   return {
     sunDir:read('sunDir',{x:0,y:1,z:0}),groundShade:read('groundShade',null),
-    leafMask:read('leafMask',null),leafReady:read('leafReady',0),
+    leafDepth:read('leafDepth',0),leafMask:read('leafMask',null),leafReady:read('leafReady',0),
     windTime:read('windTime',0),cloud:read('cloud',1)
   }
 }

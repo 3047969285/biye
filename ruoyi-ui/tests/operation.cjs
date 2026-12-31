@@ -804,12 +804,25 @@ test('实景植被和树根共用世界坐标，昼夜变换只影响光照', {s
   for (const economy of [false,true]) {
     const scene=landscape(true,economy)
     const asset=await preview(Uint8Array.from(bytes).buffer)
-    plantVerge(scene,asset.root,new Texture(),new Texture())
+    plantVerge(scene,asset.root,new Texture(),new Texture(),null,!economy)
     const wood=scene.getObjectByName('实景枝干')
     const leaves=scene.getObjectByName('实景树冠')
     const grass=scene.getObjectByName('实景草簇')
     const fallback=scene.getObjectByName('近景植被')
     const sky=scene.getObjectByName('自然天光').material.uniforms
+    assert.equal(leaves.castShadow,!economy)
+    assert.equal(wood.castShadow,!economy)
+    assert.equal(Boolean(leaves.customDepthMaterial),!economy)
+    if(!economy){
+      const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <alphatest_fragment>'}
+      leaves.customDepthMaterial.onBeforeCompile(shader)
+      assert.equal(shader.uniforms.windTime,leaves.material.uniforms.windTime)
+      assert.equal(shader.uniforms.atlas,leaves.material.uniforms.atlas)
+      let released=false
+      leaves.customDepthMaterial.addEventListener('dispose',()=>{released=true})
+      leaves.material.dispose()
+      assert.ok(released)
+    }
     assert.equal(fallback.visible,false)
     assert.equal(scene.getObjectByName('路肩草丛').visible,false)
     assert.deepEqual(wood.instanceMatrix.array,leaves.instanceMatrix.array)
@@ -977,4 +990,41 @@ test('碎石和草坡共享树冠遮罩及太阳、云量和风的实时状态',
   assert.equal(links.cloud.value,.4)
   assert.equal(links.sunDir.value,data.canopy.sunDir.value)
   assert.equal(links.groundShade.value,data.canopy.groundShade.value)
+})
+
+test('近山和天际线有不同景深，水平接缝连续，天空不随巡检平移', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {reliefSky,foothillDepth}=require('../src/gridAtlas/skyline.js')
+  for(const low of [true,false]){
+    const sky=reliefSky(low)
+    const {position,inverseRange}=sky.attributes
+    const stride=sky.parameters.widthSegments+1
+    assert.ok(inverseRange.array.every(Number.isFinite))
+    for(let i=0;i<position.count;i++){
+      if(position.getY(i)>.72) assert.equal(inverseRange.getX(i),0)
+      if(position.getY(i)<0) assert.ok(Math.abs(inverseRange.getX(i)-1/foothillDepth)<1e-7)
+      if(i%stride===0) assert.ok(Math.abs(inverseRange.getX(i)-inverseRange.getX(i+stride-1))<1e-7)
+    }
+    assert.ok(inverseRange.array.some(n=>n>.0006 && n<.002))
+    sky.dispose()
+  }
+})
+
+test('林带含独立枝干及立体叶簇，林下碎石和落叶避让车道', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {landscape}=require('../src/gridAtlas/landscape.js')
+  const {serviceZ}=require('../src/gridAtlas/valley.js')
+  for(const low of [true,false]){
+    const root=landscape(true,low)
+    const forest=root.getObjectByName('远景林带')
+    const {uv,position}=forest.geometry.attributes
+    assert.ok(uv.array.some(n=>n<0))
+    assert.ok(uv.array.some(n=>n>0))
+    assert.ok(position.array.every(Number.isFinite))
+    const ground=root.getObjectByName('林下落叶与碎石').geometry
+    const points=ground.attributes.position
+    assert.ok(points.count>0 && points.count<=(low ? 2436 : 6678))
+    for(let i=0;i<points.count;i++)
+      assert.ok(Math.abs(points.getZ(i)-serviceZ(points.getX(i)))>.74)
+  }
 })

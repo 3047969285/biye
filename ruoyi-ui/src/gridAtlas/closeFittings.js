@@ -5,7 +5,37 @@ import { batchGroup } from './yardBatch'
 import { idle } from './idle'
 
 // All dimensions here use the transformer's own coordinates, before slot fitting.
-export function fasteners({ box, cyl, tube }) {
+function serviceHardware({box,cyl,tube}) {
+  // Riveted plate with etched ruling only. No invented manufacturer ratings.
+  for(const s of [-1,1]) {
+    const x=s*1.866
+    box(dark,[x,.43,.558],[.025,.376,.396],0)
+    box(silver,[x+s*.016,.43,.558],[.009,.346,.374],0)
+    box(iron,[x+s*.023,.55,.558],[.008,.048,.314],0)
+    for(let i=0;i<5;i++) box(iron,[x+s*.023,.305+.042*i,.558],[.006,.008,.312],0)
+    for(const z of [.39,.726]) for(const y of [.28,.58])
+      cyl(iron,[x+s*.025,y,z],.012,.016,X,.012,6)
+    for(const z of [-.64,.64]) {
+      box(silver,[s*1.782,0,z],[.014,1.88,.018],0)
+      box(dark,[s*1.783,-.92,z],[.018,.019,.112],0)
+    }
+    // Earth strap from the lug down to the support rail.
+    const u=s*1.34
+    tube(0x42644b,[[u,-1.1,1.27],[u+s*.08,-1.21,1.283],
+      [u,-1.36,1.38],[s*1.22,-1.51,1.38]],.022)
+    box(copper,[s*1.22,-1.523,1.38],[.137,.024,.086],0)
+    cyl(silver,[s*1.22,-1.496,1.38],.028,.038,undefined,.028,6)
+  }
+  for(const x of [1.19,1.41,1.63]) {
+    cyl(dark,[x,-.65,1.18],.036,.04)
+    cyl(silver,[x,-.681,1.18],.039,.029,undefined,.039,6)
+    tube(dark,[[x,-.69,1.18],[x,-.86,1.18],[x,-1.02,1.08],[x,-1.11,.89]],.021)
+  }
+}
+
+export function fasteners(kit) {
+  const {box,cyl,tube}=kit
+  serviceHardware(kit)
   for (const s of [-1,1]) {
     for (let i=0;i<11;i++) {
       const z = i*.18-.9

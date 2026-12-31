@@ -24,7 +24,7 @@ export function pavingMaterial(material, family) {
        sitePoint=(instanceMatrix*vec4(position,1.)).xyz;
        faceAxis=abs(normalize(mat3(instanceMatrix)*normal));`)
     shader.fragmentShader = `
-      ${gravel ? breeze+leafShade+'uniform float cloud;' : ''}
+      ${gravel ? breeze+leafShade+'uniform float cloud,leafDepth;' : ''}
       varying vec3 sitePoint; varying vec3 faceAxis;
       uniform sampler2D albedo,reliefMap,packedMap;
       uniform float ready,wet,reliefReady,packedReady;
@@ -93,7 +93,7 @@ function wear(wall,pit,road) {
 
 const vergeShadow = `
   float footprint=length(fwidth(yardUv));
-  if (leafReady>.5 && (abs(yardUv.x)>5. || yardUv.y< -3.5)) {
+  if (leafDepth<.5 && leafReady>.5 && (abs(yardUv.x)>5. || yardUv.y< -3.5)) {
     float sway=gust(yardUv)*smoothstep(0.,.8,windTime);
     float cover=crownShadow(yardUv,sway,footprint);
     diffuseColor.rgb*=mix(vec3(1.),vec3(.36,.43,.53),cover*(1.-.78*cloud));

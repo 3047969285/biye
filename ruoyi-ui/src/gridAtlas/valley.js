@@ -1,3 +1,4 @@
+import { reliefSky, foothillDepth } from './skyline'
 import { leafShade } from './leafShade'
 import { breeze } from './breeze'
 import * as T from 'three'
@@ -75,7 +76,9 @@ const groundFragment = `
         // translate the grass or move the road markings with the viewer.
         float edge=smoothstep(24.,66.,d);
         float height=mix(1.86,1.48,smoothstep(8.,35.,d));
-        vec3 field=backdrop(mix(vec3(p.x,-height,p.y),world-cameraPosition,edge));
+        vec3 eye=cameraPosition-vec3(0.,1.,0.);
+        vec3 rim=normalize(world-cameraPosition)+eye/${foothillDepth}.;
+        vec3 field=backdrop(mix(normalize(vec3(p.x,-height,p.y)),rim,edge));
         vec3 turf=texture2D(albedo,p*.18).rgb;
         vec3 mulch=texture2D(albedo,mat2(.055,.039,-.039,.055)*p).rgb;
         float fleck=dot(turf,vec3(.23,.68,.09))-.19;
@@ -87,8 +90,11 @@ const groundFragment = `
         float meadowMix=photoReady*(1.-.56*aerialView)*mix(.085,1.,smoothstep(12.,33.,d));
         base=mix(base,turf*vec3(.63,.93,.42),.62*ready);
         vec3 land=mix(base,field,meadowMix);
-        float slope=mix(.54+.73*light,.94,cloud);
         float grassTone=dot(mulch,vec3(.24,.65,.11));
+        float bare=(1.-smoothstep(.09,.16,grassTone+.43*fleck))
+          *(1.-smoothstep(11.,24.,d))*ready;
+        land=mix(land,vec3(.138,.096,.052)*(.8+1.9*grassTone),bare*.74);
+        float slope=mix(.54+.73*light,.94,cloud);
         land*=mix(1.,slope,detail);
         land*=mix(vec3(1.),mix(vec3(.83,.89,.84),vec3(1.12,1.03,.89),
           smoothstep(.11,.33,grassTone)),ready*detail);
@@ -142,14 +148,16 @@ function hills(economy, shared, shade) {
   return mesh
 }
 
-function atmosphere(shared) {
-  const sky = new T.Mesh(new T.SphereGeometry(1,24,12),new T.ShaderMaterial({
+function atmosphere(shared,economy) {
+  const sky = new T.Mesh(reliefSky(economy),new T.ShaderMaterial({
     side:T.BackSide, depthWrite:false, uniforms:{sunDir:{value:sun.clone()}, grade:{value:new T.Color(0xffffff)}, ...shared},
     vertexShader:`
       varying vec3 ray;
+      attribute float inverseRange;
       void main(){
         ray=position;
-        vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+        vec3 eye=cameraPosition-vec3(0.,1.,0.);
+        vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*(position-eye*inverseRange),1.);
         gl_Position=clip.xyww;
       }`,
     fragmentShader:`
@@ -187,9 +195,9 @@ export function valley(root,economy = false) {
   const shared={windTime:root.userData.wind,panorama:{value:null},photoReady:{value:0},cloud:{value:0}}
   const shade=forestShade(root,economy ? 512 : 1024)
   const foliage=root.getObjectByName('远景林带').material.uniforms
-  const ground=hills(economy,{...shared,leafMask:foliage.leaves,leafReady:foliage.ready},shade)
+  const ground=hills(economy,{...shared,leafDepth:{value:0},leafMask:foliage.leaves,leafReady:foliage.ready},shade)
   ground.material.addEventListener('dispose',()=>shade.dispose())
-  root.add(ground,atmosphere(shared))
+  root.add(ground,atmosphere(shared,economy))
 }
 
 // Apply the same distance haze as the hillside and soften the tree line at its base.
@@ -208,12 +216,13 @@ export function canopy(windTime) {
       void main(){
         vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
         vec3 root=instanceMatrix[3].xyz;
-        tip=uv.y;
+        tip=position.y;
         world=bend(world,root,tip*tip,.046*instanceMatrix[1].y,.25);
         haze=aerial(distance(world,cameraPosition));
         float seed=fract(root.x*12.35+root.z*7.4);
         float variant=floor(4.*seed);
         st=(clamp(uv,.006,.994)+vec2(mod(variant,2.),floor(variant*.5)))*.5;
+        if(uv.x<0.) st.x=-1.;
         vec3 radial=world-root;
         radial.y=(tip-.63)*instanceMatrix[1].y;
         float facing=dot(normalize(radial+vec3(.001)),sunDir);
@@ -232,11 +241,13 @@ export function canopy(windTime) {
       varying float haze;
       void main(){
         vec4 texel=texture2D(leaves,st);
-        if(ready<.5 || texel.a<.39) discard;
+        bool wood=st.x<0.;
+        if(ready<.5 || (!wood && texel.a<.36)) discard;
         float fringe=smoothstep(.48,.95,tip);
         vec3 color=texel.rgb*tint*mix(.46,1.,texel.a);
         color*=mix(vec3(.65,.73,.77),vec3(1.23,1.14,.91),fringe);
         color=mix(color,vec3(dot(color,vec3(.21,.72,.07))),.31);
+        if(wood) color=vec3(.089,.062,.042)*tint;
         gl_FragColor=vec4(grade*mix(color,vec3(.44,.54,.65),haze),1.);
         #include <colorspace_fragment>
       }`

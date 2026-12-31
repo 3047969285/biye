@@ -45,11 +45,12 @@ export function meadow(root,random,economy) {
   for(let i=0;i<mesh.count;i++){
     const x=(random()-.5)*39,z=9.5+random()**1.45*15
     const patch=.5+.29*Math.sin(x+z*.45)+.21*Math.sin(z*3.4+x*.71)
-    const h=(.025+random()**1.6*.083)*(.61+patch)
-    const w=.09+h*(1.2+random())
+    const tuft=i%7===0
+    const h=(.025+random()**1.6*.083)*(.61+patch)*(tuft ? 1.85 : 1)
+    const w=(.09+h*(1.2+random()))*(tuft ? .52 : 1)
     mat.makeRotationY(random()*6.28).scale(scale.set(w,h,w)).setPosition(x,elevation(x,z)-.018,z)
     mesh.setMatrixAt(i,mat)
-    mesh.setColorAt(i,tint.setRGB(.132+.067*patch,.147+.059*patch,.052+.026*patch))
+    mesh.setColorAt(i,tint.setRGB((tuft ? .19 : .132)+.067*patch,.147+.059*patch,.052+.026*patch))
   }
   root.add(mesh)
 }

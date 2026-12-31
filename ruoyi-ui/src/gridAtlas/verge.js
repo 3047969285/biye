@@ -22,7 +22,7 @@ function vegetation(sky, map, blade) {
         vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
         vec3 root=instanceMatrix[3].xyz;
         ${blade ? 'world=bend(world,root,smoothstep(.0,.104,position.y),.033*instanceMatrix[1].y,.51);'
-          : 'world=bend(world,root,smoothstep(1.25,4.65,position.y),.124*instanceMatrix[1].y,.46);'}
+          : crownBend}
         st=uv;
         tint=color*instanceColor;
         vec3 n=normalize(mat3(instanceMatrix)*normal);
@@ -79,7 +79,31 @@ function timber(map) {
   return mat
 }
 
-export function plantVerge(garden,model,crownMap,grassMap,bark) {
+// The visible crown and the depth pass share the exact wind deformation.
+const crownBend='world=bend(world,root,smoothstep(1.25,4.65,position.y),.124*instanceMatrix[1].y,.46);'
+
+function depthLeaves(crown,wood) {
+  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+  depth.onBeforeCompile=shader=>{
+    const {windTime,atlas}=crown.material.uniforms
+    Object.assign(shader.uniforms,{windTime,atlas})
+    shader.vertexShader=breeze+'varying vec2 leafUV;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',`
+        vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
+        vec3 root=instanceMatrix[3].xyz;
+        ${crownBend}
+        leafUV=uv;
+        vec4 mvPosition=modelViewMatrix*vec4(world,1.);
+        gl_Position=projectionMatrix*mvPosition;`)
+    shader.fragmentShader='uniform sampler2D atlas; varying vec2 leafUV;\n'+shader.fragmentShader.replace(
+      '#include <alphatest_fragment>','if(texture2D(atlas,leafUV).a<.22) discard;')
+  }
+  crown.customDepthMaterial=depth
+  crown.castShadow=wood.castShadow=true
+  crown.material.addEventListener('dispose',()=>depth.dispose())
+}
+
+export function plantVerge(garden,model,crownMap,grassMap,bark,shadows=false) {
   const sky=garden.getObjectByName('自然天光').material.uniforms
   const stand=garden.getObjectByName('近景植被')
   const oldWood=garden.getObjectByName('树干')
@@ -110,6 +134,7 @@ export function plantVerge(garden,model,crownMap,grassMap,bark) {
     grass.setMatrixAt(i,pose)
     grass.setColorAt(i,tint.setRGB(1.25,1.16,.76).multiplyScalar(1.12+.23*Math.sin(i*11)))
   }
+  if(shadows) depthLeaves(crown,wood)
   wood.receiveShadow=true
   stand.visible=roots.visible=oldWood.visible=false
 }
@@ -135,7 +160,12 @@ export function loadVerge(view,garden) {
         t.colorSpace=T.SRGBColorSpace
         view.assets.push(t)
       }
-      plantVerge(garden,asset.root,tree,grass,bark)
+      const shadows=view.key.castShadow && view.ratio>=1
+      plantVerge(garden,asset.root,tree,grass,bark,shadows)
+      if(shadows) {
+        view.key.shadow.needsUpdate=true
+        garden.getObjectByName('山谷地形').material.uniforms.leafDepth.value=1
+      }
       view.invalidate()
     }
     idle(install)
