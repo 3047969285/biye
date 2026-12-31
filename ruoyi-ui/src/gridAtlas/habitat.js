@@ -23,7 +23,7 @@ export function contact(root, trees) {
 
 // Irregular silhouettes, with darker interior leaves and sunlit tips.
 export function foliage() {
-  const geo = new T.IcosahedronGeometry(1, 2)
+  const geo = new T.IcosahedronGeometry(1, 1)
   const points = geo.attributes.position
   const tone = []
   for (let i=0; i<points.count; i++) {
@@ -34,6 +34,7 @@ export function foliage() {
     const light = .85+.36*y+.2*grain
     tone.push(light, light, light*.89)
   }
+  geo.computeVertexNormals()
   geo.setAttribute('color',new T.Float32BufferAttribute(tone,3))
   const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1})
   material.onBeforeCompile = shader => {
@@ -47,4 +48,24 @@ export function foliage() {
     `)
   }
   return { geometry: geo, material }
+}
+
+// Instance-local position keeps road grain fixed during camera movement.
+export function paving() {
+  const material = new T.MeshStandardMaterial({roughness:.94})
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec3 sitePoint;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nsitePoint=(instanceMatrix*vec4(position,1.)).xyz;')
+    shader.fragmentShader = 'varying vec3 sitePoint;\n' + shader.fragmentShader.replace(
+      '#include <color_fragment>', `#include <color_fragment>
+      vec2 uv=sitePoint.xz;
+      float footprint=length(fwidth(uv));
+      vec2 p=floor(uv*32.);
+      float noise=fract(52.982*fract(dot(p,vec2(.06711,.00584))))-.5;
+      float grain=noise*(1.-smoothstep(.012,.065,footprint));
+      float grass=1.-step(-.09,sitePoint.y);
+      float patches=sin(uv.x*3.5+sin(uv.y*5.))*cos(uv.y*2.-uv.x*.8);
+      diffuseColor.rgb*=1.+grain*mix(.32,.63,grass)+patches*mix(.033,.14,grass);`)
+  }
+  return material
 }

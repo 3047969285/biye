@@ -1,24 +1,7 @@
 <template>
   <div class="atlas">
     <Earth v-if="intro" @approach="$refs.geography && $refs.geography.reveal()" @finish="intro = false" />
-    <div class="sky" aria-hidden="true">
-      <div class="horizon" />
-      <svg viewBox="0 0 1440 880" preserveAspectRatio="none">
-        <defs>
-          <pattern id="sky-points" width="251" height="181" patternUnits="userSpaceOnUse">
-            <circle v-for="n in 26" :key="n" :cx="(n*n*67)%251" :cy="(29*n*n+13*n)%181"
-              :r="n%5 === 0 ? 1.1 : .65" fill="#b5eaff" :opacity=".16 + (n%6)*.094"/>
-          </pattern>
-        </defs>
-        <rect width="1440" height="880" fill="url(#sky-points)" />
-        <g stroke="#43caff" fill="none" stroke-width="1.2">
-          <path d="M0 96H330L366 120H1074L1110 96H1440" opacity=".28" />
-          <path d="M75 96H280M1160 96H1365M666 120H774" stroke-width="3" />
-          <path d="M0 852H302L326 828H419M1440 852H1138L1114 828H1021" opacity=".62" />
-          <path d="M32 852H192M1248 852H1408" stroke-width="3"/>
-        </g>
-      </svg>
-    </div>
+    <div class="sky" aria-hidden="true" />
     <div class="mast">
       <router-link to="/index" class="brand" title="返回设备概览">
         <svg viewBox="0 0 48 48" width="36" height="36" fill="none" stroke="currentColor" stroke-width="3.4">
@@ -51,47 +34,15 @@
       <button class="screen" aria-label="切换全屏" @click="fullscreen"><i class="el-icon-full-screen" /></button>
     </div>
     <div class="stage" :class="{ inspection: expanded, yard: kind === 'yard' }">
-      <svg class="field" viewBox="0 0 1440 680" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="current-band">
-            <stop stop-color="#256ce3" stop-opacity=".04" />
-            <stop offset=".26" stop-color="#36beff" stop-opacity=".32" />
-            <stop offset=".6" stop-color="#168aff" stop-opacity=".09" />
-            <stop offset=".87" stop-color="#37cbd4" stop-opacity=".25" />
-            <stop offset="1" stop-color="#0967ad" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-        <g stroke="url(#current-band)" fill="none" stroke-width=".85">
-          <path
-            v-for="n in 23"
-            :key="n"
-            :d="
-              'M-20 ' +
-              (468 + n * 10) +
-              ' C380 ' +
-              (780 - n * 3) +
-              ' 484 ' +
-              (238 + n * 11) +
-              ' 814 ' +
-              (448 + n * 7) +
-              ' S1190 ' +
-              (280 + n * 16) +
-              ' 1480 ' +
-              (465 + n * 7)
-            "
-          />
-        </g>
-      </svg>
       <div
+        v-if="kind !== 'yard'"
         class="directory"
         :class="{ working: expanded && bound && monitor }"
-        :key="expanded ? (kind === 'yard' ? 'station' : 'equipment') : 'map'"
+        :key="expanded ? 'equipment' : 'map'"
       >
-        <h1 :class="{ stationTitle: kind === 'yard' && site }">
+        <h1>
           {{
-            kind === 'yard'
-              ? site || '变电站'
-              : expanded
+            expanded
               ? bound && device
                 ? device.deviceName || device.deviceNo || '设备解构'
                 : '设备解构'
@@ -134,14 +85,13 @@
           :device-id="String(device.deviceId)" :alert="care ? focusedAlert : null"
           :part="care && care.part" :diagnose="diagnose" />
         <button class="browse" aria-haspopup="dialog" @click="openPanel">
-          <i class="el-icon-menu" /> {{ expanded && kind !== 'yard' ? '模型库' : '设备' }}
+          <i class="el-icon-menu" /> {{ expanded ? '模型库' : '设备' }}
         </button>
         <button v-if="expanded" class="back" @click="expanded = false">← 返回地图</button>
         <button v-if="expanded && bound && diagnose" class="ai" @click="assistant">
           {{ care ? '继续问 AI' : 'AI 诊断' }} ↗
         </button>
       </div>
-      <Orbit v-if="!expanded" class="atlas-orbit" />
       <GridMap ref="geography"
         v-if="!expanded"
         :counts="counts"
@@ -177,7 +127,17 @@
         :identity="bound && shown ? shown.deviceId : null"
         @visit="visit"
         @expand="expand"
-      />
+      >
+        <template #station>
+          <h1 class="stationTitle">{{ site || '变电站' }}</h1>
+        </template>
+        <template #navigation>
+          <div class="site-links">
+            <button class="browse" aria-haspopup="dialog" @click="openPanel"><i class="el-icon-menu" />站内设备</button>
+            <button class="back" @click="expanded = false">← 返回地图</button>
+          </div>
+        </template>
+      </Model>
       <div
         v-if="!expanded && (visible.length || !ready)"
         class="detail"
@@ -294,14 +254,13 @@ import { joinAlerts } from './live'
 import { circuitOf } from './network'
 import { depart, bridge } from './flight'
 import { locate } from './links'
-import Orbit from './Orbit'
 import GridMap from './GridMap'
 import Model from './Model'
 import { catalogue, modelOf } from './catalogue'
 import { province } from './region'
 
 export default {
-  components: { Earth: () => import('./Earth'), Orbit, ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
+  components: { Earth: () => import('./Earth'), ConsoleBar: () => import('./ConsoleBar'), GridMap, Model, Circuit, AlarmList, AlertCare, Insight },
   props: {
     reading: Object,
     alerts: Array,
@@ -737,14 +696,6 @@ header {
   grid-template-rows: 60% 40%;
   height: max(552px, calc(100svh - 98px));
 }
-.field {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  mask-image: linear-gradient(transparent 40%, black 78%, transparent);
-}
 .directory,
 .detail,
 .empty {
@@ -991,7 +942,7 @@ select {
 @media (min-width: 1001px) {
   .inspection { min-height: 0; }
   .stage:not(.inspection) {
-    margin-inline: -2vw;
+    margin-inline: 0;
     grid-template-columns: 19% minmax(0, 1fr) 28%;
     grid-template-rows: 76% 24%;
   }
@@ -1002,7 +953,7 @@ select {
   }
   .stage:not(.inspection) .directory {
     align-self: start;
-    margin-top: 8vh;
+    margin-top: 7vh;
   }
   .stage:not(.inspection) .numbers {
     margin: 6.5vh 0;
@@ -1069,9 +1020,6 @@ select {
     grid-template-rows: auto auto auto;
     align-content: start;
     padding: 24px 0;
-  }
-  .field {
-    display: none;
   }
   .working { max-height: none; }
   .directory {

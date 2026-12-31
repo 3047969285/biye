@@ -1,8 +1,9 @@
 <template>
   <section class="part-chat" @keydown.stop @wheel.stop>
-    <div v-if="manuals.length" class="part-library">
+    <details v-if="manuals.length" class="part-library">
+      <summary>关联手册 · {{ manuals.length }}</summary>
       <SourceLinks :items="manuals" />
-    </div>
+    </details>
     <button class="trigger" :aria-expanded="open" @click="toggle">
       <i class="el-icon-cpu" /> {{ open ? '收起问答' : '追问 AI' }}
     </button>
@@ -88,6 +89,7 @@ export default {
 }
 </script>
 <style scoped>
+.part-library summary { cursor:pointer; font-size:16px; color:#bbd5e8; }
 .part-library { max-height: 24vh; overflow-y: auto; scrollbar-width: thin; }
 .part-chat ::v-deep .manual-link { color: #a9efff; border: 1px solid #235073; background: #092944; font-size: 14px; line-height: 1.45; }
 .part-chat ::v-deep .manual-link:hover { background: #0a4268; }

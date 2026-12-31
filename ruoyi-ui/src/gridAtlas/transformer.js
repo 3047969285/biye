@@ -3,6 +3,26 @@ import { activePart } from './activePart'
 import { flange, sleeve } from './fittings'
 import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z } from './kit'
 
+function lidHardware({ box, cyl, put, compact }) {
+  for (const x of [-1.61,1.61]) {
+    for (const z of [-.7,.7]) {
+      box(iron, [x,1.19,z],[.28,.055,.165],.012)
+      put('liftingEye', () => new T.TorusGeometry(.091,.029,compact ? 5 : 10,compact ? 12 : 32),
+        silver, [x,1.29,z], undefined, '吊环')
+    }
+  }
+  // Bolted inspection hatch with a recessed gasket and raised handle.
+  for (const [r,h,y,paint] of [[.257,.043,1.186,iron],[.245,.022,1.216,dark],[.248,.037,1.245,silver]]) {
+    cyl(paint,[-.64,y,-.6],r,h)
+  }
+  for (let i=0; i<8; i++) {
+    const a=i*Math.PI/4
+    cyl(iron,[-.64+.21*Math.cos(a),1.28,-.6+.21*Math.sin(a)],.019,.034,undefined,.019,6)
+  }
+  for (const x of [-.73,-.55]) box(iron,[x,1.301,-.6],[.019,.08,.024],0)
+  box(iron,[-.64,1.34,-.6],[.2,.022,.024],0)
+}
+
 function tank({ part, box, cyl }) {
   part('油箱与底架', '容纳器身和绝缘油。两侧加强筋与底部承重梁构成外壳支撑。', [0, -2.65, 0])
   box(0x81949e, [0, -0.986, 0], [3.56, 0.062, 1.76])
@@ -215,6 +235,13 @@ function fittings({ part, cyl, box, tube }) {
     ],
     0.037
   )
+  // Tie rods clamp the breather cartridge between its end plates.
+  for (let i=0; i<4; i++) {
+    const a = (i+.5)*Math.PI/2
+    const x = 2.15+.126*Math.cos(a), z = .31+.126*Math.sin(a)
+    cyl(silver,[x,.1,z],.009,.61,undefined,.009,8)
+    for (const y of [-.25,.45]) cyl(iron,[x,y,z],.017,.03,undefined,.017,6)
+  }
   cyl(0xcb9359, [2.15, 0.1, 0.31], 0.108, 0.53)
   for (const y of [-0.19, 0.39]) cyl(silver, [2.15, y, 0.31], 0.144, 0.093)
   cyl(iron, [2.15, -0.3, 0.31], 0.091, 0.128)
@@ -243,6 +270,7 @@ export function transformer(kit) {
     kit.internals(false)
   }
   tank(kit)
+  lidHardware(kit)
   conservator(kit)
   cooling(kit)
   bushings(kit)

@@ -1,4 +1,4 @@
-import { contact, foliage } from './habitat'
+import { contact, foliage, paving } from './habitat'
 import * as T from 'three'
 
 // 围栏外的场地独立于设备拾取与取景包围盒。树冠避开进线走廊和站门。
@@ -27,6 +27,11 @@ export function landscape() {
       add(blocks,0x97988a,i*.48,-.041,z+.044,.466,.082,.061)
     }
   }
+  // Flush catch basins along the kerb, with grates in the same instance batch.
+  for (const x of [-8.8,-3.8,1.2,7.6]) {
+    add(blocks,0x1c2529,x,-.048,6.775,.44,.014,.12)
+    for (let i=-4;i<=4;i++) add(blocks,0x778187,x+i*.046,-.037,6.775,.021,.009,.12)
+  }
   for (const z of [6.94,7.51]) add(blocks,0x364049,0,-.051,z,21.61,.002,.17)
   // 树干、枝团使用固定种子，不随重新进站改变。
   let seed = 97
@@ -42,7 +47,7 @@ export function landscape() {
       const size = (0.16 + random() * 0.11) * h
       add(
         crowns,
-        [0x214833, 0x50682d, 0x879846, 0x385832][j % 4],
+        [0x214638, 0x4f6739, 0x76894b, 0x385837][(j + Math.floor(x*z)) & 3],
         x + r * Math.cos(a),
         h * (j === 0 ? 0.84 : 0.44 + random() * 0.26),
         z + r * Math.sin(a),
@@ -58,7 +63,7 @@ export function landscape() {
     for (let i = 0; i < 7; i++) tree(side * (4.4 + i * 0.91), -8.46 + random() * 0.35, 1.12 + random() * 0.63)
   }
   shrubs(crowns, add, random)
-  batch(root, blocks, new T.BoxGeometry())
+  batch(root, blocks, new T.BoxGeometry(), paving())
   batch(root, trunks, new T.CylinderGeometry(0.65, 1, 1, 6))
   const leaves = foliage()
   batch(root, crowns, leaves.geometry, leaves.material)

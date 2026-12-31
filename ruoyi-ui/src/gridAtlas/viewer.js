@@ -3,7 +3,7 @@ import { detail } from './detail'
 import { landscape } from './landscape'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { daylight } from './daylight'
 import { assembly, prepareAssembly } from './kit'
 import { yard, builders } from './yard'
 import { play, preview, stopPreview } from './dynamics'
@@ -33,16 +33,12 @@ function describe(group) {
 }
 
 function lighting(renderer, scene) {
-  const room = new RoomEnvironment()
-  const pm = new T.PMREMGenerator(renderer)
-  const env = pm.fromScene(room, 0.04)
-  room.dispose()
-  pm.dispose()
+  const env = daylight(renderer)
   scene.environment = env.texture
   scene.environmentIntensity = 0.59
-  const key = new T.DirectionalLight(0xffe2bc, 2.16)
+  const key = new T.DirectionalLight(0xffe9cd, 2.16)
   const fill = new T.HemisphereLight(0xcbeaff, 0x18273b, 0.47)
-  const rim = new T.DirectionalLight(0xbad9f3, 1.63)
+  const rim = new T.DirectionalLight(0xbad9f3, .82)
   rim.position.set(-4, 3, -4)
   key.position.set(-5, 10, 6)
   key.shadow.mapSize.set(1536, 1536)
@@ -233,8 +229,8 @@ function replaceModel(view, type, key) {
     scene.add(view.garden)
   }
   key.position.set(...(view.yard ? [-9, 8, 4] : [-5, 10, 6]))
-  scene.environmentIntensity = view.yard ? .49 : .59
-  key.intensity = view.yard ? 2.75 : 2.16
+  scene.environmentIntensity = view.yard ? .58 : .72
+  key.intensity = view.yard ? 2.64 : 2.19
   scene.add(view.root)
   view.arriving = view.yard
   frame(view, true)

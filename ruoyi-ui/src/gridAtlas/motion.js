@@ -108,7 +108,7 @@ function target(view, reset) {
   const dir = reset ? home : camera.position.clone().sub(controls.target)
   const width = (size.x + (view.yard ? 0.43 : 0.36) * size.z) / camera.aspect
   const height = size.y + (view.yard ? 0.88 : 0.34) * size.z
-  const distance = Math.max(width, height) * (view.yard ? 1.61 : 1.96) + size.z * 0.18
+  const distance = Math.max(width, height) * (view.yard ? 1.69 : 1.96) + size.z * 0.18
   if (!view.yard && view.active === null && !view.inside) {
     // 用默认俯视角下的投影高度定位底座，避免高柜穿过光圈。
     const projected = (0.95 * size.y + 0.28 * size.z) / (2 * distance * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))
@@ -117,7 +117,7 @@ function target(view, reset) {
   }
   const center = bounds.getCenter(new T.Vector3())
   if (view.yard) {
-    center.y -= 2.22
+    center.y -= 2.65
     center.z += 0.45
   }
   return { center, dir: dir.normalize(), distance }
@@ -136,7 +136,7 @@ function startPose(view, goal) {
   const offset = view.camera.position.clone().sub(center)
   const distance = offset.length()
   const dir = offset.normalize()
-  return { center, distance, dir, rotation: new T.Quaternion().setFromUnitVectors(dir, goal.dir) }
+  return { center, distance, dir, turn: new T.Quaternion(), eye: new T.Vector3(), pivot: new T.Vector3(), rotation: new T.Quaternion().setFromUnitVectors(dir, goal.dir) }
 }
 
 // Retain the actual eye and orbit pivot as the starting pose of a detail shot.
@@ -174,20 +174,28 @@ function ease(t) {
   return t * t * t * (10 + t * (-15 + 6 * t))
 }
 
+// Credit at most two 60 Hz frames after a stall or a background tab resume.
+export function progress(tween, time) {
+  const delta = T.MathUtils.clamp(time - tween.time, 0, 1000 / 30)
+  tween.time = Math.max(tween.time, time)
+  tween.elapsed = (tween.elapsed || 0) + delta
+  return Math.min(1, tween.elapsed / (tween.duration || 720))
+}
+
 function advance(view, time) {
-  const { groups, start, goal, autoCamera, time: origin } = view.tween
-  const t = (time - origin) / (view.tween.duration || 720)
+  const { groups, start, goal, autoCamera } = view.tween
+  const t = progress(view.tween, time)
   const weight = ease(t)
   for (const { g, from, to, delay } of groups) {
     g.position.lerpVectors(from, to, ease((t - delay) / (1 - delay)))
   }
   if (autoCamera) {
-    const turn = new T.Quaternion().slerp(start.rotation, weight)
-    const center = start.center.clone().lerp(goal.center, weight)
+    const turn = start.turn.identity().slerp(start.rotation, weight)
+    const center = start.pivot.lerpVectors(start.center, goal.center, weight)
     apply(
       view,
       center,
-      start.dir.clone().applyQuaternion(turn),
+      start.eye.copy(start.dir).applyQuaternion(turn),
       start.distance * Math.pow(goal.distance / start.distance, weight)
     )
   }

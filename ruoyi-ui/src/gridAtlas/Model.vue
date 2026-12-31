@@ -1,26 +1,15 @@
 <template>
   <section class="machine" :class="{ wide: expanded, stationView: yard }">
-    <div class="frame">
-      <Orbit v-if="!yard" class="pedestal" />
-      <canvas
-        v-show="!failed && kind"
-        key="webgl"
-        ref="canvas"
-        :title="operating ? animation + '演示' : null"
-        :aria-label="title + ' 三维结构'"
-      />
-      <canvas key="snapshot" ref="previous" class="previous" aria-hidden="true" />
-      <p v-if="!kind">此类型暂无对应模型</p>
-      <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
-      <p v-else-if="!parts.length">正在装配模型…</p>
+    <div v-if="expanded && yard" key="controls" class="site-controls">
+      <slot name="station" />
       <button
-        v-if="expanded && yard && stationAlert"
+        v-if="stationAlert"
         class="station-alert"
         @click="$emit('trace-station', stationAlert)"
       >
-        ● {{ stationAlert.alertType || '设备告警' }} ↗
+        <i class="el-icon-warning-outline" /> {{ stationAlert.alertType || '设备告警' }} ↗
       </button>
-      <div v-if="expanded && yard && parts.length" class="sim">
+      <div v-if="parts.length" class="sim">
         <button :aria-pressed="playing" @click="run">{{ playing ? '停止仿真' : '运行仿真' }}</button>
         <template v-if="playing">
           <button
@@ -33,6 +22,20 @@
           </button>
         </template>
       </div>
+      <slot name="navigation" />
+    </div>
+    <div key="viewport" class="frame">
+      <canvas
+        v-show="!failed && kind"
+        key="webgl"
+        ref="canvas"
+        :title="operating ? animation + '演示' : null"
+        :aria-label="title + ' 三维结构'"
+      />
+      <canvas key="snapshot" ref="previous" class="previous" aria-hidden="true" />
+      <p v-if="!kind">此类型暂无对应模型</p>
+      <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
+      <p v-else-if="!parts.length">正在装配模型…</p>
       <button
         v-if="
           expanded &&
@@ -57,7 +60,7 @@
         <summary>部件说明</summary>
         {{ current.info }}
       </details>
-      <button v-if="alert && !yard" class="signal" @click="trace(alert)">● {{ alert.alertType || '告警' }} ↗</button>
+      <button v-if="alert && !yard && index !== matched" class="signal" @click="trace(alert)">定位告警 ↗</button>
       <div v-if="current" class="subparts">
         <button @click="piece(-1)" aria-label="上一个构件">‹</button>
         <button @click="piece(0)">
@@ -103,12 +106,11 @@
   </section>
 </template>
 <script>
-import Orbit from './Orbit'
 import Message from 'element-ui/lib/message'
 import { catalogue } from './catalogue'
 import { namedPart } from './links'
 export default {
-  components: { Orbit, PartChat: () => import('./PartChat') },
+  components: { PartChat: () => import('./PartChat') },
   props: {
     canAsk: Boolean,
     operating: Boolean,
@@ -221,7 +223,7 @@ export default {
     advance() {
       if (this.presenting) this.$emit('advance')
     },
-    crossfade(zoom = false) {
+    crossfade(direction = 'next') {
       const old = this.$refs.previous
       if (!old.animate || !this.viewer || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
       this.exit?.cancel()
@@ -229,7 +231,7 @@ export default {
       this.exit = old.animate(
         [
           { opacity: 1, transform: 'none' },
-          { opacity: 0, transform: zoom ? 'scale(1.72)' : 'translateX(-5%) scale(.91)' }
+          { opacity: 0, transform: direction === 'out' ? 'scale(.64)' : direction === 'in' ? 'scale(1.72)' : 'translateX(-5%) scale(.91)' }
         ],
         { duration: 820, easing: 'cubic-bezier(.4,0,.2,1)' }
       )
@@ -374,7 +376,7 @@ export default {
       this.playing = false
       if (!this.expanded) this.$emit('expand')
       const zoom = this.expanded && sub === null && this.index === null && !this.explode
-      if (zoom) this.crossfade(true)
+      if (zoom) this.crossfade('in')
       this.index = i
       this.sub = sub
       this.viewer.show(false, i, true, sub)
@@ -385,7 +387,10 @@ export default {
         this.exit.cancel()
         this.entry?.cancel()
         this.exit = null
+        this.$refs.previous.width = this.$refs.previous.height = 0
       }
+      const reverse = this.expanded && this.current && !this.yard
+      if (reverse) this.crossfade('out')
       this.spinning = this.wholeChat = false
       this.mode = ''
       this.playing = false
@@ -394,6 +399,7 @@ export default {
       this.inside = i === 3
       this.explode = i === 1
       if (this.parts.length) this.viewer.show(this.explode, null, i === 2, undefined, this.inside)
+      if (reverse) this.enterModel()
     }
   }
 }
@@ -408,19 +414,15 @@ export default {
   height: 100%;
   min-height: 240px;
   min-width: 0;
-  background: radial-gradient(ellipse, #1256a85e, transparent 70%);
 }
-.frame:before {
-  content: '';
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  bottom: 12%;
-  height: 14%;
-  border: 1px solid #69e7ffbd;
-  background: radial-gradient(ellipse, #008eea47, #0b8cff0a 58%, #21ceff33 76%, transparent);
-  border-radius: 100%;
-  box-shadow: 0 0 26px #36aaff21, inset 0 0 30px #369aff35;
+.machine:not(.wide) .frame:before {
+  content:'';
+  position:absolute;
+  bottom:var(--base-offset,15%);
+  left:8%;
+  right:8%;
+  height:12%;
+  background:radial-gradient(ellipse,#000c1dd9,transparent 70%);
 }
 canvas {
   position: absolute;
@@ -577,45 +579,7 @@ button[aria-pressed='true'] {
 summary {
   cursor: pointer;
 }
-.station-alert {
-  position: absolute;
-  top: 6px;
-  right: 4%;
-  max-width: 92%;
-  padding: 9px 15px;
-  border-radius: 20px;
-  color: #ffbd77;
-  background: #301e18eb;
-  font-size: 18px;
-}
-.sim,
-.slice {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #b9dbef;
-}
-.sim {
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #061c34e8;
-  border: 1px solid #83dbec55;
-  border-radius: 24px;
-  padding: 4px;
-  white-space: nowrap;
-}
-.sim button {
-  font-size: 15px;
-  padding: 8px 12px;
-  border-radius: 18px;
-  color: #cbebff;
-}
-.sim button[aria-pressed='true'] {
-  background: #77f4da;
-  color: #022536;
-}
+.slice { display:flex; align-items:center; gap:6px; color:#b9dbef; }
 .slice {
   margin: 18px 0;
   font-size: 14px;
@@ -632,15 +596,6 @@ summary {
   font-variant-numeric: tabular-nums;
 }
 @media (min-width: 951px) {
-  .wide .frame {
-    background: radial-gradient(ellipse, #1f639956, transparent 69%);
-  }
-  .wide .frame:before {
-    background: repeating-radial-gradient(ellipse, #5cb8f420 0 1px, transparent 2px 15%);
-    height: 19%;
-    bottom: 10%;
-    opacity: 0.65;
-  }
   .inspector {
     align-self: center;
     max-height: calc(100svh - 120px);
@@ -648,36 +603,6 @@ summary {
     overflow-anchor: none;
     scrollbar-width: thin;
   }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .machine:not(.wide) .frame:before {
-    transition: bottom 0.82s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  .inspector {
-    animation: arrive 0.48s ease-out;
-  }
-  @keyframes arrive {
-    from {
-      opacity: 0.15;
-      transform: translateY(8px) scale(0.97);
-    }
-  }
-}
-.machine:not(.wide) .frame:before {
-  height: 16%;
-  bottom: var(--base-offset, 15%);
-  left: 4%;
-  right: 4%;
-  border-color: #4de7ff6b;
-  background: radial-gradient(ellipse, #50eeff2e, #0c569945 54%, transparent 58%, #2394cb4d 60%, transparent 62%);
-  box-shadow: 0 0 32px #116dd778, inset 0 -5px 15px #299fff54, 0 7px 0 -1px #0b2647, 0 8px 0 #2586c188;
-}
-.stationView {
-  display: block;
-  margin-right: 2%;
-}
-.stationView .frame {
-  height: 100%;
 }
 .inspector h2 {
   font-size: clamp(25px, 2.2vw, 46px);
@@ -722,27 +647,32 @@ summary {
     padding: 8px 10px;
   }
 }
-.pedestal {
-  width:100%; aspect-ratio:1; left:0; top:calc(92% - var(--base-offset, 15%));
-  transform:translateY(-50%) scaleY(.24);
-}
-@media (prefers-reduced-motion:no-preference) {
-  .machine:not(.wide) .pedestal { transition:top .82s cubic-bezier(.4,0,.2,1); }
-}
-.wide .pedestal { top:81%; opacity:.46; width:min(93%,62vh); left:50%; transform:translate(-50%,-50%) scaleY(.29); }
-.machine .frame {
-  background: radial-gradient(ellipse at 50% 58%, #0fa8ff40, #0572ef17 42%, transparent 69%);
-}
-.machine:not(.wide) .frame:after {
-  content:""; pointer-events:none; position:absolute; inset:16% 4% 19%;
-  background:linear-gradient(to top,#12bcff18,transparent 78%);
-  mask-image:linear-gradient(90deg,transparent,#fff 20% 80%,transparent);
-}
-@media (min-width:901px) {
-  .sim { top:6px; bottom:auto; left:2%; transform:none; }
-  .station-alert { max-width:43%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  .play { bottom:calc(72px + 3svh); }
-  .stationView .frame { height:calc(100% - 68px); }
-}
 .previous { object-fit:contain; }
+.site-controls { align-self:center; min-width:0; display:grid; gap:clamp(18px,3.5vh,50px); }
+.station-alert { text-align:left; color:#ffb976; font-size:var(--control); line-height:1.55; overflow-wrap:anywhere; }
+.sim { display:grid; grid-template-columns:repeat(3,1fr); border-block:1px solid #abcdee32; padding:18px 0; gap:6px; }
+.sim button { padding:10px 0; font-size:var(--control); border-radius:10px; color:#adbed3; }
+.sim button:first-child { background:none; grid-column:1/-1; text-align:left; color:#e2f0ff; }
+.sim button:first-child:before { content:'▶'; color:var(--mint); display:inline-block; margin-right:12px; }
+.sim button:first-child[aria-pressed=true]:before { content:'Ⅱ'; font-weight:bold; }
+.sim button:not(:first-child) { background:#98cbff0d; }
+.sim button:not(:first-child)[aria-pressed=true] { background:#5ae1d828; color:#85fff1; }
+.sim button:hover { color:white; background:#74bfff22; }
+@media(min-width:951px) {
+  .stationView { grid-template-columns:20% minmax(0,1fr); gap:1%; }
+  .stationView .frame { height:100%; }
+  .play { bottom:calc(72px + 3svh); }
+  .wide:not(.stationView) { grid-template-columns:minmax(0,1fr) clamp(250px,18vw,480px); }
+  .tools { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .tools button { border:1px solid #9ec6ed22; background:#87bbfc0c; border-radius:9px; }
+  .tools button[aria-pressed=true] { background:#56d8d323; color:#7ff5e6; }
+}
+@media(max-width:950px) {
+  .stationView { display:flex; flex-direction:column; }
+  .site-controls { width:100%; gap:10px; }
+  .sim { display:flex; align-items:center; justify-content:space-between; padding:6px 0; }
+  .sim button { flex:1; font-size:16px; }
+  .sim button:first-child { flex:1.8; }
+  .stationView .frame { height:clamp(300px,53svh,580px); }
+}
 </style>

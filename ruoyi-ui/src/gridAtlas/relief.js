@@ -12,6 +12,8 @@ function solid(area) {
   for (const poly of area.rings) {
     const rings = poly.map((r) => r.slice(0, -1).map(([x, y]) => new T.Vector2(x - 380, (318 - y) / Math.cos(tilt))))
     if (rings[0].length < 3) continue
+    // Thin islands retain their complete outline without tall vertical spikes.
+    const thickness = Math.min(24, Math.max(1, Math.sqrt(Math.abs(T.ShapeUtils.area(rings[0]))) * .65))
     const start = positions.length / 3
     const faces = T.ShapeUtils.triangulateShape(rings[0], rings.slice(1))
     for (const [a, b, c] of faces) triangles.push(start + 2 * a, start + 2 * b, start + 2 * c)
@@ -20,7 +22,7 @@ function solid(area) {
       ring.forEach(({ x, y }, i) => {
         const j = first + i * 2,
           k = first + ((i + 1) % ring.length) * 2
-        positions.push(x, y, 0, x, y, -53)
+        positions.push(x, y, 0, x, y, -thickness)
         triangles.push(j, j + 1, k, k, k + 1, j + 1)
         edges.push(j, k, j + 1, k + 1)
       })
@@ -58,10 +60,7 @@ function plate(area) {
         float light=clamp(.6+coord.y*.0014-coord.x*.0006,0.,1.);
         vec3 water=mix(vec3(.025,.32,.58),vec3(.06,.85,.88),light);
         vec3 color=mix(ocean,water,accent);
-        vec2 cell=fract(coord.xy/5.)-.5;
-        color+=vec3(.01,.095,.13)*(1.-smoothstep(.07,.20,length(cell)));
-        vec2 tile=abs(fract(coord.xy/34.)-.5);
-        color+=vec3(.008,.042,.052)*smoothstep(.477,.499,max(tile.x,tile.y));
+
         if(coord.z>.01){
           vec3 n=normalize(cross(dFdx(coord),dFdy(coord)));
           float slope=dot(n,normalize(vec3(-.67,.55,.49)));
@@ -69,14 +68,13 @@ function plate(area) {
           color*=1.+.52*(slope-.49)*smoothstep(.1,3.,coord.z);
         }
         if(coord.z<-.01){
-          float depth=-coord.z/53.;
+          float depth=-coord.z/24.;
           vec3 normal=normalize(cross(dFdx(coord),dFdy(coord)));
           float facet=.55+.45*abs(dot(normal,vec3(.85,.52,0.)));
           color=mix(vec3(.025,.38,.67),vec3(.006,.049,.17),sqrt(depth))*facet;
           color+=vec3(.01,.16,.24)*accent;
           color+=vec3(.04,.63,.84)*(1.-smoothstep(.0,.075,depth));
-          color+=vec3(0.,.29,.52)*smoothstep(.87,.99,depth);
-          color+=vec3(.0,.24,.42)*(1.-smoothstep(.01,.042,abs(depth-.79)));
+          color+=vec3(0.,.09,.16)*smoothstep(.87,.99,depth);
         }
         gl_FragColor=vec4(color,1.);
       }`

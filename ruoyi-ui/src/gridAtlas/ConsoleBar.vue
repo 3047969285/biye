@@ -23,7 +23,7 @@
           <circle r="3" fill="currentColor"/>
         </svg> AI
       </button>
-      <input v-model="input" maxlength="240" aria-label="AI 控制指令" placeholder="定位最严重的告警…" :disabled="busy" />
+      <input v-model="input" maxlength="240" aria-label="AI 控制指令" placeholder="询问 AI 或输入指令" :disabled="busy" />
       <button v-if="voice" type="button" aria-label="本机语音输入" :disabled="busy" @click="dictate">
         <i :class="listening ? 'el-icon-video-pause' : 'el-icon-microphone'" />
       </button>
@@ -207,13 +207,13 @@ export default {
   z-index: 6;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 14px;
-  width: min(490px, 46%);
+  bottom: 2.4vh;
+  width: min(42vw, 900px);
   color: #edfaff;
   font-size: 16px;
   line-height: 1.5;
 }
-form, .result {
+.result {
   background: linear-gradient(115deg,#0b3755f7,#061d3afc 70%);
   border: 1px solid #3b8daa;
   box-shadow: 0 8px 24px #010f2990, inset 0 1px #9ff8ff21;
@@ -237,21 +237,18 @@ input::placeholder { color: #a2bfdc; }
 b { white-space: nowrap; }
 .advice { margin: 4px 0 8px; color: #96f0e9; }
 .choice { color: #abd5ff; }
-@media(max-width: 900px) { .console-bar { width: min(480px, 94%); position: relative; bottom: auto; margin: 10px 0; } }
-.console-bar { width:min(570px,46%); bottom:2.6vh; }
 form {
-  border:1px solid #319cc9;
-  border-radius:10px;
-  background:linear-gradient(110deg,#09365af5,#061a35fa 40%,#072445fa);
-  box-shadow:0 0 25px #008bce47, inset 0 0 22px #06549e38;
-  padding:9px;
+  border:1px solid #aedbff33;
+  border-radius:22px;
+  background:#102740e8;
+  box-shadow:0 8px 32px #010c1a44;
+  padding:7px 10px;
 }
 form:focus-within { border-color:#6cf8ed; }
-form:before { content:""; position:absolute; bottom:0; left:33%; right:33%; height:2px; background:#6ff9ff; box-shadow:0 0 9px #1cd7ff; }
+.planning form:before { content:""; position:absolute; bottom:0; left:33%; right:33%; height:2px; background:#6ff9ff; box-shadow:0 0 9px #1cd7ff; }
 .spark { display:flex; align-items:center; gap:8px; padding-inline:6px 15px; font:700 20px/1 Arial; color:#76f6ff; }
 input { font-size:clamp(16px,1.3vw,22px); padding:0 5px; }
-.send { border-radius:5px; color:#07213d; font-weight:bold; }
-.send:disabled { opacity:.8; }
+.send { border-radius:14px; color:#07213d; font-weight:bold; }
 .result { border-radius:10px; background:#061a33fa; }
 @media(prefers-reduced-motion:no-preference) {
   .planning form:before { animation:progress 1s ease-in-out infinite alternate; }
@@ -265,15 +262,14 @@ input { font-size:clamp(16px,1.3vw,22px); padding:0 5px; }
   input { font-size:15px; }
 }
 
-.spark svg { filter:drop-shadow(0 0 5px currentColor); }
-.spark[data-phase="预警"] { color:#ffb561; }
+.spark svg { width:28px; height:28px; }
+.spark[data-phase="预警"] { color:#8eefe4; }
 .spark[data-phase="分析"], .spark[data-phase="听写"] { color:#64ffbf; }
 @media (prefers-reduced-motion: no-preference) {
   .scan { animation: core 15s linear infinite; }
   .planning .scan { animation-duration:1.3s; }
   .spark[data-phase="分析"] .scan { animation-direction:reverse; }
-  .spark[data-phase="预警"] svg { animation: warning 1.6s ease-in-out alternate infinite; }
+
 }
-@keyframes warning { to { opacity:.66; } }
 @keyframes core { to { transform:rotate(360deg); } }
 </style>

@@ -436,3 +436,22 @@ test('场站重入复用潮流几何，退出仿真只释放临时材质', {skip
   view.lines.forEach(line => line.dispose())
   assert.equal(disposed,bays.length)
 })
+
+test('镜头在掉帧、后台恢复和早到帧时连续推进，正常刷新率下按时到达', {skip: !registerHooks}, t => {
+  resolveScene(t)
+  const { progress } = require('../src/gridAtlas/motion.js')
+  const camera = {time:100, duration:800}
+  assert.equal(progress(camera, 95), 0)
+  assert.equal(progress(camera, 116), .02)
+  const resumed = progress(camera, 60116)
+  assert.ok(resumed > .02 && resumed < .063)
+  assert.equal(progress(camera, 60116), resumed)
+  for (const hz of [60, 90, 120]) {
+    const tween = {time:0}
+    for (let frame = 1; frame / hz < .72; frame++) {
+      const time = frame * 1000 / hz
+      assert.ok(Math.abs(progress(tween, time) - time / 720) < 1e-8)
+    }
+    assert.equal(progress(tween, 721), 1)
+  }
+})
