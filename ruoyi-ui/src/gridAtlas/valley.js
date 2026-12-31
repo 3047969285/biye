@@ -1,3 +1,4 @@
+import { scannedTrees } from './scannedTrees'
 import { foothills } from './foothills'
 import { leafShade } from './leafShade'
 import { breeze } from './breeze'
@@ -60,7 +61,17 @@ const horizon = `
   ${haze}
 `
 
+// Integrate light through the first metres of tree shadow along the view ray.
+const scattering=`
+  vec3 scatter(vec3 ray,vec3 sun,float cloud){
+    float mu=dot(ray,sun);
+    float phase=.28/pow(max(.09,1.49-1.4*mu),1.5);
+    return mix(vec3(.22,.39,.68)*(1.+mu*mu),vec3(.64),cloud)
+      +vec3(1.,.82,.58)*phase*(1.-cloud);
+  }`
+
 const groundFragment = `
+      ${scattering}
       ${horizon}
       ${breeze}
       ${leafShade}
@@ -127,6 +138,20 @@ const groundFragment = `
         land=mix(land,vec3(.44,.54,.65),aerial(range)*(1.-.9*meadowMix));
         land=mix(land,field,photoReady*edge*(1.-domestic));
         land=mix(land,vec3(.19,.255,.24),.36*domestic*edge);
+        #ifdef VOLUME
+        if(range>5. && cloud<.94 && sunDir.y>.08){
+          float segment=min(range,28.);
+          float lit=0.;
+          for(int i=0;i<5;i++){
+            vec3 pos=cameraPosition+rim*segment*((float(i)+.5)*.2);
+            vec2 projectedUV=pos.xz+sunDir.xz*max(0.,2.23-pos.y)/max(.24,sunDir.y);
+            vec3 shade=textureLod(groundShade,projectedUV/144.+.5,0.).gba;
+            float block=max(shade.b,max(shade.r,shade.g))*(1.-smoothstep(.8,3.4,pos.y));
+            lit+=.2*(1.-block);
+          }
+          land+=scatter(rim,sunDir,cloud)*lit*(1.-exp(-.0018*segment))*(1.-cloud);
+        }
+        #endif
         gl_FragColor=vec4(land*grade,1.);
         #include <colorspace_fragment>
       }`
@@ -143,6 +168,7 @@ function hills(economy, shared, shade) {
   }
   geo.computeVertexNormals()
   const mesh = new T.Mesh(geo,new T.ShaderMaterial({
+    defines:economy?{}:{VOLUME:1},
     uniforms:{ ...shared, groundShade:{value:shade}, sunDir:{value:sun.clone()}, grade:{value:new T.Color(0xffffff)}, albedo:{value:null}, ready:{value:0} },
     vertexShader:`
       varying vec3 world;
@@ -171,6 +197,7 @@ function atmosphere(shared) {
       }`,
     fragmentShader:`
       varying vec3 ray;
+      ${scattering}
       uniform vec3 sunDir;
       ${horizon}
       float noise(vec2 p){
@@ -190,6 +217,7 @@ function atmosphere(shared) {
         vec3 skyRay=normalize(vec3(d.x,max(.64,d.y+.64*(1.-h)),d.z));
         vec3 localSky=mix(vec3(.53,.65,.76),backdrop(skyRay),smoothstep(0.,.22,h));
         color=mix(color,mix(backdrop(d),localSky,domestic),photoReady);
+        color+=scatter(d,sunDir,cloud)*(.015+.061*exp(-h*6.))*smoothstep(.12,.65,grade.g);
         color+=glare(d,sunDir);
         gl_FragColor=vec4(color*grade,1.);
         #include <colorspace_fragment>
@@ -206,6 +234,7 @@ export function valley(root,economy = false) {
   const foliage=root.getObjectByName('远景林带').material.uniforms
   const ground=hills(economy,{...shared,leafDepth:{value:0},leafMask:foliage.leaves,leafReady:foliage.ready},null)
   foothills(root,economy,ground.material.uniforms,elevation,serviceZ)
+  scannedTrees(root,economy,elevation)
   const shade=forestShade(root,economy ? 512 : 1024)
   ground.material.uniforms.groundShade.value=shade
   ground.material.addEventListener('dispose',()=>shade.dispose())
@@ -294,7 +323,7 @@ function forestShade(root,size) {
     }
   }
   const matrix=new T.Matrix4()
-  for (const name of ['近景植被','远景林带','山麓林丛','林缘灌丛','坡地岩群']) {
+  for (const name of ['近景植被','远景林带','山麓林丛','林缘灌丛','坡地岩群','夏栎','槭树','榛树']) {
     const mesh=root.getObjectByName(name)
     for (let i=0;i<(mesh?.count || 0);i++) {
       mesh.getMatrixAt(i,matrix)

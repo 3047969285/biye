@@ -1120,3 +1120,19 @@ test('山麓林丛、灌丛及岩群贴坡避让通道，低配减少实例并�
     }
   }
 })
+
+test('三种激光扫描树按档位简化，枝叶保持共用风场，青岛覆盖有独立纹理', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {landscape}=require('../src/gridAtlas/landscape.js')
+  const hi=landscape(),lo=landscape(true,true)
+  for(const name of ['夏栎','槭树','榛树']){
+    const a=hi.getObjectByName(name),b=lo.getObjectByName(name)
+    assert.ok(a.count>b.count && a.geometry.index.count>b.geometry.index.count)
+    assert.equal(a.material.uniforms.windTime,hi.userData.wind)
+    assert.ok(a.geometry.attributes.position.array.every(Number.isFinite))
+    assert.ok(a.geometry.attributes.uv.array.some(u=>u<0))
+    assert.ok(a.geometry.attributes.uv.array.some(u=>u>0))
+  }
+  const map=require('node:fs').readFileSync(require('node:path').join(__dirname,'../public/atlas/qingdao-cover.png'))
+  assert.deepEqual([map.readUInt32BE(16),map.readUInt32BE(20)],[512,512])
+})

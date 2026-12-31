@@ -71,3 +71,9 @@ produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defenc
 - 如有授权的站址和离线 Copernicus GLO-30 原始 GeoTIFF，在 ruoyi-ui 使用 NumPy、SciPy、Pillow 执行 `python3 scripts/bake-station.py <瓦片目录> <WGS84经度> <WGS84纬度> <输出文件.dem>`。输出到仓库外，切勿提交站址资料。文件首值为原点高程，随后是 145 环 × 384 个方向的地表高程，从正北顺时针、450 米至 24 公里等比排列，均为小端有符号 16 位整数米。缺瓦片会停止转换。请核实坐标与所选场站一致，文件本身不包含站名。
 - 在“站内设备 → 场站地形”导入。文件只存于当前浏览器的 IndexedDB，按账号、省、市和站名区分。清理站点存储会移除本地绑定。“恢复区域参考”删除当前绑定。
 - `--detail` 同时生成 3072 像素的 `canopy.webp` 与近景模型。折面叶片依据 Tree Small 02 的叶面取向生成，叶脉、风摆是渲染效果。低画质使用原有轻量贴图和模型。
+
+### 山麓林木、区域覆盖与岩石
+
+- [Calders et al., Wytham Woods 地面激光扫描数据](https://doi.org/10.5281/zenodo.7307956)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。关联论文为 Calders, Verbeeck, Burt, Origo, Nightingale, Malhi, Wilkes, Raumonen, Bunce & Disney, *Laser scanning reveals potential underestimation of biomass carbon in temperate forest*。根据 trees_summary.csv 选用 QUERRO 325、ACERPS 833 和 CORYAV 8138b。用 NumPy、SciPy 执行 `python3 scripts/bake-wood.py <解压的 DATA_clouds_ply 目录>` 重建 wood.js。将冬季点云归一化、体素化，提取连通分枝路径和树冠采样点。枝条粗细、夏季叶簇、朝向、大小和栽植位置均为渲染估算。英国样本仅作树形参考。
+- [Zanaga et al., ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. 从 [WorldCover 数据服务](https://esa-worldcover.org/en/data-access) 下载 N33E117、N33E120、N36E117 和 N36E120 四张原始 Map GeoTIFF。执行 `python3 scripts/bake-cover.py <瓦片目录>`，以青岛参考点为中心，按与高程相同的局地坐标系汇总 48 千米见方区域。qingdao-cover.png 的 RGB 分别表示树木、水体及建成区的面积占比近似值，单元边长 93.75 米。仅对青岛区域远景生效。其他区域和用户导入高程继续使用程序材质。
+- [Rock 3](https://polyhaven.com/a/rock_3)，Rob Tuytel / Poly Haven，CC0。rock-3.webp 使用 1K OpenGL 法线图的红绿通道和漫反射亮度打包至 512 像素，叠加到现有岩石材质。

@@ -25,7 +25,7 @@ async function profile(place) {
   const coarse=area.code!=='370200'
   const response=await fetch(base+(coarse ? 'regions/'+area.code+'.dem' : 'qingdao.dem'))
   if(!response.ok) throw Error('缺少高程文件')
-  return {data:await response.arrayBuffer(),coarse,caption:area.place+' · 区域参考'}
+  return {data:await response.arrayBuffer(),coarse,cover:!coarse,caption:area.place+' · 区域参考'}
 }
 
 export function domesticGeometry(data,coarse,low) {
@@ -48,7 +48,8 @@ const reliefShaders={
     varying vec3 pt;
     uniform vec3 grade,sunDir;
     uniform float cloud,ready;
-    uniform sampler2D albedo;
+    uniform sampler2D albedo,landCover;
+    uniform float mapped;
     void main(){
       vec3 n=normalize(cross(dFdx(pt),dFdy(pt)));
       if(n.y<0.) n=-n;
@@ -62,6 +63,11 @@ const reliefShaders={
       vec3 canopy=mix(vec3(.109,.158,.061),vec3(.026,.071,.049),woodland);
       vec3 land=mix(canopy,vec3(.239,.222,.193),crag);
       land*=mix(light,.82,cloud)*mix(1.,clamp(.71+cover,.75,1.36),ready);
+      vec3 fractions=texture2D(landCover,pt.xz/26400.+.5).rgb;
+      vec3 mappedLand=mix(land,vec3(.031,.081,.045)*light,fractions.r);
+      mappedLand=mix(mappedLand,vec3(.225,.212,.185)*light,fractions.b);
+      mappedLand=mix(mappedLand,vec3(.056,.15,.208),fractions.g);
+      land=mix(land,mappedLand,mapped);
       vec3 air=mix(vec3(.49,.61,.74),vec3(.54,.58,.61),cloud);
       float haze=1.-exp(-range*mix(.00014,.00031,cloud));
       float backlight=max(0.,dot(normalize(pt-cameraPosition),sunDir));
@@ -91,7 +97,7 @@ export async function selectTerrain(view,place,report) {
   if(!domestic) return view.loadAlps?.()
   const valid=()=>!view.stopped && view.reliefTicket===ticket && view.garden===garden
   try {
-    const {data,caption,coarse}=await profile(place)
+    const {data,caption,coarse,cover}=await profile(place)
     if(!valid()) return
     const heights=checkTerrain(data,coarse)
     idle(()=>{
@@ -99,13 +105,22 @@ export async function selectTerrain(view,place,report) {
       const geo=domesticGeometry(heights.buffer,coarse,view.ratio<1)
       const {albedo,ready}=garden.getObjectByName('山谷地形').material.uniforms
       const material=new T.ShaderMaterial({
-        ...reliefShaders,side:T.DoubleSide,depthWrite:false,uniforms:{...sky,albedo,ready}
+        ...reliefShaders,side:T.DoubleSide,depthWrite:false,uniforms:{...sky,albedo,ready,landCover:{value:null},mapped:{value:0}}
       })
       const mesh=new T.Mesh(geo,material)
       mesh.name='国内高程地形'
       mesh.frustumCulled=false
       mesh.renderOrder=11
       garden.add(mesh)
+      if(cover) new T.TextureLoader().load(base+'qingdao-cover.png',texture=>{
+        if(!valid()) return texture.dispose()
+        texture.flipY=false
+        texture.needsUpdate=true
+        material.uniforms.landCover.value=texture
+        material.uniforms.mapped.value=1
+        material.addEventListener('dispose',()=>texture.dispose())
+        view.invalidate()
+      })
       report(caption)
       view.invalidate()
     })

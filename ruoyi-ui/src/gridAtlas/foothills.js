@@ -38,14 +38,18 @@ const rockShaders={
   fragmentShader:`
     varying vec3 point,tint,face;
     uniform vec3 grade,sunDir;
-    uniform sampler2D albedo;
+    uniform sampler2D albedo,rockMap;
+    uniform float rockReady;
     uniform float cloud,ready;
     void main(){
       vec3 n=normalize(cross(dFdx(point),dFdy(point)));
       n=normalize(mix(n,normalize(face),.48));
       vec2 uv=point.xz+point.y*vec2(.71,1.3);
       vec3 grain=texture2D(albedo,uv*.33).rgb;
-      float dust=texture2D(albedo,uv*1.73).g;
+      vec3 detail=texture2D(rockMap,uv*.96).rgb;
+      vec2 relief=detail.rg*2.-1.;
+      n=normalize(n+rockReady*.82*vec3(relief.x,0.,relief.y));
+      float dust=mix(texture2D(albedo,uv*1.73).g,detail.b*.72,rockReady);
       float speckle=mix(1.,clamp(.36+grain.g*3.4+dust,.44,1.61),ready);
       vec3 stone=mix(tint,tint*vec3(.61,.85,.39),smoothstep(.12,.33,grain.g)*max(0.,face.y)*ready);
       float light=.44+.77*max(0.,dot(n,sunDir));
@@ -95,7 +99,7 @@ export function foothills(root,low,ground,elevation,serviceZ) {
   }
   const {grade,sunDir,cloud}=ground
   const stone=new T.ShaderMaterial({
-    ...rockShaders,uniforms:{grade,sunDir,cloud,albedo:{value:null},ready:{value:0}}
+    ...rockShaders,uniforms:{grade,sunDir,cloud,albedo:{value:null},ready:{value:0},rockMap:{value:null},rockReady:{value:0}}
   })
   for(const [name,items,geo,material] of [
     ['山麓林丛',clusters,foliage(),root.getObjectByName('远景林带').material],

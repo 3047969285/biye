@@ -27,7 +27,7 @@ export function outdoor(view) {
         fadeHorizon(view,uniforms)
         continue
       }
-      const flag = ['reliefMap','packedMap','cavity','plate','satin'].includes(field)
+      const flag = ['rockMap','reliefMap','packedMap','cavity','plate','satin'].includes(field)
         ? field.replace('Map','')+'Ready' : 'ready'
       uniforms[flag].value = 1
     }
@@ -53,6 +53,7 @@ export function outdoor(view) {
     attach(texture,garden.getObjectByName('远景林带').material.uniforms,'leaves')
   })
   tile('leafy_grass.webp', garden.getObjectByName('山谷地形').material.uniforms)
+  tile('rock-3.webp',garden.getObjectByName('坡地岩群').material.uniforms,'rockMap')
   loadPaving(view,tile,loadSteel(view,attach),garden)
   const sky=garden.getObjectByName('自然天光').material.uniforms
   view.loadAlps=()=>{
