@@ -1,7 +1,7 @@
 <template>
   <div class="guide">
-    <button class="launch" aria-haspopup="dialog" @click="$refs.steps.showModal()">
-      <i class="el-icon-video-play" /> 操作导览
+    <button class="launch" aria-label="操作导览" aria-haspopup="dialog" @click="$refs.steps.showModal()">
+      <i class="el-icon-video-play" /> 导览
     </button>
     <dialog ref="steps" aria-labelledby="guide-title" @click.self="$refs.steps.close()">
       <div class="routes">

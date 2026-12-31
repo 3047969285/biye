@@ -61,7 +61,10 @@
               ><span>正常运行</span>
             </div>
           </div>
-          <div v-if="monitor && fleet && !delayed" class="spectrum">
+          <div v-if="monitor && fleet && !delayed" class="spectrum" role="group" aria-label="告警分布">
+            <div class="distribution" aria-hidden="true">
+              <i v-for="item in levels" :key="item.name" :style="{ flexGrow: item.count }" />
+            </div>
             <button v-for="item in levels" :key="item.name" :disabled="!item.first"
                     :title="item.first ? '定位' + item.name + '告警' : '暂无' + item.name + '告警'"
                     @click="trace(item.first.alert)">
@@ -92,24 +95,17 @@
         <Insight ref="insight" v-if="expanded && bound && monitor" :key="care ? care.key : device.deviceId"
           :device-id="String(device.deviceId)" :alert="care ? focusedAlert : null"
           :part="care && care.part" :diagnose="diagnose" />
-        <button class="browse" aria-haspopup="dialog" @click="openPanel">
-          <i class="el-icon-menu" /> {{ expanded ? '模型库' : '设备清单' }}
+        <button v-if="!expanded" class="browse" aria-haspopup="dialog" @click="openPanel">
+          <i class="el-icon-menu" /> 设备清单
         </button>
-        <button v-if="expanded && fromStation" class="back" @click="visit('yard')">← 返回场站</button>
-        <button v-if="expanded" class="back" @click="expanded = false">← 返回地图</button>
-        <button v-if="expanded && bound && diagnose" class="ai" @click="assistant">
-          {{ care ? '继续问 AI' : 'AI 诊断' }} ↗
-        </button>
-      </div>
-      <div v-if="!expanded" class="scanner" aria-hidden="true">
-        <svg viewBox="0 0 1000 680" preserveAspectRatio="xMidYMid meet">
-          <g transform="translate(500,340) scale(1,.68)">
-            <circle r="466" stroke-dasharray="1 7" stroke-width="6" />
-            <circle r="449" stroke-dasharray="360 130 102 160" />
-            <circle r="380" stroke-dasharray="6 6" />
-            <path d="M-490 0h80m820 0h80M0-490v65m0 850v65" />
-          </g>
-        </svg>
+        <div v-else class="device-links">
+          <button class="browse" aria-haspopup="dialog" @click="openPanel"><i class="el-icon-menu" />模型库</button>
+          <button v-if="bound && diagnose" class="ai" @click="assistant">
+            {{ care ? '追问 AI' : 'AI 诊断' }} ↗
+          </button>
+          <button v-if="fromStation" class="back" @click="visit('yard')">← 场站</button>
+          <button class="back" @click="expanded = false">← 地图</button>
+        </div>
       </div>
       <GridMap ref="geography"
         v-if="!expanded"
@@ -179,16 +175,16 @@
         @focusin="holding = true"
         @focusout="holding = false"
       >
-        <button v-if="kind" class="inspect-now" @click="expand">查看设备结构 <i class="el-icon-right" /></button>
+        <button v-if="kind" class="inspect-now" @click="expand">设备结构 <i class="el-icon-right" /></button>
         <div v-if="visible.length > 1" class="step-model">
           <button aria-label="上一台设备" @click="advance(-1)"><i class="el-icon-arrow-left" /></button>
           <button aria-label="下一台设备" @click="advance(1)"><i class="el-icon-arrow-right" /></button>
         </div>
         <button v-if="monitor && previewEvents.length" class="warning" @click="$refs.alarmList.open(shown.deviceId)">
-          查看 {{ previewEvents.length }} 条告警 ↗
+          告警 {{ previewEvents.length }}
         </button>
-        <button v-if="monitor && shown && scores.has(String(shown.deviceId))" class="score" @click="expand">
-          告警健康分<b>{{ score(shown) }}</b>
+        <button v-if="monitor && shown && scores.has(String(shown.deviceId))" class="score" title="按未解决告警计分" @click="expand">
+          健康分<b>{{ score(shown) }}</b>
         </button>
         <button
           class="explore"
@@ -196,7 +192,7 @@
           @click="expand"
           :title="kind ? '查看结构' : '查看模型库'"
         >
-          {{ shown ? shown.deviceName || shown.deviceType || title : title }} <i class="el-icon-top-right" />
+          {{ shown ? shown.deviceName || shown.deviceType || title : title }}
         </button>
       </div>
       <span v-else-if="!expanded" class="empty">暂无设备</span>
@@ -454,11 +450,11 @@ export default {
       const place=this.currentPlace
       if(!this.filterKey) {
         const region=place.region || this.locations.find(r=>r.region)?.region
-        return region ? {key:'region',name:region,label:'查看'+region} : null
+        return region ? {key:'region',name:region,label:'进入'+region} : null
       }
       if(!this.city && this.cities.length) {
         const city=this.cities.includes(place.city) ? place.city : this.cities[0]
-        return {key:'city',name:city,label:'下钻到'+city}
+        return {key:'city',name:city,label:'进入'+city}
       }
       return null
     },
@@ -1060,13 +1056,16 @@ h1 {
   font-size: clamp(25px, 2.4vw, 50px);
   margin-bottom: 1.5vh;
 }
-.working .browse,
-.working .back,
-.working .ai {
-  display: inline-block;
-  padding: 9px 8px;
-  font-size: 17px;
-  margin-top: 7px;
+.device-links {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:8px;
+  width:100%;
+  margin-top:14px;
+}
+.device-links button {
+  padding:10px 2px;
+  font-size:var(--control);
 }
 .terrain-source {
   display:block;
@@ -1170,34 +1169,6 @@ select {
 }
 @media (min-width: 1001px) {
   .inspection { min-height: 0; }
-  .stage:not(.inspection) {
-    margin-inline: 0;
-    grid-template-columns: 19% minmax(0, 1fr) 28%;
-    grid-template-rows: 76% 24%;
-  }
-  .machine:not(.wide) {
-    width: 109%;
-    justify-self: center;
-    height: 89%;
-  }
-  .stage:not(.inspection) .directory {
-    align-self: start;
-    margin-top: 7vh;
-  }
-  .stage:not(.inspection) .numbers {
-    margin: 6.5vh 0;
-    gap: 5vh;
-  }
-  .stage:not(.inspection) .numbers strong {
-    font-size: clamp(56px, 6.3vw, 140px);
-  }
-  .detail {
-    padding-top: 0;
-    gap: 1.6vh;
-  }
-  .warning {
-    order: 1;
-  }
 }
 @media (max-width: 1000px) {
   .brand {

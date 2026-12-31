@@ -421,7 +421,6 @@ export default {
 .alarm .ring {
   stroke: #ff9635;
 }
-.alarm .tag rect,
 .alarm circle:last-child,
 .alarm ellipse:first-of-type {
   fill: #ffb261;
@@ -539,11 +538,9 @@ g[role] {
   fill: #f0ffff;
   text-anchor: middle;
 }
-.tag .chosen {
-  fill: #78ffe5;
-}
-.chosen + text {
-  fill: #062543;
+.alarm .tag .chosen {
+  stroke: #ffc27b;
+  fill: #10263d;
 }
 .trail,
 .choices {
