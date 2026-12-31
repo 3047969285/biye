@@ -455,3 +455,23 @@ test('镜头在掉帧、后台恢复和早到帧时连续推进，正常刷新�
     assert.equal(progress(tween, 721), 1)
   }
 })
+
+test('瓷釉、烤漆和金属使用独立材质，简化场景跳过微纹理', { skip: !registerHooks }, (t) => {
+  resolveScene(t)
+  const { assembly, enamel, porcelain, silver, ice } = require('../src/gridAtlas/kit.js')
+  const { industrialFinish } = require('../src/gridAtlas/surface.js')
+  for (const compact of [false, true]) {
+    const root = assembly(({ part, box }) => {
+      part('试样', '', [0, 0, 0])
+      ;[enamel, porcelain, silver, ice].forEach((c, i) => box(c, [i, 0, 0], [1, 1, 1]))
+    }, compact)
+    const materials = new Map()
+    root.traverse(m => {
+      if (m.isMesh) materials.set(m.material.color.getHex(), m.material)
+    })
+    assert.ok(materials.get(porcelain).clearcoat > 0)
+    assert.ok(materials.get(silver).metalness > materials.get(enamel).metalness)
+    assert.ok(materials.get(ice).roughness > materials.get(porcelain).roughness)
+    for (const color of [silver, enamel]) assert.equal(materials.get(color).onBeforeCompile === industrialFinish, !compact)
+  }
+})

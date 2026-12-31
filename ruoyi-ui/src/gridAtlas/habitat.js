@@ -64,8 +64,33 @@ export function paving() {
       float noise=fract(52.982*fract(dot(p,vec2(.06711,.00584))))-.5;
       float grain=noise*(1.-smoothstep(.012,.065,footprint));
       float grass=1.-step(-.09,sitePoint.y);
+      float skirt=1.-smoothstep(-.17,-.11,sitePoint.y);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.069,.085,.099),skirt);
       float patches=sin(uv.x*3.5+sin(uv.y*5.))*cos(uv.y*2.-uv.x*.8);
       diffuseColor.rgb*=1.+grain*mix(.32,.63,grass)+patches*mix(.033,.14,grass);`)
   }
   return material
+}
+
+// Three overlapping whorls with uneven tips. One shared mesh for the whole belt.
+export function firCrown() {
+  const vertices = [], colors = []
+  for (let tier = 0; tier < 3; tier++) {
+    const radius = .235 - tier * .047
+    const base = .18 + tier * .194
+    for (let i = 0; i < 11; i++) {
+      for (const j of [i, -1, (i + 1) % 11]) {
+        const a = j * Math.PI * 2 / 11 + tier * .83
+        const r = j < 0 ? 0 : radius * (1 + .12 * Math.sin(17 * j))
+        const value = j < 0 ? 1.24 : .54 + .12 * tier + .08 * Math.sin(j)
+        vertices.push(r * Math.cos(a), base + (j < 0 ? .435 : .039 * Math.sin(j * 5)), r * Math.sin(a))
+        colors.push(value, value, value * .94)
+      }
+    }
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geometry.computeVertexNormals()
+  return geometry
 }

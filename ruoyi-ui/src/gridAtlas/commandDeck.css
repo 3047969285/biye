@@ -14,7 +14,7 @@
     radial-gradient(ellipse 50% 64% at 49% 48%,#0d3d64,transparent 94%),
     linear-gradient(155deg,#091829,#061326 56%,#081a2c);
 }
-.atlas .mast { height:var(--mast); padding:0; border-bottom:1px solid var(--line); }
+.atlas .mast { position:relative; height:var(--mast); padding:0; border-bottom:1px solid var(--line); }
 .brand { letter-spacing:.05em; font-weight:700; }
 .brand svg { width:clamp(29px,1.25em,58px); height:auto; }
 .switch { gap:clamp(18px,3.3vw,100px); height:100%; }
@@ -43,18 +43,27 @@
 .spectrum button:last-child b { color:#ff8e7d; }
 .atlas .stage.yard .machine { grid-area:1/1/-1/-1; }
 @media(min-width:951px) {
+  .atlas .stage:not(.inspection) .directory { align-self:center; margin-top:0; }
   .atlas .stage { height:max(545px,calc(100svh - var(--mast))); box-sizing:border-box; }
   .atlas:has(.console-bar) .stage { padding-bottom:clamp(86px,10vh,150px); }
   .atlas:has(.console-bar) .stage.yard { padding-bottom:clamp(82px,9vh,134px); }
   .atlas .stage:not(.inspection) { grid-template-columns:19% minmax(0,1fr) 25%; grid-template-rows:75% 25%; }
-  .atlas .stage:not(.inspection) .grid-map { margin-inline:-3vw -2vw; }
+  .atlas .stage:not(.inspection) .grid-map { margin-inline:-2vw -1vw; }
   .stage:not(.inspection) h1 { font-size:clamp(36px,3.88vw,117px); }
   .stage:not(.inspection) .numbers { gap:2vh; margin:4.5vh 0; }
-  .numbers div { font-size:var(--control); gap:1.1vw; color:#a4bad1; align-items:center; }
+  .atlas .stage:not(.inspection) .numbers {
+    display:grid; grid-template-columns:auto 1fr; gap:1.8vh 1.2vw; max-width:16vw;
+  }
+  .numbers div { display:contents; font-size:var(--control); color:#a4bad1; }
+  .numbers span { align-self:center; }
+  .numbers strong { font-variant-numeric:tabular-nums; }
   .stage .numbers strong { font:550 clamp(42px,4.5vw,128px)/1.1 "DIN Alternate",Arial,sans-serif; min-width:3.3vw; }
-  .spectrum { border-top:1px solid var(--line); padding-top:2.6vh; max-width:15vw; justify-content:space-between; }
+  .spectrum { border-top:1px solid var(--line); padding-top:2.6vh; max-width:16vw; justify-content:space-between; }
+  .spectrum button { justify-items:start; }
   .stage:not(.inspection) .machine { height:90%; width:100%; }
   .stage:not(.inspection) .detail { padding-top:2vh; gap:10px; }
+  .stage:not(.inspection) .detail .score { color:#a6c7d9; }
+  .stage:not(.inspection) .detail .score b { color:var(--mint); margin-left:.5em; }
   .stage .working,.inspection ::v-deep .inspector { max-height:calc(100svh - var(--mast) - 110px); }
   .stage .working { padding-right:1vw; }
   .inspection ::v-deep .inspector { padding:12px 0 12px 1.5vw; border-left:1px solid var(--line); }
@@ -66,7 +75,7 @@
 }
 @media(max-width:740px),(max-width:950px) and (orientation:portrait) {
   .sky { inset:0 -16px; }
-  .atlas .mast { height:auto; padding:12px 0 0; }
+  .atlas .mast { position:relative; height:auto; padding:12px 0 0; }
   .switch { height:46px; gap:0; }
   .switch button { font-size:clamp(14px,4vw,20px); }
   .atlas .stage { padding:18px 0 0; }
@@ -77,4 +86,21 @@
   .atlas .stage:not(.inspection) .grid-map { height:clamp(255px,36svh,415px); }
   .atlas .stage:not(.inspection) .machine { height:clamp(150px,21svh,260px); }
   .directory .browse,.site-links .browse { padding:8px 12px; }
+}
+
+@media(min-width:1101px) {
+  .atlas .mast .switch { position:absolute; left:50%; transform:translateX(-50%); white-space:nowrap; }
+  .atlas .mast .brand { margin-right:auto; }
+}
+@media(min-width:951px) {
+  .site-links { display:grid; grid-template-columns:1fr auto; gap:clamp(8px,1vw,28px); }
+  .site-links button { white-space:nowrap; }
+  .site-links .browse { padding-inline:6px; }
+  .site-links .back { font-size:clamp(15px,1.12vw,28px); }
+  .stage.yard .stationTitle { text-wrap:balance; }
+  .stage.yard { background:radial-gradient(ellipse 33% 9% at 59% 82%,#00091585,transparent); }
+}
+@media(max-width:950px) {
+  .site-links { display:flex; align-items:center; justify-content:space-between; }
+  .site-links .back { padding-inline:0; }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { industrialFinish } from './surface'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
 export const silver = 0xc7d9e2,
@@ -7,6 +8,8 @@ export const silver = 0xc7d9e2,
   copper = 0xe48145
 export const dark = 0x112436,
   ice = 0xe8f4f6,
+  porcelain = 0xe1e8df,
+  enamel = 0x859aa2,
   gold = 0xe7b75c,
   teal = 0x1cc4b5
 export const tau = Math.PI * 2,
@@ -15,18 +18,23 @@ export const tau = Math.PI * 2,
 
 // Separate fired glaze, coated steel, bus metals and insulating board.
 const metals = new Map([
-  [silver, [0.74, 0.34]],
-  [iron, [0.58, 0.43]],
+  [silver, [0.79, 0.31]],
+  [iron, [0.61, 0.46]],
   [gold, [0.82, 0.25]],
-  [copper, [0.76, 0.29]]
+  [copper, [0.9, 0.255]]
 ])
-function finish(color) {
-  const ceramic = [0x735245, 0x826152, 0x704432, 0x6e4433, ice].includes(color)
+function finish(color, compact) {
+  const ceramic = [0x735245, 0x826152, 0x704432, 0x6e4433, porcelain].includes(color)
   const [metalness, roughness] = metals.get(color) || (ceramic ? [0.04, 0.18] : [0.14, 0.51])
   if (ceramic) return new T.MeshPhysicalMaterial({
-    color, metalness, roughness: 0.29, clearcoat: 0.78, clearcoatRoughness: 0.15
+    color, metalness, roughness: 0.23, clearcoat: 0.88, clearcoatRoughness: 0.105
   })
-  return new T.MeshStandardMaterial({ color, metalness, roughness })
+  const painted = color === enamel || color === blue
+  const material = new T.MeshStandardMaterial({
+    color, metalness: painted ? .09 : metalness, roughness: painted ? .38 : roughness
+  })
+  if (!compact && (painted || metals.has(color))) material.onBeforeCompile = industrialFinish
+  return material
 }
 
 // A part is the unit of inspection. Repeated fittings within it share one draw call.
@@ -44,7 +52,7 @@ function plan(build, compact, deferred) {
   }
   function put(key, factory, color, position, rotation = [0, 0, 0], label) {
     if (!shapes.has(key)) shapes.set(key, { factory, shape: deferred ? null : factory() })
-    if (!paints.has(color)) paints.set(color, finish(color))
+    if (!paints.has(color)) paints.set(color, finish(color, compact))
     const batches = group.userData.batches
     const id = key + ':' + color + ':' + (label || '')
     if (!batches.has(id)) batches.set(id, { source: shapes.get(key), material: paints.get(color), label, transforms: [] })

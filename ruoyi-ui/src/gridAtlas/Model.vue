@@ -36,21 +36,6 @@
       <p v-if="!kind">此类型暂无对应模型</p>
       <p v-else-if="failed">无法启用三维视图，请检查 WebGL 2 支持后重试。<button @click="init">重试</button></p>
       <p v-else-if="!parts.length">正在装配模型…</p>
-      <button
-        v-if="
-          expanded &&
-          animation &&
-          !mode &&
-          (!inside || kind === 'breaker') &&
-          (playing || !current) &&
-          !explode &&
-          parts.length
-        "
-        class="play"
-        @click="run"
-      >
-        {{ playing ? '停止' : animation + '演示' }}
-      </button>
     </div>
     <div class="inspector" v-if="expanded && !yard && kind">
       <h2>{{ current ? current.labels[sub] || current.name : title }}</h2>
@@ -68,6 +53,20 @@
         </button>
         <button @click="piece(1)" aria-label="下一个构件">›</button>
       </div>
+      <button
+        v-if="
+          animation &&
+          !mode &&
+          (!inside || kind === 'breaker') &&
+          (playing || !current) &&
+          !explode &&
+          parts.length
+        "
+        class="play"
+        @click="run"
+      >
+        {{ playing ? '停止' : animation + '演示' }}
+      </button>
       <div class="tools">
         <button
           v-for="(label, i) in ['整机', '拆解', '复位']"
@@ -365,10 +364,10 @@ export default {
       const next = this.sub === null ? (step < 0 ? count - 1 : 0) : step ? (this.sub + step + count) % count : null
       this.focus(this.index, next)
     },
-    focus(i, sub = null) {
+    focus(i, sub = null, point) {
       if (this.yard) {
         const part = this.parts[i]
-        if (part && part.type) this.$emit('visit', part.type)
+        if (part && part.type) this.$emit('visit', part.type, point)
         return
       }
       this.inside = false
@@ -473,12 +472,14 @@ canvas:active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #11325a;
+  background: #72b6ed12;
+  border: 1px solid #9ec6ed22;
+  border-radius: 10px;
 }
 .subparts button {
-  padding: 6px 10px;
-  font-size: 13px;
-  min-height: 34px;
+  padding: 6px;
+  font-size: clamp(15px, 1.15vw, 24px);
+  min-height: 42px;
 }
 .subparts button:first-child,
 .subparts button:last-child {
@@ -552,14 +553,12 @@ button[aria-pressed='true'] {
   }
 }
 .play {
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  border: 1px solid #54d3d0;
-  border-radius: 24px;
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid #54d3d066;
+  border-radius: 10px;
   padding: 9px 18px;
-  background: #10315d;
+  background: #56d8d315;
   color: #8affec;
   font-size: 16px;
 }
@@ -659,17 +658,25 @@ summary {
 .sim button:not(:first-child)[aria-pressed=true] { background:#5ae1d828; color:#85fff1; }
 .sim button:hover { color:white; background:#74bfff22; }
 @media(min-width:951px) {
-  .stationView { grid-template-columns:20% minmax(0,1fr); gap:1%; }
+  .stationView { grid-template-columns:20% minmax(0,1fr); gap:2%; }
+  .site-controls { gap:clamp(18px,3vh,42px); }
+  .sim { padding:clamp(12px,2vh,32px) 0; gap:8px; }
+  .sim button:first-child { padding:4px 0 12px; background:none; }
+  .sim button:not(:first-child) { padding-block:clamp(10px,1.45vh,26px); }
+  .sim button:not(:first-child)[aria-pressed=true] { box-shadow:inset 0 0 0 1px #79e7dc45; }
+  .station-alert { display:flex; align-items:baseline; gap:.5em; }
+  .station-alert i { flex:none; }
   .stationView .frame { height:100%; }
-  .play { bottom:calc(72px + 3svh); }
+
   .wide:not(.stationView) { grid-template-columns:minmax(0,1fr) clamp(250px,18vw,480px); }
-  .tools { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .inspector .tools { width:100%; padding:0; display:grid; grid-template-columns:1fr 1fr; gap:6px; }
   .tools button { border:1px solid #9ec6ed22; background:#87bbfc0c; border-radius:9px; }
   .tools button[aria-pressed=true] { background:#56d8d323; color:#7ff5e6; }
 }
 @media(max-width:950px) {
   .stationView { display:flex; flex-direction:column; }
   .site-controls { width:100%; gap:10px; }
+  .stationView .frame { min-height:260px; }
   .sim { display:flex; align-items:center; justify-content:space-between; padding:6px 0; }
   .sim button { flex:1; font-size:16px; }
   .sim button:first-child { flex:1.8; }

@@ -64,9 +64,9 @@ export function navigation(view) {
     view.arriving = false
     if (reduced()) return
     const goal = target(view, true)
-    const start = view.yard ? new T.Vector3(0.09, 1, 0.48) : new T.Vector3(2, 2, 7)
-    apply(view, goal.center, start.normalize(), goal.distance * (view.yard ? 1.29 : 1.44))
-    view.tween = { goal, start: startPose(view, goal), groups: [], autoCamera: true, time: performance.now() }
+    const start = view.yard ? new T.Vector3(-.13, 1, .61) : new T.Vector3(2, 2, 7)
+    apply(view, goal.center, start.normalize(), goal.distance * (view.yard ? 1.21 : 1.36))
+    view.tween = { goal, start: startPose(view, goal), groups: [], autoCamera: true, time: performance.now(), duration:view.yard ? 1120 : 880, arc:view.yard ? .056 : .024 }
     invalidate()
   }
   view.invalidate = invalidate
@@ -144,7 +144,7 @@ export function zoomTo(view) {
   const goal = target(view, true)
   if (reduced()) return frame(view, true)
   const start = startPose(view,goal)
-  view.tween = {goal,start,groups:[],autoCamera:true,time:performance.now(),duration:860,detail:true}
+  view.tween = {goal,start,groups:[],autoCamera:true,time:performance.now(),duration:860,detail:true,arc:.032}
   view.invalidate()
 }
 
@@ -192,10 +192,16 @@ function advance(view, time) {
   if (autoCamera) {
     const turn = start.turn.identity().slerp(start.rotation, weight)
     const center = start.pivot.lerpVectors(start.center, goal.center, weight)
+    // Offset only the interior of the shot. Tangents vanish at both endpoints.
+    const bend = (view.tween.arc || 0) * 16 * weight * weight * (1-weight) * (1-weight)
+    const eye = start.eye.copy(start.dir).applyQuaternion(turn)
+    eye.x += bend * goal.dir.z
+    eye.z -= bend * goal.dir.x
+    eye.normalize()
     apply(
       view,
       center,
-      start.eye.copy(start.dir).applyQuaternion(turn),
+      eye,
       start.distance * Math.pow(goal.distance / start.distance, weight)
     )
   }

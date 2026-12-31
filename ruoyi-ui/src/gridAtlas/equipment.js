@@ -1,15 +1,15 @@
 import { dial, lamp } from './indicators'
 import * as T from 'three'
-import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z, tau } from './kit'
+import { silver, blue, iron, copper, dark, ice, porcelain, gold, teal, X, Z, tau } from './kit'
 import { flange, sleeve } from './fittings'
 
 function post({ cyl, put, compact }, x, z, y, n) {
   if (compact) {
-    cyl(ice, [x, y + n * 0.05, z], 0.11, n * 0.1)
-    for (let i = 0; i < n; i++) cyl(ice, [x, y + i * 0.1, z], 0.178, 0.066, undefined, 0.105)
+    cyl(porcelain, [x, y + n * 0.05, z], 0.11, n * 0.1)
+    for (let i = 0; i < n; i++) cyl(porcelain, [x, y + i * 0.1, z], 0.178, 0.066, undefined, 0.105)
     return
   }
-  put('post' + n, () => sleeve(n), ice, [x, y, z], undefined, '绝缘伞裙')
+  put('post' + n, () => sleeve(n), porcelain, [x, y, z], undefined, '绝缘伞裙')
   for (const h of [y, y + n * 0.1]) cyl(iron, [x, h, z], 0.17, 0.09)
   cyl(copper, [x, y + n * 0.05, z], 0.05, n * 0.1 + 0.18)
 }
@@ -204,7 +204,7 @@ export function arrester({ part, box, put, cyl, compact }) {
     cyl(silver, [0, 1.32, 0], 0.069, 0.31)
     return
   }
-  put('housing', () => sleeve(25), ice, [0, -1.25, 0])
+  put('housing', () => sleeve(25), porcelain, [0, -1.25, 0])
   part('氧化锌阀片组', '叠装的非线性电阻片构成限压元件。', [0.8, 0, 0])
   for (let i = 0; i < 25; i++) cyl(blue, [0, -1.2 + i * 0.1, 0], 0.05, 0.093)
   part('端部金具', '金属接头连接器身与外部回路。', [0, 0.72, 0])

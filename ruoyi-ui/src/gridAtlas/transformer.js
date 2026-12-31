@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { activePart } from './activePart'
 import { flange, sleeve } from './fittings'
-import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z } from './kit'
+import { silver, blue, iron, copper, dark, ice, porcelain, enamel, gold, teal, X, Z } from './kit'
 
 function lidHardware({ box, cyl, put, compact }) {
   for (const x of [-1.61,1.61]) {
@@ -27,8 +27,8 @@ function tank({ part, box, cyl }) {
   part('油箱与底架', '容纳器身和绝缘油。两侧加强筋与底部承重梁构成外壳支撑。', [0, -2.65, 0])
   box(0x81949e, [0, -0.986, 0], [3.56, 0.062, 1.76])
   for (const s of [-1, 1]) {
-    box(0x91a5ac, [0, 0, 0.856 * s], [3.56, 2, 0.048])
-    box(0x91a5ac, [1.756 * s, 0, 0], [0.048, 2, 1.69])
+    box(enamel, [0, 0, 0.856 * s], [3.56, 2, 0.048])
+    box(enamel, [1.756 * s, 0, 0], [0.048, 2, 1.69])
     for (const z of [-0.61, -0.3, 0, 0.3, 0.61]) box(silver, [1.805 * s, 0, z], [0.09, 1.91, 0.048], 0.006)
   }
   for (const sign of [-1, 1]) {
@@ -197,7 +197,7 @@ function bushings({ part, cyl, put, compact, box }) {
       if (compact) {
         cyl(iron, [x, 1.23, z], 0.215, 0.13)
         cyl(copper, [x, 1.32 + n * 0.05, z], 0.06, n * 0.1 + 0.19)
-        put('skirts' + n, () => sleeve(n, 14), high ? 0x704432 : ice, [x,1.282,z])
+        put('skirts' + n, () => sleeve(n, 14), high ? 0x704432 : porcelain, [x,1.282,z])
         cyl(gold, [x, 1.32+n*.1,z],.093,.064,undefined,.093,6)
         box(silver,[x,1.41+n*.1,z],[.214,.05,.108])
         continue
@@ -207,7 +207,7 @@ function bushings({ part, cyl, put, compact, box }) {
         const a = (Math.PI * i) / 4
         cyl(silver, [x + 0.174 * Math.cos(a), 1.293, z + 0.174 * Math.sin(a)], 0.022, 0.033, undefined, 0.022, 6)
       }
-      put('sleeve' + n, () => sleeve(n), high ? 0x704432 : ice, [x, 1.282, z], undefined, '绝缘套与伞裙')
+      put('sleeve' + n, () => sleeve(n), high ? 0x704432 : porcelain, [x, 1.282, z], undefined, '绝缘套与伞裙')
       cyl(copper, [x, 1.23 + n * 0.05, z], 0.05, n * 0.1 + 0.37)
       cyl(gold, [x, 1.31 + n * 0.1, z], 0.091, 0.054, undefined, 0.091, 6)
       const top = 1.354 + n * 0.1

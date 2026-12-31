@@ -304,6 +304,7 @@ function bindPick(view) {
     let group = hit.object.parent
     while (view.yard && group.parent !== view.root) group = group.parent
     const index = view.root.children.indexOf(group)
+    if (view.yard) return choose(index, null, { x:e.clientX, y:e.clientY })
     if (index !== view.active) return choose(index)
     const before = group.children.slice(0, group.children.indexOf(hit.object))
     choose(

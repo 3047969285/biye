@@ -2,13 +2,28 @@ import { pointer } from './indicators'
 import { rotor } from './rotor'
 import * as T from 'three'
 import { flange } from './fittings'
-import { silver, blue, iron, copper, dark, ice, gold, teal, X, Z, tau } from './kit'
+import { silver, blue, iron, copper, dark, ice, enamel, gold, teal, X, Z, tau } from './kit'
+
+function doorHardware({box, cyl, compact}) {
+  for (let i=0; i<7; i++) {
+    const y = -1.28 - i*.092
+    box(dark,[0,y,.842],[1.52,.048,.012],0)
+    box(enamel,[0,y+.022,.865],[1.54,.018,.067],0,[.49,0,0])
+  }
+  if (compact) return
+  // Recessed lock barrel, edge seal and quarter-turn slot.
+  for (const x of [-.963,.963]) box(iron,[x,-.58,.843],[.012,2.8,.009],0)
+  for (const y of [.82,-1.98]) box(iron,[0,y,.843],[1.94,.012,.009],0)
+  cyl(silver,[.83,-.695,.96],.046,.04,Z)
+  box(dark,[.83,-.695,.982],[.012,.057,.008],0)
+  for (const x of [-.64,.64]) cyl(silver,[x,-1.998,.855],.019,.02,Z,.019,6)
+}
 
 export function cabinet({ part, box, cyl, tube, put, compact }) {
   part('柜架与背板', '承载各安装层和内部元件，背板形成柜体的背面防护。', [0, 0, -1.9])
   box(iron, [0, 0, -0.73], [2.12, 4.25, 0.09])
   for (const s of [-1, 1]) {
-    box(silver, [s * 1.035, 0, 0], [0.08, 4.25, 1.56])
+    box(enamel, [s * 1.035, 0, 0], [0.08, 4.25, 1.56])
     box(blue, [0, s * 2.09, 0], [2.16, 0.12, 1.58])
     for (let i = 0; i < 25; i++) box(dark, [s * 1.08, 1.2 - i * 0.104, 0], [0.01, 0.042, 0.84], 0)
   }
@@ -28,11 +43,11 @@ export function cabinet({ part, box, cyl, tube, put, compact }) {
     cyl([teal, gold, 0xe95454][i + 1], [x, 1.13, 0.87], 0.077, 0.09, Z)
   }
   part('防护门与百叶窗', '柜门隔离内部带电组件，底部设通风百叶。', [-2.45, 0, 1])
-  box(silver, [0, -0.58, 0.79], [2.04, 2.89, 0.1])
+  box(enamel, [0, -0.58, 0.79], [2.04, 2.89, 0.1])
   box(iron, [0, 0.27, 0.862], [0.99, 0.6, 0.06])
   box(dark, [0, 0.25, 0.94], [0.38, 0.18, 0.18])
   box(iron, [0.83, -0.57, 0.89], [0.076, 0.43, 0.12])
-  for (let i = 0; i < 7; i++) box(iron, [0, -1.28 - i * 0.092, 0.84], [1.52, 0.036, 0.045], 0.008)
+  doorHardware({box,cyl,compact})
   if (!compact) {
     for (const y of [-1.75, -0.52, 0.63, 1.78]) {
       box(iron, [-1.023, y, 0.854], [0.069, 0.194, 0.064])

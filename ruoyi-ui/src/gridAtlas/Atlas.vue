@@ -53,11 +53,11 @@
           <div class="numbers">
             <div>
               <strong>{{ ready ? visible.length : '—' }}</strong
-              >在册设备
+              ><span>在册设备</span>
             </div>
             <div>
               <strong>{{ ready ? displayedNormal : '—' }}</strong
-              >正常运行
+              ><span>正常运行</span>
             </div>
           </div>
           <div v-if="monitor && fleet && !delayed" class="spectrum">
@@ -150,7 +150,7 @@
           {{ alerts.length }} 条告警 ↗
         </button>
         <button v-if="monitor && shown && scores.has(String(shown.deviceId))" class="score" @click="expand">
-          告警健康分 · {{ score(shown) }}
+          告警健康分<b>{{ score(shown) }}</b>
         </button>
         <button
           class="explore"
@@ -528,13 +528,13 @@ export default {
         })
       }
     },
-    transfer(row) {
+    transfer(row, point) {
       this.flight?.cancel()
       if (!this.expanded) this.flight = depart(this.$refs.geography, row)
-      else if (this.kind === 'yard') this.flight = bridge(this.$refs.model.$refs.canvas, this.$el)
+      else if (this.kind === 'yard') this.flight = bridge(this.$refs.model.$refs.canvas, this.$el, point?.x, point?.y)
     },
-    visit(kind) {
-      if (kind !== this.kind) this.transfer()
+    visit(kind, point) {
+      if (kind !== this.kind) this.transfer(null, point)
       this.located = null
       this.focusedId = null
       this.$refs.panel.close()
