@@ -1033,6 +1033,8 @@ test('近距树冠和远林使用独立网格，替换后树木总数保持不�
     detail:detail.root,copse:copse.root,copseMap:new Texture(),shadows:true
   })
   assert.equal(get('近距树冠').count,12)
+  assert.ok(get('近距树冠').geometry.attributes.uv.array.some(v=>v<0))
+  assert.ok(get('实景树冠').geometry.attributes.uv.array.every(v=>v>=0))
   assert.equal(get('近距树冠').count+get('实景树冠').count+get('林带树冠').count,count)
   assert.ok(get('近距树冠').geometry.index.count>get('实景树冠').geometry.index.count)
   assert.ok(get('林带树冠').geometry.index.count<get('实景树冠').geometry.index.count)
@@ -1060,4 +1062,33 @@ test('林带含独立枝干及立体叶簇，林下碎石和落叶避让车道',
     for(let i=0;i<points.count;i++)
       assert.ok(Math.abs(points.getZ(i)-serviceZ(points.getX(i)))>.74)
   }
+})
+
+test('区域地形按省市匹配，缺市回退到本省，所有地形文件校验完整', {skip:!registerHooks},t=>{
+  resolveScene(t)
+  const {regionProfile,domesticGeometry}=require('../src/gridAtlas/domestic.js')
+  const {checkTerrain}=require('../src/gridAtlas/terrainStore.js')
+  const read=name=>Uint8Array.from(require('node:fs').readFileSync(
+    require('node:path').join(__dirname,'../public/atlas/'+name+'.dem'))).buffer
+  const index=require('../public/atlas/regions/index.json')
+  assert.equal(Object.keys(index).length,397)
+  for(const [key,code] of Object.entries(index)){
+    const [region,city]=key.split('/')
+    assert.deepEqual(regionProfile(index,{region,city}),{code,place:city || region})
+    checkTerrain(read('regions/'+code),true)
+  }
+  assert.equal(regionProfile(index,{region:'unknown'}),null)
+  assert.equal(regionProfile(index,{region:'山东省',city:'缺失'}).place,'山东省')
+  const data=read('qingdao')
+  assert.throws(()=>checkTerrain(data.slice(2)))
+  assert.throws(()=>checkTerrain(data,true))
+  assert.equal(checkTerrain(data)[0],33)
+  for(const low of [false,true]){
+    const mesh=domesticGeometry(data,false,low)
+    assert.equal(mesh.index.count,low ? 84096 : 334080)
+    assert.ok(mesh.attributes.position.array.every(Number.isFinite))
+    mesh.dispose()
+  }
+  new Int16Array(data)[1]=32767
+  assert.throws(()=>checkTerrain(data))
 })

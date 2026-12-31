@@ -1,3 +1,4 @@
+import { selectTerrain } from './domestic'
 import { bindRoad, roadMode } from './roadView'
 import { replaceSlots, clearStation, stationHit } from './stationAssets'
 import { atmosphere, signals } from './atmosphere'
@@ -215,7 +216,9 @@ export function createViewer(canvas, choose) {
       target.height = canvas.height
       target.getContext('2d').drawImage(canvas, 0, 0)
     },
-    load(type) {
+    terrain(place,report) { selectTerrain(view,place,report) },
+    load(type,place) {
+      view.domestic=Boolean(place?.region || place?.site)
       clearSection(view)
       clearAsset(view)
       clearStation(view)

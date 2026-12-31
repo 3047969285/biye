@@ -160,6 +160,7 @@ export default {
     revision: String,
     weather: Object,
     stationModels: String,
+    terrainScope: Object,
     indicators: Array,
     circuits: Number,
     kind: String,
@@ -226,6 +227,7 @@ export default {
   },
   watch: {
     lightKey() { if (this.viewer && this.yard && this.parts.length) this.viewer.light(JSON.parse(this.lightKey),this.windowReduced()) },
+    terrainScope() { if (this.yard) this.applyTerrain() },
     stationModels() { if (this.yard && this.parts.length) this.replaceSlots() },
     revision() { if (this.assetPath) this.display(2) },
     indicators(rows) { this.viewer?.signals(rows) },
@@ -270,6 +272,9 @@ export default {
     if (this.viewer) this.viewer.dispose()
   },
   methods: {
+    applyTerrain() {
+      this.viewer?.terrain(this.terrainScope,label=>this.$emit('terrain-label',label))
+    },
     refreshCanvas() {
       this.viewer?.redraw()
     },
@@ -424,9 +429,10 @@ export default {
           this.viewer.present(false, null, null)
           return
         }
-        this.parts = this.viewer.load(this.kind)
+        this.parts = this.viewer.load(this.kind,this.terrainScope)
         this.viewer.signals(this.indicators || [])
         if (this.yard) {
+          this.applyTerrain()
           this.viewer.light(JSON.parse(this.lightKey),true)
           if (!this.marker && this.expanded) this.toggleView('road')
           this.replaceSlots()

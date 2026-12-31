@@ -124,6 +124,7 @@
       </div>
       <Model
         :revision="currentSample && [currentSample.revision,currentSample.original].join('/')"
+        :terrain-scope="terrainScope" @terrain-label="terrainLabel = $event"
         :weather="weather" :station-models="stationModels" :marker="stationMarker" :indicators="indicators"
         @marker="openMarker"
         :station-alert="stationEvents[0] && stationEvents[0].alert"
@@ -147,7 +148,7 @@
         @expand="expand"
       >
         <template #station>
-          <h1 class="stationTitle">{{ site || '变电站' }}</h1>
+          <h1 class="stationTitle">{{ site || '变电站' }}<span v-if="terrainLabel" class="terrain-source">{{ terrainLabel }}</span></h1>
         </template>
         <template #navigation>
           <div class="site-links">
@@ -201,6 +202,12 @@
         <template v-if="kind === 'yard'">
           <Circuit @visit="visit" />
           <Placement v-if="bindingKey" :devices="regional" :bindings="bindings" :legacy="legacy" :busy="!canAssign || syncing || disconnected || !snapshots.length" @assign="assign" />
+          <details v-if="bindingKey" class="yard-models">
+            <summary>场站地形</summary>
+            <input ref="dem" hidden type="file" accept=".dem" @change="saveTerrain($event.target)" />
+            <button @click="$refs.dem.click()">导入本站高程</button>
+            <button v-if="terrainLabel==='站址地形 · 本机'" @click="saveTerrain(null)">恢复区域参考</button>
+          </details>
           <details class="yard-models">
             <summary>场站模型</summary>
             <button v-for="[code, label] in yardTypes" :key="code" @click="visit(code)">{{ label }}</button>
@@ -266,6 +273,7 @@
 </template>
 <script>
 import Message from 'element-ui/lib/message'
+import { localTerrain, checkTerrain } from './terrainStore'
 import { inspect } from './inspection'
 import Circuit from './Circuit'
 import Placement from './Placement'
@@ -328,6 +336,8 @@ export default {
     catalogue,
     city: '',
     site: '',
+    terrainVersion: 0,
+    terrainLabel: '',
     linked: true,
     filterKey: '',
     type: '',
@@ -362,6 +372,9 @@ export default {
     },
     events() {
       return joinAlerts(this.monitor ? this.fleet : this.alerts, this.records)
+    },
+    terrainScope() {
+      return { region:this.filterKey,city:this.city,site:this.site,key:this.bindingKey,version:this.terrainVersion }
     },
     bindingKey() {
       const user = this.$store.getters.id
@@ -524,6 +537,24 @@ export default {
     }
   },
   methods: {
+    async saveTerrain(input) {
+      const key=this.bindingKey
+      const file=input?.files?.[0]
+      if(!key || (input && !file)) return
+      try {
+        if(file && file.size!==111362) throw Error('请使用场站高程转换脚本生成的 DEM 文件')
+        const data=file ? await file.arrayBuffer() : null
+        if(data) checkTerrain(data)
+        if(key!==this.bindingKey) return
+        await localTerrain(key,data)
+        this.terrainVersion++
+        Message.success(data ? '本站地形已保存到本机' : '已恢复区域参考')
+      } catch(e) {
+        Message.error(e.message || '地形导入失败')
+      } finally {
+        if(input) input.value=''
+      }
+    },
     openMarker() {
       const target = this.stationMarker
       if (!target) return
@@ -995,6 +1026,13 @@ h1 {
   padding: 9px 8px;
   font-size: 17px;
   margin-top: 7px;
+}
+.terrain-source {
+  display:block;
+  margin-top:.65em;
+  font-size:clamp(15px,1.1vw,22px);
+  color:#a6dbe3;
+  font-weight:500;
 }
 .inspection .stationTitle {
   font-size: clamp(30px, 3vw, 70px);

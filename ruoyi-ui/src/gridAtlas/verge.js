@@ -39,8 +39,10 @@ function vegetation(sky, map, blade) {
       varying vec3 tint;
       varying float mist;
       varying float light;
+      ${blade ? "" : bladeSurface}
       void main(){
         vec4 leaf=texture2D(atlas,st);
+        ${blade ? '' : 'if(st.x<0.) leaf=leafSurface(st);'}
         if (leaf.a<${blade ? '.24' : '.22'}) discard;
         vec3 pigment=leaf.rgb/max(${blade ? ".85" : ".44"},leaf.a);
         float y=dot(pigment,vec3(.21,.72,.07));
@@ -81,7 +83,21 @@ function timber(map) {
 }
 
 // The visible crown and the depth pass share the exact wind deformation.
-const crownBend='world=bend(world,root,smoothstep(1.25,4.65,position.y),.124*instanceMatrix[1].y,.46);'
+const bladeSurface=`
+  vec4 leafSurface(vec2 uv) {
+    float w=abs(uv.x+2.);
+    float mid=1.-smoothstep(.025,.10,w);
+    float veins=pow(max(0.,cos(40.*uv.y-9.*w)),6.);
+    vec3 c=mix(vec3(.102,.179,.028),vec3(.187,.27,.045),uv.y);
+    return vec4(c*(1.-.27*w+.47*mid+.11*veins),1.);
+  }`
+
+const crownBend=`
+  world=bend(world,root,smoothstep(1.25,4.65,position.y),.124*instanceMatrix[1].y,.46);
+  if(uv.x<0.) {
+    float pulse=sin(9.6*windTime+dot(world,vec3(12.,8.,15.)));
+    world.y+=pulse*.012*instanceMatrix[1].y*uv.y*uv.y*smoothstep(0.,.8,windTime);
+  }`
 
 function depthLeaves(crown,wood) {
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
@@ -97,7 +113,7 @@ function depthLeaves(crown,wood) {
         vec4 mvPosition=modelViewMatrix*vec4(world,1.);
         gl_Position=projectionMatrix*mvPosition;`)
     shader.fragmentShader='uniform sampler2D atlas; varying vec2 leafUV;\n'+shader.fragmentShader.replace(
-      '#include <alphatest_fragment>','if(texture2D(atlas,leafUV).a<.22) discard;')
+      '#include <alphatest_fragment>','if(leafUV.x>=0. && texture2D(atlas,leafUV).a<.22) discard;')
   }
   crown.customDepthMaterial=depth
   crown.castShadow=wood.castShadow=true
@@ -161,10 +177,13 @@ export function plantVerge(garden,model,crownMap,grassMap,options={}) {
 }
 
 export function loadVerge(view,garden) {
-  const jobs=[localModel('verge'),surfaceImage(view,'crown.webp',false,1024),surfaceImage(view,'bermuda.webp',false)]
+  const fine=view.ratio>=1 && view.renderer.capabilities.maxTextureSize>=3072
+  const standard=()=>surfaceImage(view,'crown.webp',false,1024)
+  const foliage=fine ? surfaceImage(view,'canopy.webp',false).catch(standard) : standard()
+  const jobs=[localModel('verge'),foliage,surfaceImage(view,'bermuda.webp',false)]
   jobs.push(surfaceImage(view,'tree_small_02_diff_1k.jpg'))
   jobs.push(localModel('copse'),surfaceImage(view,'copse.webp',false))
-  if(view.ratio>=1) jobs.push(localModel('canopy'))
+  if(fine) jobs.push(localModel('canopy'))
   Promise.allSettled(jobs).then(results=>{
     const [asset,tree,grass,bark,copse,copseMap,detail]=results.map(r=>r.value)
     function install() {

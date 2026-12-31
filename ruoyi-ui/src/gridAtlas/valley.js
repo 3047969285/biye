@@ -33,7 +33,7 @@ export function elevation(x, z) {
 const haze = `float aerial(float range){ return 1.-exp(-.0028*max(0.,range-7.)); }`
 const horizon = `
   uniform sampler2D panorama;
-  uniform float photoReady,cloud;
+  uniform float photoReady,cloud,domestic;
   uniform vec3 grade;
   vec3 backdrop(vec3 rayDir) {
     vec3 d=normalize(rayDir);
@@ -90,7 +90,7 @@ const groundFragment = `
         float detail=1.-smoothstep(12.,39.,d);
         vec3 base=mix(vec3(.14,.18,.064),mulch*vec3(.73,1.,.55),ready);
         float aerialView=smoothstep(2.,13.,cameraPosition.y);
-        float meadowMix=photoReady*(1.-.56*aerialView)*mix(.085,1.,smoothstep(12.,33.,d));
+        float meadowMix=(1.-domestic)*photoReady*(1.-.56*aerialView)*mix(.085,1.,smoothstep(12.,33.,d));
         base=mix(base,turf*vec3(.63,.93,.42),.62*ready);
         vec3 land=mix(base,field,meadowMix);
         float grassTone=dot(mulch,vec3(.24,.65,.11));
@@ -118,7 +118,8 @@ const groundFragment = `
         land*=1.-.58*contact;
         land*=mix(vec3(1.),vec3(.32,.39,.51),shadow*(1.-.78*cloud));
         land=mix(land,vec3(.44,.54,.65),aerial(range)*(1.-.9*meadowMix));
-        land=mix(land,field,photoReady*edge);
+        land=mix(land,field,photoReady*edge*(1.-domestic));
+        land=mix(land,vec3(.14,.196,.124),.46*domestic*edge);
         gl_FragColor=vec4(land*grade,1.);
         #include <colorspace_fragment>
       }`
@@ -179,7 +180,9 @@ function atmosphere(shared) {
         float n=.56*noise(p)+.26*noise(p*2.3)+.12*noise(p*5.8)+.06*noise(p*12.);
         color=mix(color,vec3(.96,.97,.96),smoothstep(.5,.76,n)*smoothstep(.01,.14,h));
         color=mix(color,vec3(.72,.75,.78)*(.72+.34*n-.28*h),cloud);
-        color=mix(color,backdrop(d),photoReady);
+        vec3 skyRay=normalize(vec3(d.x,max(.64,d.y+.64*(1.-h)),d.z));
+        vec3 localSky=mix(vec3(.53,.65,.76),backdrop(skyRay),smoothstep(0.,.22,h));
+        color=mix(color,mix(backdrop(d),localSky,domestic),photoReady);
         color+=glare(d,sunDir);
         gl_FragColor=vec4(color*grade,1.);
         #include <colorspace_fragment>
@@ -192,7 +195,7 @@ function atmosphere(shared) {
 }
 
 export function valley(root,economy = false) {
-  const shared={windTime:root.userData.wind,panorama:{value:null},photoReady:{value:0},cloud:{value:0}}
+  const shared={domestic:{value:0},windTime:root.userData.wind,panorama:{value:null},photoReady:{value:0},cloud:{value:0}}
   const shade=forestShade(root,economy ? 512 : 1024)
   const foliage=root.getObjectByName('远景林带').material.uniforms
   const ground=hills(economy,{...shared,leafDepth:{value:0},leafMask:foliage.leaves,leafReady:foliage.ready},shade)

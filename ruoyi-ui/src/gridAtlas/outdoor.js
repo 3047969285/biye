@@ -55,7 +55,11 @@ export function outdoor(view) {
   tile('leafy_grass.webp', garden.getObjectByName('山谷地形').material.uniforms)
   loadPaving(view,tile,loadSteel(view,attach),garden)
   const sky=garden.getObjectByName('自然天光').material.uniforms
-  installAlps(view,garden,()=>mountainMaterial(sky)).catch(()=>{ /* Keep the panorama on a failed DEM request. */ })
+  view.loadAlps=()=>{
+    view.loadAlps=null
+    installAlps(view,garden,()=>mountainMaterial(sky)).catch(()=>{view.loadAlps=retry})
+  }
+  const retry=view.loadAlps
   async function loadPanorama(width) {
     let objectUrl
     try {
@@ -75,7 +79,7 @@ export function outdoor(view) {
       if(objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }
-  loadPanorama(view.ratio<1 || view.renderer.capabilities.maxTextureSize<6144 ? 2048 : 6144)
+  loadPanorama(view.domestic || view.ratio<1 || view.renderer.capabilities.maxTextureSize<6144 ? 2048 : 6144)
 }
 
 function loadPaving(view,tile,pending,garden) {

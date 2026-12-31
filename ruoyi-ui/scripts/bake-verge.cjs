@@ -9,7 +9,7 @@ const input = name => fs.readFileSync(path.join(process.argv[2],name))
 const output = name => path.join('public/atlas',name)
 const detail=process.argv.includes("--detail")
 const distant=process.argv.includes('--distant')
-const size=distant ? 1024 : 2048, tile=64, cell=distant ? .92 : .4, span=distant ? 1.1 : .56
+const size=distant ? 1024 : detail ? 3072 : 2048, tile=detail ? 96 : 64, cell=distant ? .92 : .4, span=distant ? 1.1 : .56
 const pixels=Buffer.alloc(size*size*4)
 const scene=new T.Scene()
 
@@ -103,7 +103,7 @@ function project(g,leaves,rgb,ox,oy) {
     const dx=x[1]-x[0],dy=y[1]-y[0],ex=x[2]-x[0],ey=y[2]-y[0]
     const det=dx*ey-dy*ex
     if(Math.abs(det)<1e-7) continue
-    const endX=Math.min(62,Math.max(...x)),endY=Math.min(62,Math.max(...y))
+    const endX=Math.min(tile-2,Math.max(...x)),endY=Math.min(tile-2,Math.max(...y))
     for(let j=Math.max(1,Math.ceil(Math.min(...y)));j<=endY;j++) {
       for(let i=Math.max(1,Math.ceil(Math.min(...x)));i<=endX;i++) {
         const b=((i-x[0])*ey-(j-y[0])*ex)/det
@@ -134,6 +134,30 @@ function leafDepth(g,leaves,point) {
   return (depth+.02*g.depth/g.faces.length)/(total+.02)
 }
 
+// Negative U marks folded leaf blades. Anchor the midrib on a source face,
+// following its longest edge and retaining the original leaf plane.
+function blade(g,leaves,pos,tex,colors,indices,i) {
+  const face=g.faces[(i*137)%g.faces.length]
+  const points=[0,1,2].map(j=>new T.Vector3().fromArray(leaves.xyz,leaves.index[face+j]*3))
+  const edges=points.map((p,j)=>points[(j+1)%3].clone().sub(p))
+  const normal=edges[0].clone().cross(edges[1]).normalize()
+  if(normal.lengthSq()<.5) return
+  const center=points[0].add(points[1]).add(points[2]).multiplyScalar(1/3)
+  const along=edges.sort((a,b)=>b.lengthSq()-a.lengthSq())[0].normalize()
+  const across=normal.clone().cross(along)
+  const length=.098+.026*Math.sin(i*17)
+  const k=pos.length/3
+  for(const [u,v,h] of [[0,0,0],[-1,.36,0],[-.77,.68,-.02],[0,1,-.13],[1,.43,0],[0,.45,.089]]) {
+    const p=center.clone().addScaledVector(along,(v-.45)*length)
+      .addScaledVector(across,u*.246*length).addScaledVector(normal,h*length)
+    pos.push(p.x,p.y,p.z)
+    tex.push(u-2,v)
+    const gain=(.49+.35*(p.y-1.45))*(.92+.19*Math.sin(i))
+    colors.push(gain,gain,gain)
+  }
+  for(let j=0;j<5;j++) indices.push(k+j,k+(j+1)%5,k+5)
+}
+
 async function foliage(tree) {
   const leaves=tree(0,1)
   const rgb=await sharp(input('tree_small_02_leaves_diff_1k.jpg')).raw().toBuffer()
@@ -141,7 +165,8 @@ async function foliage(tree) {
   for(const [i,g] of clusters(leaves).entries()) {
     const columns=size/tile,ox=i%columns*tile,oy=Math.floor(i/columns)*tile
     if(oy>=size) throw Error('Atlas full')
-    if(!detail) project(g,leaves,rgb,ox,oy)
+    project(g,leaves,rgb,ox,oy)
+    if(detail && i%2===0) blade(g,leaves,pos,tex,colors,indices,i)
     const start=pos.length/3
     const n=detail ? 2 : 1
     for(let y=0;y<=n;y++) for(let x=0;x<=n;x++) {
@@ -162,8 +187,7 @@ async function foliage(tree) {
     }
   }
   mesh('crown',pos,indices,tex,colors)
-  if(detail) return
-  await sharp(pixels,{raw:{width:size,height:size,channels:4}}).webp({quality:87}).toFile(output(distant ? 'copse.webp' : 'crown.webp'))
+  await sharp(pixels,{raw:{width:size,height:size,channels:4}}).webp({quality:detail ? 83 : 87}).toFile(output(distant ? 'copse.webp' : detail ? 'canopy.webp' : 'crown.webp'))
 }
 
 async function grass() {

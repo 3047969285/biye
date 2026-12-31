@@ -63,3 +63,11 @@ produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defenc
 同一 [Tree Small 02](https://polyhaven.com/a/tree_small_02) 模型分三档加载。在上面的树木烘焙命令中增加 `--detail` 可重建 `canopy.glb`，从原叶面三角形估算簇内深度并保留更多枝干。增加 `--distant` 可重建 `copse.glb` 和 `copse.webp`。标准档沿用 `verge.glb`。植被位置和树种分布为场景设计，叶片使用压缩后的叶簇表面。部分 1K 贴图重新编码为渐进式 JPEG，保留原分辨率。
 
 构建时 `build/scene-payloads.js` 将高分辨率全景、控制柜模型和 CAD 解析器按内容分块。部署时需完整发布 dist 中的清单和二进制块，清单应与入口一起更新。
+
+### 国内区域参考与本机场站地形
+
+- `regions/` 以工程中的行政区中心为原点。使用 [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) Terrarium 第 8 级瓦片，按 96 个方向采样 450 米至 48 公里，共 49 环。来源包含 USGS、SRTM、GMTED2010、ETOPO1 等，见 [原始数据及署名](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)。这是区域轮廓。低于 −500 米的异常值以邻域中值处理，深水区以海平面近似。重建命令为 `python3 scripts/bake-regions.py <瓦片缓存目录>`，需要网络和 curl。
+- 青岛优先使用 `qingdao.dem`，由 [Copernicus GLO-30](https://registry.opendata.aws/copernicus-dem/) 按上述 Copernicus 署名条款重采样，以项目青岛市中心 120.355173°E、36.082982°N 为参考。没有站址坐标时，匹配城市再回退到省级中心。站院、植被、近处地表和天空均为场景设计。区域参考不能作为站址测绘结果。
+- 如有授权的站址和离线 Copernicus GLO-30 原始 GeoTIFF，在 ruoyi-ui 使用 NumPy、SciPy、Pillow 执行 `python3 scripts/bake-station.py <瓦片目录> <WGS84经度> <WGS84纬度> <输出文件.dem>`。输出到仓库外，切勿提交站址资料。文件首值为原点高程，随后是 145 环 × 384 个方向的地表高程，从正北顺时针、450 米至 24 公里等比排列，均为小端有符号 16 位整数米。缺瓦片会停止转换。请核实坐标与所选场站一致，文件本身不包含站名。
+- 在“站内设备 → 场站地形”导入。文件只存于当前浏览器的 IndexedDB，按账号、省、市和站名区分。清理站点存储会移除本地绑定。“恢复区域参考”删除当前绑定。
+- `--detail` 同时生成 3072 像素的 `canopy.webp` 与近景模型。折面叶片依据 Tree Small 02 的叶面取向生成，叶脉、风摆是渲染效果。低画质使用原有轻量贴图和模型。
